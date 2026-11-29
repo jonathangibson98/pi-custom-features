@@ -63,6 +63,7 @@
 - [Notes](#notes)
 - [Start from an announcement or fact](#start-from-an-announcement-or-fact)
 - [Check & ask AI](#check--ask-ai)
+- [Test](#test)
 - [Backup](#backup)
 - [Choosing where backups go](#choosing-where-backups-go)
 - [Importing](#importing)
@@ -440,6 +441,41 @@ Nothing is saved, pushed or created until you do it yourself.
 On Announcements and Facts the AI is also told how this add-on builds them, so it talks about the real settings. The existing **Check with AI** button there still has the tick boxes and **Fix selected with AI**.
 
 It uses the AI Task picked for the item, otherwise the helper AI Task, otherwise the default one. If none is set, **Check for errors** still runs the basic checks and tells you the AI part was skipped.
+
+# Test
+
+Tests something that already exists in Home Assistant, so you find out it is broken before you rely on it.
+
+## How to use it
+
+1. Pick it. Filter by Automations, Scripts, Scenes, Templates, Helpers or Other, or search by name or entity id.
+2. Type what it is supposed to do (optional), for example "turn the fans on when it is over 76 and someone is home" or "tell me who is home".
+3. Press **Test it**.
+
+## What it checks
+
+- Every entity it uses exists and is not unavailable or unknown.
+- Every service it calls exists.
+- Every template, rendered with your live data. A template that needs a value that only exists when it runs (like `trigger`) is marked **Not tested**.
+- Its conditions, worked out as of right now (state, numeric state, template, and/or/not). Time, sun and zone conditions say they cannot be worked out from states alone.
+- Its recent runs and the steps of the latest one, from Home Assistant's own traces, including any step that errored.
+- If you typed what it should do: which entity or attribute gives the information, what it shows right now, and whether that matches. The answer is **Yes**, **No** or **Not sure**.
+
+The result is **Looks like it works**, **Partly works**, **It has problems** or **Could not tell**. **What I checked** shows every value behind it.
+
+## Running it for real
+
+Only automations, scripts and scenes have **Also run it for real**. It does what it does (turns things on, sends notifications), so the button asks you to tap twice. Scripts are waited for (up to 30 seconds); then the new trace and the Home Assistant log are read for errors. For automations, **Run its actions even if its conditions are not true right now** skips the conditions. Without the tick box, nothing is run and nothing is changed.
+
+## Fixing what it finds
+
+**Fix it in Build** opens the Build page with that item already picked as the thing to change and the problems written into the request. Pick what to build, read it, then Create. Nothing in Home Assistant changes from the Test page.
+
+## Limits
+
+- Things defined in your YAML files or as template helpers cannot be read by the add-on, so they are judged from their live state and attributes.
+- An automation's condition list is read from its saved config; a condition type it cannot work out is listed as such.
+- A test uses your AI Task (the helper one, else the default). If none is set, the basic tests still run.
 
 # Backup
 
