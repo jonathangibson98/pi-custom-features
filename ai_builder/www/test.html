@@ -5,6 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Test</title>
 <link rel="stylesheet" href="ui.css">
+<style>
+  .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:.8rem;font-weight:700;margin-right:10px;flex:none}
+  .card>.ch h2{display:flex;align-items:center}
+  /* the list of things to pick: roomy rows, normal text colour, easy to tap */
+  .list>.li.pick,.list>.li.pick:first-child,.list>.li.pick:last-child{cursor:pointer;padding:14px 12px;margin-bottom:4px;border:1px solid var(--line);border-radius:12px;line-height:1.4;color:var(--text)}
+  .list>.li.pick:hover{border-color:var(--line2)}
+  .list>.li.pick.on{background:var(--accent-soft);border-color:var(--accent)}
+  .li.pick .t b{display:block;font-size:1rem;font-weight:600;color:var(--text);line-height:1.3}
+  .li.pick .t small{display:block;margin-top:4px;font-size:.82rem;color:var(--dim);line-height:1.35}
+  #kinds{margin-bottom:4px}
+  #list{padding-right:2px}
+  #result .card>.ch{margin-bottom:10px}
+  #result .li{padding:12px 0}
+  #result .li .t small{margin-top:4px;line-height:1.45;font-size:.88rem}
+  details.card>summary{padding:2px 0}
+  h3.l{margin-top:14px;font-size:.78rem;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+</style>
 <!-- ha-mobile v1.0.0: copied from .shared/ha-mobile.css, edit it there -->
 <style id="ha-mobile">
 /* HA Mobile v1.0.0
@@ -755,8 +772,9 @@ function list() {
   $("#count").textContent = all.length + " found";
   const box = $("#list");
   if (!all.length) { box.replaceChildren(el("div", {class: "empty"}, el("p", {}, ITEMS.length ? "Nothing matches that." : "Nothing to show yet."))); return; }
-  box.replaceChildren(...all.slice(0, 80).map(i => el("button", {type: "button", class: "li" + (sel && sel.entity_id === i.entity_id ? " on" : ""), style: "text-align:left;width:100%;cursor:pointer", onclick: () => pick(i)},
-    el("div", {class: "t"}, el("b", {}, i.name), el("small", {style: "display:block"}, (KL[i.kind] || i.kind) + " · " + i.entity_id)),
+  box.replaceChildren(...all.slice(0, 80).map(i => el("div", {role: "button", tabindex: "0", class: "li pick" + (sel && sel.entity_id === i.entity_id ? " on" : ""), onclick: () => pick(i),
+    onkeydown: ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(i); } }},
+    el("div", {class: "t"}, el("b", {}, i.name), el("small", {}, (KL[i.kind] || i.kind) + " · " + i.entity_id)),
     el("span", {class: "pill plain"}, i.state || "-"))));
   if (all.length > 80) box.append(el("p", {class: "help"}, "Showing the first 80. Type in the search box to narrow it down."));
 }
