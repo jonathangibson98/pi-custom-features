@@ -769,7 +769,15 @@ data:
 let cur = "", info = null;
 askAI($("#askhost"), () => ({section: "files", name: $("#fname").value.trim(),
   content: "FILE NAME: " + $("#fname").value + "\nWHEN SAVING: " + $("#mode").value + "\n\nTHE TEXT:\n" + $("#text").value}),
-  {placeholder: "Ask anything about this file, e.g. \"how do I add a line from an automation?\" or \"is this the right format for a card?\" (optional when you press Check or Suggest)"});
+  {placeholder: "Ask anything about this file, e.g. \"how do I add a line from an automation?\" or \"is this the right format for a card?\" (optional when you press Check or Suggest)",
+   fix: async items => {
+     const t = $("#text").value, m = $("#mode").value;
+     if (t.length > 11000) return {ok: false, error: "This file is too long for the AI to rewrite safely. Use Ask or Suggest instead."};
+     const r = await call("ai", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action: "write", ask: askFixText(items), content: t, file: $("#fname").value})});
+     if (!r.ok) return {ok: false, error: r.error || "The AI did not answer."};
+     $("#text").value = r.text; $("#mode").value = "overwrite";
+     return {ok: true, message: "The new text is in the editor. Nothing is saved until you tap Save.", undo: () => { $("#text").value = t; $("#mode").value = m; }};
+   }});
 const msg = (id, t, c) => { const e = $(id); e.textContent = t || ""; e.className = "msg" + (c ? " " + c : ""); };
 async function call(path, opts) {
   try { const r = await fetch(new URL("api/files/" + path, document.baseURI), opts); const j = await r.json().catch(() => ({})); if (!r.ok && !j.error) j.error = "Error " + r.status; return j; }

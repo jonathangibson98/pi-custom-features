@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.8.0 - 2026-11-28
+
+- **The AI can now make the changes for you.** The Check & ask AI box on Build, Announcements, Facts, Cards, Dashboards and Files has a new **Changes I want** section:
+  - Every error and suggestion has a **tick box**. Tick the ones you want done.
+  - **Type your own changes** (for example "only run when I'm home" or "make it funnier") and press **Add to my list**. They sit in the same list as the AI's suggestions.
+  - Press **Make these changes** and your AI Task does them all in one go, in the editor. After a check with errors there is also **Fix all with AI**.
+  - Every change can be undone with **Undo these changes**, and nothing is saved, pushed or created until you do that yourself.
+- How each page applies them: Announcements and Facts change the editor's settings (you see a Was / Now list); Cards rewrite the card YAML; Dashboards update the draft (its own Undo and preview still work); Build rebuilds what it made, or adds your changes to the request if nothing is built yet; Files put the new text in the editor.
+- Files refuses to rewrite a file over about 11,000 characters (the AI would only see part of it).
+- New `askFixText()` helper in `www/ask-ai.js`.
+
 ## 3.7.0 - 2026-11-28
 
 - **A "Check & ask AI" box on every page that makes something: Build, Announcements, Facts, Cards, Dashboards and Files.** Your AI Task reads what is on the page and you pick what you want from it:

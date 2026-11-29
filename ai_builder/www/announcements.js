@@ -623,7 +623,16 @@ async function runTest(mode) {
 askAI($("#askhost"), () => { const s = st(), id = cur.id || slug(s.name); return {section: "announcements", kind: "announcement", name: s.name, ai: s.ai || aiName(),
   content: "THE EDITOR SETTINGS (JSON):\n" + JSON.stringify(s) + "\n\nTHE SCRIPT YAML IT BUILDS:\n" + makeYaml(s) + "\n\nTHE SCHEDULE AUTOMATION YAML (may be empty):\n" + (makeAuto(s, id) || ""),
   yamls: [{label: "Script", text: makeYaml(s)}, {label: "Schedule", text: makeAuto(s, id) || ""}],
-  sources: usable().map(x => ({id: x.id, label: x.label, type: x.type}))}; });
+  sources: usable().map(x => ({id: x.id, label: x.label, type: x.type}))}; },
+  {fix: async items => {
+    const before = JSON.parse(JSON.stringify(st())), srcs = usable();
+    const r = await api("review/fix", {kind: "announcement", name: before.name, id: cur.id || slug(before.name), ai: before.ai || aiName(), state: before, issues: items.slice(0, 12),
+      source_ids: srcs.map(x => x.id), sources: srcs.map(x => ({id: x.id, label: x.label, type: x.type}))});
+    if (!r || r.ok === false || r.error) return {ok: false, error: (r && r.error) || "The change failed."};
+    if (!r.applied.length) return {ok: false, error: "The AI did not change anything. " + (r.notes || []).map(n => n.note).join(" ")};
+    applyState(r.state); gen(); markDirty();
+    return {ok: true, applied: r.applied, notes: r.notes, message: "The changes are in the editor. Nothing is saved or pushed yet. Look at the Was / Now list, then Save.", undo: () => { applyState(before); gen(); markDirty(); }};
+  }});
 aiReview($("#ai-check"), $("#check-res"), () => { const s = st(), id = cur.id || slug(s.name); return {kind: "announcement", name: s.name, id, yaml: makeYaml(s), auto_yaml: makeAuto(s, id) || "", ai: s.ai || aiName(), sources: usable().map(x => ({id: x.id, label: x.label, type: x.type}))}; },
   {state: () => st(), apply: s => { applyState(s); gen(); markDirty(); }, sourceIds: () => usable().map(x => x.id)});
 $("#t-data").onclick = () => runTest("data"); $("#t-text").onclick = () => runTest("text"); $("#t-full").onclick = () => runTest("full");

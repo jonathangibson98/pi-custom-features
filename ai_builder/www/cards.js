@@ -298,4 +298,12 @@ Promise.all([api("ann/options"), api("ann/entities").then(r => Array.isArray(r) 
 askAI($("#askhost"), () => ({section: "cards", name: $("#name").value.trim(), ai: S.ai_task_entity || "",
   content: "WHAT THE OWNER ASKED FOR:\n" + $("#request").value + "\n\nLOOK: " + $("#style").value + "\n\nTHE CARD YAML:\n" + $("#yaml").value,
   yamls: [{label: "Card", text: $("#yaml").value}]}),
-  {placeholder: "Ask anything about this card, e.g. \"why is the text cut off?\" or \"how do I make it scroll?\" (optional when you press Check or Suggest)"});
+  {placeholder: "Ask anything about this card, e.g. \"why is the text cut off?\" or \"how do I make it scroll?\" (optional when you press Check or Suggest)",
+   fix: async items => {
+     const old = $("#yaml").value;
+     if (!old.trim()) return {ok: false, error: "Build the card first (step 2), then I can change it."};
+     await generate(askFixText(items));
+     if ($("#yaml").value === old) return {ok: false, error: $("#ymsg").textContent || "That did not change the card."};
+     return {ok: true, message: "The card above is updated. Read it, use Preview, then copy it. Nothing is saved until you press Save.",
+       undo: () => { $("#yaml").value = old; E.yaml = old; $("#pres").replaceChildren(); drawCardSec(); markDirty(); }};
+   }});
