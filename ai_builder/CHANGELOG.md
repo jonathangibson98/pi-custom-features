@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.9.1 - 2026-11-29
+
+- **Test page spacing and fonts fixed.** The section headings showed "1Pick what to test" with the number jammed against the words; the number now sits in its own round badge like on the other pages. The list of things to test has roomy rows with normal text colours (they were tight and link-blue), a clear highlight on the one you picked, and a bit more space in the results.
+
 ## 3.9.0 - 2026-11-29
 
 - **New Test section.** Pick any automation, script, scene, template, helper or entity that already exists in Home Assistant and have your AI Task test whether it works. Type what it is supposed to do (optional) and it also checks that the information it needs can really be read right now, from which entity, and whether it matches.
