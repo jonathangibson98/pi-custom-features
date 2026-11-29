@@ -235,7 +235,8 @@ All announcement setup happens inside the app, on the **Settings** tab of Announ
 - Required to generate: AI Task, text-to-speech engine, main speaker. The AI Task defaults to this add-on's `ai_task_entity`. In the editor, **AI Task that writes it** lets each announcement use **Use my default** or **Pick one**.
 - **Personalities** (Settings -> Personalities): a list of voices. Add, rename, edit or remove them. `Default` has no special personality, is always first and can't be removed. New announcements start on it.
 - **Personality dropdown** (optional): an `input_select` that picks the personality from Home Assistant. Press **Create the dropdown for me** to have the add-on make one. Once one is set, saving settings keeps its options in step with your list. Only dropdowns made in Settings -> Helpers can be edited this way; for one in `configuration.yaml`, set its `options` by hand to match your list.
-- After adding, renaming or removing a personality, push your announcements again. Each script carries its own copy of the list, and falls back to Default if the dropdown is on a name it doesn't know.
+- When you save your personalities, every announcement that has **Use my personalities from Settings** ticked is updated and, if it was already pushed, pushed again. Announcements with that box unticked keep their own wording. **Update my announcements now** does the same without changing anything. Each script still carries its own copy of the list, and falls back to Default if the dropdown is on a name it doesn't know.
+- In an announcement, **Use my personalities from Settings** (Personality card) locks the wording to what Settings says. Untick it to edit the wording for that announcement only.
 
 ## My announcements
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.10.0 - 2026-11-29
+
+- **Announcements now follow your personalities from Settings.** Each announcement has a **Use my personalities from Settings** box (on by default). While it is ticked, the personality wording inside the announcement is locked and shows what is in Settings. Untick it to edit that announcement's wording on its own.
+- **Saving your personalities in Settings updates your announcements by itself.** Every saved announcement that follows Settings gets the new wording, and the ones already pushed to Home Assistant are pushed again. A personality you renamed keeps being used by the announcements that picked it. Announcements with their own wording are left alone. There is also an **Update my announcements now** button in Settings.
+- Announcements saved before this version follow Settings only if their wording matched your list; if you had changed it there, it is treated as your own and left alone.
+
 ## 3.9.1 - 2026-11-29
 
 - **Test page spacing and fonts fixed.** The section headings showed "1Pick what to test" with the number jammed against the words; the number now sits in its own round badge like on the other pages. The list of things to test has roomy rows with normal text colours (they were tight and link-blue), a clear highlight on the one you picked, and a bit more space in the results.
