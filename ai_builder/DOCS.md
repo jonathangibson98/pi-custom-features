@@ -418,11 +418,24 @@ When you open a saved card later and the announcement or fact it came from now w
 
 # Check & ask AI
 
-Build, Announcements, Facts, Cards, Dashboards and Files each have a **Check & ask AI** box. It reads what is on that page right now and never changes, saves or runs anything.
+Build, Announcements, Facts, Cards, Dashboards and Files each have a **Check & ask AI** box. It reads what is on that page right now and never saves, pushes or runs anything. Only **Make these changes** touches the editor, and it can be undone.
 
 - **Check for errors:** a quick check with no AI first (the YAML parses, no `SET_ME` placeholder is left, every entity id it uses exists in Home Assistant right now), then your AI Task looks for things that are wrong or will not work. Items marked **Fix** are real errors; **Tip** items are smaller.
 - **Suggest improvements:** up to 6 specific ideas. Type something in the question box first to point it at what you care about.
 - **Ask a question:** type anything about what is on the page and press **Ask** (or Ctrl/Cmd+Enter). It answers in plain words. Follow-ups remember the earlier questions until you press **Clear chat**.
+- **Changes I want:** every error and suggestion has a tick box, and you can type your own changes and press **Add to my list**. **Make these changes** has the AI do everything ticked in one go. After a check with errors, **Fix all with AI** does just the errors. Check, Suggest and Ask never change anything; Make these changes changes the editor, and **Undo these changes** puts it back.
+
+What a change does on each page:
+
+| Page | The AI changes |
+|------|----------------|
+| Announcements, Facts | the editor's settings (you get a Was / Now list) |
+| Cards | the card YAML |
+| Dashboards | the draft (use its Undo, preview, then Save) |
+| Build | what it built (or your request, if nothing is built yet) |
+| Files | the text in the editor (not for files over about 11,000 characters) |
+
+Nothing is saved, pushed or created until you do it yourself.
 
 On Announcements and Facts the AI is also told how this add-on builds them, so it talks about the real settings. The existing **Check with AI** button there still has the tick boxes and **Fix selected with AI**.
 

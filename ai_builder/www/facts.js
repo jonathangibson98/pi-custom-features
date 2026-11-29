@@ -936,7 +936,16 @@ askAI($("#askhost"), () => { const id = cur.id || fslug(E.name), auto = isAsAuto
   const ys = auto ? [{label: "Automation", text: makeAutomation(E, id)}] : [{label: "Script", text: makeYaml(E)}, {label: "Schedule", text: makeAuto(E, id) || ""}];
   return {section: "facts", kind: "fact", name: E.name, ai: E.ai || aiName(),
     content: "THE EDITOR SETTINGS (JSON):\n" + JSON.stringify(E) + "\n\nTHE YAML IT BUILDS:\n" + ys.map(y => "# " + y.label + "\n" + y.text).join("\n\n"),
-    yamls: ys, sources: usable().map(x => ({id: x.id, label: x.label, type: x.type}))}; });
+    yamls: ys, sources: usable().map(x => ({id: x.id, label: x.label, type: x.type}))}; },
+  {fix: async items => {
+    const before = JSON.parse(JSON.stringify(E)), srcs = usable();
+    const r = await api("review/fix", {kind: "fact", name: before.name, id: cur.id || fslug(before.name), ai: before.ai || aiName(), state: before, issues: items.slice(0, 12),
+      source_ids: srcs.map(x => x.id), sources: srcs.map(x => ({id: x.id, label: x.label, type: x.type}))});
+    if (!r || r.ok === false || r.error) return {ok: false, error: (r && r.error) || "The change failed."};
+    if (!r.applied.length) return {ok: false, error: "The AI did not change anything. " + (r.notes || []).map(n => n.note).join(" ")};
+    E = full(r.state); drawForm(); changed();
+    return {ok: true, applied: r.applied, notes: r.notes, message: "The changes are in the editor. Nothing is saved or pushed yet. Look at the Was / Now list, then Save.", undo: () => { E = full(before); drawForm(); changed(); }};
+  }});
 aiReview($("#ai-check"), $("#check-res"), () => { const id = cur.id || fslug(E.name); return {kind: "fact", name: E.name, id, yaml: isAsAuto(E) ? makeAutomation(E, id) : makeYaml(E), auto_yaml: isAsAuto(E) ? "" : (makeAuto(E, id) || ""), ai: E.ai || aiName(), sources: usable().map(x => ({id: x.id, label: x.label, type: x.type}))}; },
   {state: () => E, apply: s => { E = full(s); drawForm(); changed(); }, sourceIds: () => usable().map(x => x.id)});
 $("#run").onclick = async () => {

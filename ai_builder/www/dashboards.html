@@ -961,7 +961,16 @@ askAI($("#askhost"), () => {
   const y = $("#yaml").value;
   return {section: "dashboards", name: url || "", content: "DASHBOARD: " + (url || "(none picked)") + "\n\nTHE DRAFT CONFIG:\n" + y,
     yamls: y.length <= 30000 ? [{label: "Dashboard", text: y}] : []};
-}, {placeholder: "Ask anything about this dashboard, e.g. \"will this fit my TV?\" or \"what is the clutter here?\" (optional when you press Check or Suggest)"});
+}, {placeholder: "Ask anything about this dashboard, e.g. \"will this fit my TV?\" or \"what is the clutter here?\" (optional when you press Check or Suggest)",
+  fix: async items => {
+    if (!draft) return {ok: false, error: "Open a dashboard first."};
+    const oldReq = $("#req").value, before = draft;
+    $("#req").value = askFixText(items);
+    await runAi();
+    $("#req").value = oldReq;
+    if (draft === before) return {ok: false, error: $("#aimsg").textContent || "That did not change the dashboard."};
+    return {ok: true, message: "The draft is updated. Check the preview, then press Save.", undo: () => $("#undo").click()};
+  }});
 $("#undo").onclick = () => { if (!hist.length) return; fut.push(draft); const c = hist.pop(); draft = null; setDraft(c, false); };
 $("#redo").onclick = () => { if (!fut.length) return; hist.push(draft); const c = fut.pop(); draft = null; setDraft(c, false); };
 /* ---------- YAML ---------- */

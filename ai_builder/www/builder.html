@@ -754,7 +754,16 @@ askAI($("#askhost"), () => {
     content: "WHAT THE OWNER TYPED:\n" + $("#req").value + "\n\nMAKE IT AS: " + (KIND_LABEL[kind] || kind) + "\n\n" +
       (items.length ? "WHAT THE AI BUILT SO FAR:\n" + items.map(i => "## " + (KIND_LABEL[i.kind] || i.kind) + " - " + (i.summary || "") + "\n" + (i.yaml || "")).join("\n\n") : "(nothing built yet)"),
     yamls: items.filter(i => YAML_KINDS.includes(i.kind) && i.yaml).map(i => ({label: KIND_LABEL[i.kind] || i.kind, text: i.yaml}))};
-}, {placeholder: "Ask anything, e.g. \"will this run when nobody is home?\" or \"what else could I add to this?\" (optional when you press Check or Suggest)"});
+}, {placeholder: "Ask anything, e.g. \"will this run when nobody is home?\" or \"what else could I add to this?\" (optional when you press Check or Suggest)",
+  fix: async items => {
+    const text = askFixText(items), prev = current;
+    if (!prev && !$("#req").value.trim()) return {ok: false, error: "Type what you want to build in the box at the top first."};
+    if (!prev) { $("#req").value = $("#req").value.trim() + "\n\nAlso: " + text.replace(/^Make these changes:\n/, ""); await generate(); }
+    else await generate(text);
+    if (current === prev) { if (prev) renderResult(); return {ok: false, error: "That did not change anything. The message above says what went wrong."}; }
+    return {ok: true, message: "Rebuilt it above with those changes. Read it, then press Create. Nothing is made until you do.",
+      undo: () => { current = prev; if (prev) renderResult(); else $("#out").replaceChildren(); }};
+  }});
 
 async function init() {
   renderChips();
