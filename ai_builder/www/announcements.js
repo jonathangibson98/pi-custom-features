@@ -13,6 +13,22 @@ const aiName = () => S.helper_ai_task_entity || S.ai_task_entity || "";
 const ann = (path, body) => api("ann/" + path, body);
 const ASK = "Made with Announcement Maker";  // marker the server uses to recognise scripts made here
 const DEF = "Default", DEF_STYLE = "Sound natural and friendly. No special personality, character, jokes or slang. Just clear and helpful.";
+const persOf = list => Object.fromEntries((list || []).map(p => [p.name, p.style || ""]));
+/* Does a saved announcement follow the personalities in Settings? Ones saved before this setting existed follow only if
+   their wording is still the same as the list it was made from (otherwise it was edited for that announcement). */
+function followOf(s, list) {
+  if (s && s.followPers != null) return !!s.followPers;
+  const m = persOf(list || persList()), p = (s && s.pers) || {};
+  return Object.keys(p).every(k => k in m && String(m[k]).trim() === String(p[k]).trim());
+}
+/* Following: the personality boxes show the Settings wording and can't be typed in. Not following: they are this announcement's own. */
+function syncPersBox() {
+  const on = $("#followPers").checked, m = persOf(persList());
+  $$("[data-p]").forEach(t => { if (on && t.dataset.p in m) t.value = m[t.dataset.p]; t.readOnly = on; t.style.opacity = on ? ".7" : ""; });
+  $("#perssum").textContent = on ? "See what each personality sounds like" : "Edit what each personality sounds like";
+  $("#persnote").textContent = on ? "These come from Settings and update here by themselves. To change one only for this announcement, untick Use my personalities from Settings."
+    : "This only changes this announcement. Tick Use my personalities from Settings to follow your Settings again (the wording you wrote here is then replaced).";
+}
 const persList = () => (S.personalities && S.personalities.length ? S.personalities : [{name: DEF, style: DEF_STYLE}]);
 
 
@@ -273,7 +289,7 @@ function st() {
   if (rawMode) return {name: $("#name").value, raw: $("#rawyaml").value, auto: autoState()};
   return {name: $("#name").value, auto: autoState(), src: $$("[data-s]:checked").map(c => c.dataset.s), outs: $$("[data-o]:checked").map(c => c.dataset.o),
     json: $$('[data-o^="n:"]:checked').length > 0, pers: Object.fromEntries($$("[data-p]").map(t => [t.dataset.p, t.value])),
-    usePers: $("#usePers").checked && !!O.personality_select, one: $("#one").value, len: +$("#len").value || 1000,
+    usePers: $("#usePers").checked && !!O.personality_select, followPers: $("#followPers").checked, one: $("#one").value, len: +$("#len").value || 1000,
     task: $("#task").value.trim(), ai: AIPICK, vol: +$("#vol").value / 100, pause: $("#pause").checked,
     cardSw: CARD.sw, cardWhen: $("#cardwhen").value || "talk", cardOff: $("#cardoff").checked, cardHold: Math.max(0, Math.round(+$("#cardhold").value || 0))};
 }
@@ -300,6 +316,7 @@ function applyState(s) {
   $$("[data-o]").forEach(c => c.checked = (s.outs || []).includes(c.dataset.o));
   $$("[data-p]").forEach(t => { if (s.pers && s.pers[t.dataset.p] != null) t.value = s.pers[t.dataset.p] });
   if (s.usePers != null) $("#usePers").checked = !!s.usePers && !!O.personality_select;
+  $("#followPers").checked = followOf(s, persList()); syncPersBox();
   if (s.one) $("#one").value = s.one;
   if (!$("#one").value) $("#one").value = DEF;  /* the one it used was removed in Settings */
   if (s.len) $("#len").value = s.len;
@@ -313,6 +330,7 @@ function applyState(s) {
   $("#cardhold").value = s.cardHold || 0;
   gen();
 }
+$("#followPers").onchange = () => { syncPersBox(); gen(); markDirty(); };
 /* Rebuild the option lists (sources, outputs, personalities) from settings. Keeps what is already ticked. */
 function build() {
   const prev = editorReady ? st() : null;
@@ -328,6 +346,7 @@ function build() {
   persList().forEach(p => {
     const t = el("textarea", {value: p.style || ""}); t.dataset.p = p.name; $("#persbox").append(el("label", {class: "l"}, p.name), t);
   });
+  syncPersBox();
   const hasSel = !!O.personality_select;
   $("#selwrap").hidden = !hasSel; $("#usePers").checked = hasSel;
   $("#len").value = O.default_length || 1000; $("#vol").value = O.default_volume || 70;
@@ -508,11 +527,12 @@ function openEditor(state, c, note) {
 }
 const blankState = () => ({name: "My announcement", src: usable().filter(x => x.type === "household").map(x => x.id),
   outs: $$("[data-o]").map(c => c.dataset.o).filter(o => !o.startsWith("n:")), task: "", len: O.default_length || 1000, vol: (O.default_volume || 70) / 100, pause: true,
-  usePers: !!O.personality_select, one: DEF, pers: Object.fromEntries(persList().map(p => [p.name, p.style])),
+  usePers: !!O.personality_select, followPers: true, one: DEF, pers: Object.fromEntries(persList().map(p => [p.name, p.style])),
   cardSw: "", cardWhen: "talk", cardOff: true, cardHold: 0, auto: defAuto()});
 function openNew(over) { openEditor(Object.assign(blankState(), over || {}), {isNew: true}); }
 function openItem(it) {
   const s = Object.assign(blankState(), it.state || {}, {name: (it.state || {}).name || it.name});
+  if (!it.state || it.state.followPers === undefined) delete s.followPers;  // older item: follow only if its wording matches Settings
   openEditor(s, {id: it.id, isNew: false, pushed: !!(it.pushed_at || it.in_ha), saved: true});
 }
 async function openFound(f, msgEl) {
@@ -521,7 +541,8 @@ async function openFound(f, msgEl) {
   if (!r.ok) { msgEl.textContent = r.error; return; }
   msgEl.textContent = "";
   const {state, notes} = recover(r.config);
-  openEditor(Object.assign(blankState(), state), {id: f.id, isNew: false, pushed: true, saved: false},
+  const fs0 = Object.assign(blankState(), state); if (state.followPers === undefined) delete fs0.followPers;
+  openEditor(fs0, {id: f.id, isNew: false, pushed: true, saved: false},
     "Opened from Home Assistant. Pushing rebuilds the script from this form, so anything you changed by hand in the script will be replaced." + (notes.length ? " " + notes.join(" ") : ""));
 }
 
@@ -709,7 +730,8 @@ confirmTap($("#rawform"), "Tap again to convert", async () => {
   const {state, notes} = recover(r.config);
   if (!state.task) { say("There is no ai_task.generate_data step in it to put in the form, so it stays as your own script.", "warn"); return; }
   const b = blankState(), nm = $("#name").value;
-  applyState(Object.assign(b, state, {pers: Object.assign({}, b.pers, state.pers), name: nm}));
+  const ns0 = Object.assign(b, state, {pers: Object.assign({}, b.pers, state.pers), name: nm}); if (state.followPers === undefined) delete ns0.followPers;
+  applyState(ns0);
   markDirty();
   const lg = $("#elegacy"); lg.hidden = false;
   lg.firstElementChild.textContent = "Switched to the form tools. Pushing rebuilds the script from this form, so anything in your script the form does not cover is dropped. Leave without saving to keep your original." + (notes.length ? " " + notes.join(" ") : "");
@@ -766,11 +788,44 @@ const FIELDS = {
   more: [["alexa_targets", "Extra Alexa speakers", ["media_player"], 1, "Spoken through the alexa_media integration"], ["music_players", "Music players to pause", ["media_player"], 1, "Paused while it talks, resumed after"], ["talking_flag", "Talking flag", ["input_boolean"], 0, "Optional. Turned on while it talks"], ["personality_select", "Personality dropdown", ["input_select"], 0, "Optional. The dropdown that picks the personality. Use the buttons under Personalities below to create or update it"]],
   phones: [["notify_targets", "Phone notifications", ["notify"], 1, 'Type or pick. Phones show as "service"']]
 };
+let PERS_OLD = [], SYNC_NOTE = "";  /* the personalities as last saved, and what the last automatic update said */
+const persSig = l => JSON.stringify((l || []).map(p => [p.name, p.style || ""]));
 async function saveSettings() {
   S.personalities = persList().map(p => ({name: String(p.name || "").trim(), style: p.style || ""}));
   const r = await ann("settings", S);
   if (r.error) { $("#smsg").className = "msg bad"; $("#smsg").textContent = r.error; return false; }
-  S = r; if (!Array.isArray(S.sources)) S.sources = []; build(); setupNote(); drawHelper(); drawSettings(); return true;
+  S = r; if (!Array.isArray(S.sources)) S.sources = []; build(); setupNote(); drawHelper(); drawSettings();
+  SYNC_NOTE = "";
+  if (persSig(persList()) !== persSig(PERS_OLD)) { const old = PERS_OLD; PERS_OLD = persList().map(p => Object.assign({}, p)); SYNC_NOTE = await syncFollowers(old); }
+  return true;
+}
+/* Every announcement that follows the Settings personalities gets the new wording, and the ones already in Home Assistant are pushed again.
+   `old` is the list before the change, to tell which announcements were following it. */
+async function syncFollowers(old) {
+  const d = await ann("library");
+  if (!d || d.error) return "Your announcements could not be updated: " + ((d && d.error) || "no answer") + ". Open each one and push it again.";
+  const list = persList(), map = persOf(list), oldNames = (old || []).map(p => p.name);
+  const gone = oldNames.filter(n => !(n in map)), added = list.map(p => p.name).filter(n => !oldNames.includes(n));
+  const renamed = gone.length === 1 && added.length === 1 ? {[gone[0]]: added[0]} : {};  /* one name out, one name in: a rename, so keep who used it */
+  let changed = 0, pushed = 0, kept = 0; const bad = [];
+  for (const it of d.items || []) {
+    const s = it.state;
+    if (!s || s.raw != null) continue;
+    if (!followOf(s, old)) { kept++; continue; }
+    const one = renamed[s.one] || s.one;
+    const ns = Object.assign({}, s, {followPers: true, pers: Object.assign({}, map), one: one in map ? one : DEF});
+    if (JSON.stringify(ns) === JSON.stringify(s)) continue;
+    const sv = await ann("library/save", {id: it.id, name: it.name, state: ns});
+    if (sv.error || sv.ok === false) { bad.push(it.name + ": " + (sv.error || "not saved")); continue; }
+    changed++;
+    if (it.pushed_at) {
+      const p = await ann("push", {id: it.id, yaml: makeYaml(Object.assign({src: [], outs: [], pers: {}}, ns)), auto_yaml: makeAuto(Object.assign({}, ns, {name: ns.name || it.name}), it.id), state: ns});
+      if (p.ok) pushed++; else bad.push(it.name + ": " + (p.detail || p.error || "not pushed"));
+    }
+  }
+  loadLib();
+  return (changed ? "Updated " + changed + " announcement" + (changed === 1 ? "" : "s") + " that follow your personalities" + (pushed ? " (" + pushed + " pushed to Home Assistant)" : "") + ". " : "No announcements needed updating. ") +
+    (kept ? kept + " with their own personality wording " + (kept === 1 ? "was" : "were") + " left alone. " : "") + (bad.length ? "Could not update: " + bad.join("; ") + "." : "");
 }
 /* Names must be filled in and different from each other (the dropdown can't hold duplicates). */
 function checkPers() {
@@ -829,7 +884,11 @@ function drawSettings() {
     el("div", {class: "row", style: "margin-top:8px"}, S.personality_select
       ? el("button", {class: "btn", onclick: () => syncDropdown(false)}, "Update the dropdown now")
       : el("button", {class: "btn good", onclick: () => syncDropdown(true)}, "Create the dropdown for me")),
-    el("p", {class: "help"}, "After you add, rename or remove a personality, push your announcements again. Each script carries its own copy of the personalities."));
+    el("p", {class: "help"}, "Announcements with Use my personalities from Settings ticked (the default) are updated automatically, and pushed again if they are already in Home Assistant, each time you save here. Ones where you unticked it keep their own wording."),
+    el("div", {class: "row", style: "margin-top:8px"}, el("button", {class: "btn", id: "syncpers", onclick: async ev => {
+      const b = ev.target, m = $("#smsg"); b.disabled = true; m.className = "msg"; m.textContent = "Updating your announcements...";
+      const note = await syncFollowers(persList()); b.disabled = false; m.className = "msg ok"; m.textContent = note;
+    }}, "Update my announcements now")));
 
   const s2 = card("Defaults");
   [["default_volume", "Default volume %"], ["default_length", "Default length (characters)"]].forEach(([k, l]) => {
@@ -851,12 +910,12 @@ $("#setsave").onclick = async () => {
   const m = $("#smsg"), bad = checkPers();
   if (bad) { m.className = "msg bad"; m.textContent = bad; return; }
   if (!(await saveSettings())) return;
-  m.className = "msg ok"; m.textContent = "Settings saved.";
+  m.className = "msg ok"; m.textContent = "Settings saved. " + SYNC_NOTE;
   if (S.personality_select) {
     const r = await ann("personality_dropdown", {});
     if (r.settings) S = r.settings;
     if (!r.ok) { m.className = "msg bad"; m.textContent = "Settings saved, but the dropdown was not updated: " + r.error; }
-    else if (!r.unchanged) m.textContent = "Settings saved. " + r.message + " Push your announcements again so their scripts use the new list.";
+    else if (!r.unchanged) m.textContent = "Settings saved. " + r.message + " " + SYNC_NOTE;
   }
 };
 $("#setfill").onclick = () => {
@@ -875,5 +934,5 @@ Promise.all([api("ann/options"), api("ann/entities").then(r => Array.isArray(r) 
   if (o.error) { $("#setupnote").append(el("div", {class: "note bad"}, o.error)); return; }
   FACT.home = f && Array.isArray(f.home_entities) ? f.home_entities : [];
   FACT.mode = f && f.home_mode ? f.home_mode : "any";
-  S = o; ENT = e; build(); setupNote(); drawHelper(); drawSettings(); await loadLib(); showView("lib");
+  S = o; ENT = e; PERS_OLD = persList().map(p => Object.assign({}, p)); build(); setupNote(); drawHelper(); drawSettings(); await loadLib(); showView("lib");
 });

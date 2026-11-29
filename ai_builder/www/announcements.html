@@ -820,7 +820,8 @@ window.__hbAddon = "ai_builder";
           <div id="selwrap"><label class="check"><input type="checkbox" id="usePers"> Follow my personality dropdown in Home Assistant</label></div>
           <div id="onewrap"><label class="l" for="one">Always use</label>
             <select id="one"></select></div>
-          <details style="margin-top:10px"><summary>Edit what each personality sounds like</summary><p class="help">This only changes this announcement. To add or remove personalities for everything, go to Settings.</p><div id="persbox"></div></details>
+          <label class="check" id="followwrap" style="margin-top:12px"><input type="checkbox" id="followPers" checked> Use my personalities from Settings <small>They update here by themselves when you change them in Settings</small></label>
+          <details style="margin-top:10px"><summary id="perssum">Edit what each personality sounds like</summary><p class="help" id="persnote"></p><div id="persbox"></div></details>
         </section>
 
         <section class="card">
