@@ -790,7 +790,19 @@ async function init() {
       grp.append(el("option", {value: i}, t.name));
     });
   }
+  takeHandoff();
 }
+
+/* The Test page sends a failing item here: pick it as the thing to change and fill in what to fix. */
+function takeHandoff() {
+  let h = null;
+  try { h = JSON.parse(sessionStorage.getItem("ab_handoff") || "null"); sessionStorage.removeItem("ab_handoff"); } catch (e) { return; }
+  if (!h || !Array.isArray(targets)) return;
+  const i = targets.findIndex(t => t.kind === h.kind && String(t.id) === String(h.id));
+  if (i >= 0) $("#target").value = String(i);
+  $("#req").value = h.request || ""; $("#req").focus();
+}
+window.addEventListener("message", ev => { if (ev.data && ev.data.type === "ab-handoff") takeHandoff(); });
 
 const chosenTarget = () => { const v = $("#target").value; return v === "" ? null : {kind: targets[v].kind, id: targets[v].id}; };
 const busy = msg => $("#out").replaceChildren(el("div", {class: "card"}, el("span", {class: "spin"}), msg));

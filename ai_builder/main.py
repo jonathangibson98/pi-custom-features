@@ -1627,6 +1627,8 @@ ASK_SECTIONS = {
     "cards": "the Cards page, where an AI Task writes a Home Assistant dashboard card (YAML) from a plain-English description; the owner pastes it "
              "into a Manual card on a dashboard",
     "dashboards": "the Dashboards page, where the owner edits a whole Home Assistant dashboard (Lovelace config) with AI, sized for a TV or tablet",
+    "test": "the Test page, where the owner picked something that already exists in Home Assistant (an automation, script, scene, template or entity) and the add-on tested it with live data, "
+            "Home Assistant traces and an AI review; they may be asking why it failed or what to change",
     "files": "the Files page, where text files are also Home Assistant sensors (automations add lines or replace the text over MQTT)",
 }
 ASK_ENT_FN_RE = re.compile(r"""(?:states|state_attr|is_state|is_state_attr|has_value|device_attr|expand)\(\s*['"]([a-z_]+\.[a-z0-9_]+)['"]|"""
@@ -1653,6 +1655,8 @@ def ask_entity_ids(obj, text):
             for k, v in o.items():
                 if k in ASK_ENT_KEYS:
                     add(v)
+                if k == "entities" and isinstance(v, dict):  # a scene lists its entities as keys
+                    found.update(x for x in v if isinstance(x, str) and ANN_ENT_RE.match(x))
                 walk(v)
         elif isinstance(o, list):
             for x in o:
@@ -4137,6 +4141,361 @@ async def on_cleanup(app):
     await app["http"].close()
 
 
+# ---------------------------------------------------------------- Test: check what already exists in Home Assistant
+# Pick an automation, script, scene, template or any entity, optionally say what it should do, and this tests it without
+# changing anything (a real run only happens when the owner asks for it): the config is read, every entity and service it uses
+# is looked up, its templates are rendered with live data, its conditions are worked out as of right now, its recent runs
+# are read from Home Assistant's traces, and then the AI Task judges all of that against what the owner said it should do.
+TEST_HELPERS = {"input_boolean", "input_number", "input_select", "input_text", "input_datetime", "input_button", "counter", "timer", "schedule"}
+TEST_SKIP_DOMAINS = {"update", "tts", "stt", "conversation", "ai_task", "assist_satellite", "wake_word", "event", "todo", "notify"}
+TEST_RUNTIME_RE = re.compile(r"\b(trigger|wait|repeat|this)\.|\bvariables?\b")
+TEST_TPL_RE = re.compile(r"\{\{|\{%")
+TEST_SVC_RE = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
+
+
+async def test_list(request):
+    app = request.app
+    code, states = await ha(app, "GET", "/states")
+    if code != 200 or not isinstance(states, list):
+        return web.json_response({"ok": False, "error": "Could not read Home Assistant (%s)." % errmsg(states)})
+    reg = {e.get("entity_id"): e for e in await registry_entities(app)}
+    store_ids = {v.get("unique_id") for v in load_json(STORE, {}).values()}
+    items = []
+    for s in states:
+        eid = s.get("entity_id", "")
+        d = eid.partition(".")[0]
+        a = s.get("attributes") or {}
+        r = reg.get(eid) or {}
+        if d in ("automation", "script", "scene"):
+            kind = d
+        elif d in TEST_HELPERS:
+            kind = "helper"
+        elif d in TEST_SKIP_DOMAINS:
+            continue
+        elif r.get("platform") == "template" or (r.get("unique_id") and r.get("unique_id") in store_ids):
+            kind = "template"
+        else:
+            kind = "entity"
+        item = {"kind": kind, "entity_id": eid, "name": str(a.get("friendly_name") or eid)[:80], "state": str(s.get("state", ""))[:40]}
+        cid = a.get("id") if d in ("automation", "scene") else eid.partition(".")[2] if d == "script" else r.get("unique_id") if kind == "template" and r.get("unique_id") in store_ids else None
+        if cid:
+            item["config_id"] = str(cid)  # the id the Build page uses to find it, so a failed test can be sent there
+        items.append(item)
+    order = {"automation": 0, "script": 1, "scene": 2, "template": 3, "helper": 4, "entity": 5}
+    items.sort(key=lambda x: (order.get(x["kind"], 9), x["name"].lower()))
+    return web.json_response({"ok": True, "items": items})
+
+
+def test_walk(cfg):
+    """(templates, services, texts) found in a config: templates as (where, text), services as dotted names."""
+    tpls, svcs = [], set()
+
+    def walk(o, path):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k in ("action", "service") and isinstance(v, str) and TEST_SVC_RE.match(v):
+                    svcs.add(v)
+                walk(v, path + [str(k)])
+        elif isinstance(o, list):
+            for i, v in enumerate(o):
+                walk(v, path + [str(i)])
+        elif isinstance(o, str) and TEST_TPL_RE.search(o):
+            tpls.append((".".join(path)[:80], o))
+    walk(cfg, [])
+    return tpls, svcs
+
+
+def test_cond_expr(c, depth=0):
+    """A Jinja expression that says whether a condition holds right now, or None when states alone can't tell."""
+    if depth > 4:
+        return None
+    if isinstance(c, str):
+        t = c.strip()
+        m = re.match(r"^\{\{(.*)\}\}$", t, re.S)
+        return "(%s)" % m.group(1).strip() if m and "{%" not in t else None
+    if not isinstance(c, dict):
+        return None
+    kind = c.get("condition")
+    ents = c.get("entity_id")
+    ents = [ents] if isinstance(ents, str) else [e for e in (ents or []) if isinstance(e, str)]
+    ents = [e for e in ents if ANN_ENT_RE.match(e)]
+    if kind == "template":
+        return test_cond_expr(str(c.get("value_template") or ""), depth)
+    if kind == "state" and ents:
+        want = c.get("state")
+        want = [str(x) for x in (want if isinstance(want, list) else [want])]
+        attr = c.get("attribute")
+        parts = []
+        for e in ents:
+            val = "state_attr('%s','%s')|string" % (e, attr) if isinstance(attr, str) and re.match(r"^\w+$", attr) else "states('%s')" % e
+            parts.append("(%s in %s)" % (val, json.dumps(want)))
+        return "(" + (" or " if c.get("match") == "any" else " and ").join(parts) + ")"
+    if kind == "numeric_state" and ents:
+        attr = c.get("attribute")
+        parts = []
+        for e in ents:
+            val = "(state_attr('%s','%s')|float(none))" % (e, attr) if isinstance(attr, str) and re.match(r"^\w+$", attr) else "(states('%s')|float(none))" % e
+            bits = [val + " is not none"]
+            for key, op in (("above", ">"), ("below", "<")):
+                v = c.get(key)
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    bits.append("%s %s %s" % (val, op, v))
+                elif isinstance(v, str) and ANN_ENT_RE.match(v):
+                    bits.append("%s %s (states('%s')|float(0))" % (val, op, v))
+            parts.append("(" + " and ".join(bits) + ")")
+        return "(" + " and ".join(parts) + ")"
+    if kind in ("and", "or") and isinstance(c.get("conditions"), list):
+        subs = [test_cond_expr(x, depth + 1) for x in c["conditions"]]
+        return None if not subs or any(x is None for x in subs) else "(" + (" and " if kind == "and" else " or ").join(subs) + ")"
+    if kind == "not" and isinstance(c.get("conditions"), list):
+        subs = [test_cond_expr(x, depth + 1) for x in c["conditions"]]
+        return None if not subs or any(x is None for x in subs) else "(not (" + " or ".join(subs) + "))"
+    return None
+
+
+async def test_config(app, domain, obj, attrs, eid, reg_by_id):
+    """The definition of the thing, as a dict, or None when Home Assistant doesn't let us read it."""
+    path = None
+    if domain == "automation" and attrs.get("id"):
+        path = "/config/automation/config/%s" % attrs["id"]
+    elif domain == "script":
+        path = "/config/script/config/%s" % obj
+    elif domain == "scene" and attrs.get("id"):
+        path = "/config/scene/config/%s" % attrs["id"]
+    if path:
+        code, cfg = await ha(app, "GET", path)
+        return cfg if code == 200 and isinstance(cfg, dict) else None
+    uid = (reg_by_id.get(eid) or {}).get("unique_id")
+    for v in load_json(STORE, {}).values():
+        if uid and v.get("unique_id") == uid:
+            return v
+    return None
+
+
+async def test_traces(app, domain, item_id):
+    """Recent runs from Home Assistant's own traces: [{when, execution, error, last_step, trigger}] and the steps of the newest run."""
+    runs, steps = [], []
+    try:
+        r = await ws_call(app, {"type": "trace/list", "domain": domain, "item_id": item_id})
+        lst = (r.get("result") or []) if r.get("success") else []
+    except Exception:  # noqa: BLE001 - traces are a bonus
+        return runs, steps
+    lst = sorted(lst, key=lambda x: str((x.get("timestamp") or {}).get("start", "")), reverse=True)
+    for x in lst[:5]:
+        runs.append({"when": str((x.get("timestamp") or {}).get("start", ""))[:19], "execution": x.get("script_execution") or x.get("state"),
+                     "error": str(x.get("error") or "")[:300], "last_step": x.get("last_step"), "trigger": str(x.get("trigger") or "")[:120]})
+    if lst:
+        try:
+            g = await ws_call(app, {"type": "trace/get", "domain": domain, "item_id": item_id, "run_id": lst[0].get("run_id")})
+            tr = ((g.get("result") or {}).get("trace") or {}) if g.get("success") else {}
+            for path, evs in list(tr.items())[:40]:
+                ev = evs[-1] if evs else {}
+                steps.append({"step": path, "error": str(ev.get("error") or "")[:300], "result": json.dumps(ev.get("result"), default=str)[:200] if ev.get("result") is not None else ""})
+        except Exception:  # noqa: BLE001
+            pass
+    return runs, steps
+
+
+async def test_live_run(app, domain, eid, obj, force):
+    """Really run it (only when the owner asked): start it, wait for scripts to finish, and report what Home Assistant logged."""
+    svc = {"automation": ("automation", "trigger", {"entity_id": eid, "skip_condition": bool(force)}),
+           "script": ("script", "turn_on", {"entity_id": eid}), "scene": ("scene", "turn_on", {"entity_id": eid})}[domain]
+    started = time.strftime("%H:%M:%S")
+    code, data = await ha(app, "POST", "/services/%s/%s" % (svc[0], svc[1]), svc[2], timeout=60)
+    run = {"started": started, "service": "%s.%s" % svc[:2], "ok": code == 200, "error": "" if code == 200 else errmsg(data), "state_after": "", "log": []}
+    if code != 200:
+        return run
+    if domain == "script":
+        for _ in range(30):
+            await asyncio.sleep(1)
+            c2, st2 = await ha(app, "GET", "/states/" + eid)
+            if c2 == 200 and isinstance(st2, dict) and st2.get("state") != "on":
+                break
+    else:
+        await asyncio.sleep(3)
+    await asyncio.sleep(1)
+    c2, st2 = await ha(app, "GET", "/states/" + eid)
+    run["state_after"] = str(st2.get("state")) if c2 == 200 and isinstance(st2, dict) else ""
+    c3, log = await ha(app, "GET", "/error_log", raw=True)
+    if c3 == 200 and isinstance(log, str):
+        lines = [l for l in log.splitlines()[-400:] if (eid in l or ("." + obj) in l or ("'%s'" % obj) in l) and re.search(r"ERROR|WARNING", l)]
+        run["log"] = [l[:300] for l in lines[-12:]]
+    return run
+
+
+async def test_run(request):
+    app = request.app
+    b = await ann_body(request)
+    eid = str(b.get("entity_id", "")).strip()
+    if not ANN_ENT_RE.match(eid):
+        return web.json_response({"ok": False, "error": "Pick something to test first."})
+    expect = str(b.get("expect", "")).strip()[:2000]
+    domain, _, obj = eid.partition(".")
+    live, force = bool(b.get("live")), bool(b.get("force"))
+    if live and domain not in ("automation", "script", "scene"):
+        return web.json_response({"ok": False, "error": "Only automations, scripts and scenes can be run for real."})
+    ai = str(b.get("ai", "")).strip()
+    if not (ANN_ENT_RE.match(ai) and ai.startswith("ai_task.")):
+        ai = ann_settings().get("helper_ai_task_entity") or ann_settings().get("ai_task_entity") or ENTITY
+    code, states = await ha(app, "GET", "/states")
+    if code != 200 or not isinstance(states, list):
+        return web.json_response({"ok": False, "error": "Could not read Home Assistant (%s)." % errmsg(states)})
+    by_ent = {s["entity_id"]: s for s in states}
+    st = by_ent.get(eid)
+    if not st:
+        return web.json_response({"ok": False, "error": "Home Assistant has no entity called %s right now." % eid})
+    attrs = st.get("attributes") or {}
+    reg_by_id = {e.get("entity_id"): e for e in await registry_entities(app)}
+    cfg = await test_config(app, domain, obj, attrs, eid, reg_by_id)
+    findings = []
+    report = {"entities": [], "services": [], "templates": [], "conditions": [], "runs": [], "steps": [], "live": None, "config_read": cfg is not None}
+
+    # 1. every entity it uses
+    used = set()
+    cfg_text = ""
+    if cfg is not None:
+        try:
+            cfg_text = yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True, width=120)[:14000]
+        except yaml.YAMLError:
+            cfg_text = json.dumps(cfg, default=str)[:14000]
+        strs = []  # plain strings, so a template's quotes are not doubled by the YAML dump
+        def collect(o):
+            if isinstance(o, dict):
+                for v in o.values():
+                    collect(v)
+            elif isinstance(o, list):
+                for v in o:
+                    collect(v)
+            elif isinstance(o, str):
+                strs.append(o)
+        collect(cfg)
+        used = ask_entity_ids(cfg, "\n".join(strs))
+        used.discard(eid)
+    code2, svc = await ha(app, "GET", "/services")
+    services = {d.get("domain"): set((d.get("services") or {}).keys()) for d in (svc if code2 == 200 and isinstance(svc, list) else [])}
+    notify = {"notify." + n for n in services.get("notify", set())}
+    for e in sorted(used)[:60]:
+        s2 = by_ent.get(e)
+        if not s2:
+            if e in notify:
+                continue
+            report["entities"].append({"id": e, "state": "(missing)", "ok": False})
+            findings.append({"level": "problem", "where": e, "message": "Home Assistant has no entity called %s." % e, "fix": "It was renamed or removed. Point this at one that exists."})
+        else:
+            sv = str(s2.get("state", ""))
+            report["entities"].append({"id": e, "state": sv[:60], "ok": sv not in ("unavailable", "unknown")})
+            if sv == "unavailable":
+                findings.append({"level": "problem", "where": e, "message": "%s is unavailable right now." % e, "fix": "Whatever uses it cannot get a value until it is back."})
+            elif sv == "unknown":
+                findings.append({"level": "tip", "where": e, "message": "%s has no value yet (unknown)." % e, "fix": ""})
+
+    # 2. every service it calls
+    tpls, svcs = test_walk(cfg) if cfg is not None else ([], set())
+    for sname in sorted(svcs)[:40]:
+        d, _, n = sname.partition(".")
+        ok = n in services.get(d, set()) or (d == "script" and ("script." + n) in by_ent)
+        report["services"].append({"name": sname, "ok": ok})
+        if not ok:
+            findings.append({"level": "problem", "where": sname, "message": "Home Assistant has no service called %s." % sname, "fix": "The integration may be removed, or the name is wrong."})
+
+    # 3. its templates, rendered with live data
+    for where, t in tpls[:25]:
+        if TEST_RUNTIME_RE.search(t):
+            report["templates"].append({"where": where, "template": t[:300], "result": "", "skipped": "uses a value that only exists while it runs"})
+            continue
+        c4, out = await ha(app, "POST", "/template", {"template": t}, raw=True, timeout=15)
+        if c4 == 200:
+            report["templates"].append({"where": where, "template": t[:300], "result": str(out)[:300]})
+        else:
+            msg = errmsg(json.loads(out)) if isinstance(out, str) and out.startswith("{") else str(out)[:300]
+            soft = "undefined" in msg.lower()
+            report["templates"].append({"where": where, "template": t[:300], "result": "", "error": msg, "soft": soft})
+            findings.append({"level": "tip" if soft else "problem", "where": "Template at " + where, "message": ("Uses a name that only exists at run time: " if soft else "This template fails: ") + msg[:200], "fix": ""})
+
+    # 4. its conditions as of right now (automations)
+    conds = []
+    if cfg is not None and domain == "automation":
+        raw_c = cfg.get("conditions", cfg.get("condition"))
+        conds = raw_c if isinstance(raw_c, list) else ([raw_c] if raw_c else [])
+    for c in conds[:12]:
+        expr = test_cond_expr(c)
+        text = (c if isinstance(c, str) else json.dumps(c, default=str))[:220]
+        if expr is None:
+            report["conditions"].append({"text": text, "result": "can't be worked out from states alone"})
+            continue
+        c5, out = await ha(app, "POST", "/template", {"template": "{{ %s }}" % expr}, raw=True, timeout=15)
+        res = str(out).strip().lower() if c5 == 200 else "error"
+        report["conditions"].append({"text": text, "result": "true" if res == "true" else "false" if res == "false" else "can't be worked out"})
+        if res == "false":
+            findings.append({"level": "tip", "where": "Condition", "message": "Right now this condition is false, so it would not run if it were triggered this second: %s" % text[:140], "fix": ""})
+
+    # 5. recent runs (HA's own traces), then an optional real run
+    item_id = attrs.get("id") if domain == "automation" else obj if domain == "script" else None
+    if item_id and domain in ("automation", "script"):
+        report["runs"], report["steps"] = await test_traces(app, domain, str(item_id))
+        if not report["runs"]:
+            findings.append({"level": "tip", "where": "Recent runs", "message": "Home Assistant has no recorded runs of this yet, so it has never been seen to work.", "fix": ""})
+    if live:
+        report["live"] = await test_live_run(app, domain, eid, obj, force)
+        if not report["live"]["ok"]:
+            findings.append({"level": "problem", "where": "Real run", "message": "Starting it failed: %s" % report["live"]["error"], "fix": ""})
+        for l in report["live"]["log"]:
+            findings.append({"level": "problem", "where": "Home Assistant log", "message": l[:260], "fix": ""})
+        if item_id and domain in ("automation", "script"):
+            report["runs"], report["steps"] = await test_traces(app, domain, str(item_id))
+    for stp in report["steps"]:
+        if stp["error"]:
+            findings.append({"level": "problem", "where": "Step " + stp["step"], "message": "This step errored in the latest run: %s" % stp["error"], "fix": ""})
+    findings = findings[:30]
+
+    out = {"ok": True, "item": {"kind": domain, "entity_id": eid, "name": str(attrs.get("friendly_name") or eid), "state": str(st.get("state", ""))},
+           "report": report, "findings": list(findings), "verdict": "broken" if any(f["level"] == "problem" for f in findings) else "untested",
+           "summary": "", "expectation": None, "ai": ai, "ai_error": "", "ran": bool(live)}
+    if not (ANN_ENT_RE.match(ai) and ai.startswith("ai_task.")):
+        out["ai_error"] = "No AI Task is set, so only the basic tests ran."
+        return web.json_response(out)
+    facts = json.dumps({"entities_used": report["entities"], "services": report["services"], "templates": report["templates"],
+                        "conditions_right_now": report["conditions"], "recent_runs": report["runs"], "steps_of_latest_run": report["steps"],
+                        "real_run": report["live"]}, default=str, ensure_ascii=False)[:14000]
+    prompt = ("You test things in Home Assistant for their owner and tell them honestly whether they work. You were given the definition, the "
+              "live state, and the results of tests already done (entities and services looked up, templates rendered with live data, conditions "
+              "worked out as of right now, recent runs from Home Assistant's traces%s).\n\n"
+              "WHAT IT IS: %s \"%s\" (%s), state right now: %s\nATTRIBUTES (may be cut off): %s\n\n"
+              "DEFINITION%s:\n%s\n\nTEST RESULTS (JSON):\n%s\n\n"
+              "PROBLEMS ALREADY FOUND BY SIMPLE CHECKS (do not repeat them): %s\n\n"
+              "WHAT THE OWNER SAYS IT IS SUPPOSED TO DO: %s\n\n"
+              "Decide: does it work? Be skeptical and exact. %s"
+              "Say plainly what you could NOT test (for example actions that were not run, or values that only exist when it triggers). "
+              "Never say it works because it looks right if the traces show errors. Look for: wrong or renamed entities, attributes that do not exist "
+              "on the entity (compare with the attributes you were shown), templates that render empty, none or the wrong type, conditions that can "
+              "never be true, triggers that can never fire, actions that would not do what the name says, and a mode (single, restart, queued) that "
+              "drops runs. At most 8 findings, only ones you are fairly sure about; level \"problem\" means it is broken or will not do the job.\n"
+              "Reply with ONLY JSON, no code fences: {\"verdict\": \"works\" or \"partly\" or \"broken\" or \"untested\", \"summary\": \"two or three plain sentences\", "
+              "\"expectation\": {\"met\": \"yes\" or \"no\" or \"unsure\" or \"none\", \"why\": \"which entities or attributes give the information it needs, "
+              "what they show right now, and whether that matches\"}, "
+              "\"findings\": [{\"level\": \"problem\" or \"tip\", \"where\": \"short place name\", \"message\": \"what is wrong and why\", \"fix\": \"what to change, in plain words\"}]}"
+              % (" and a real run" if live else "", domain, out["item"]["name"], eid, out["item"]["state"], json.dumps(attrs, default=str, ensure_ascii=False)[:1500],
+                 "" if cfg is not None else " (not readable here: it lives in your YAML files or a helper, so judge it from its live state and attributes)",
+                 cfg_text or "(none)", facts, "; ".join(f["message"] for f in findings)[:1500] or "none", expect or "(they did not say: judge whether it looks like it does what its name suggests)",
+                 "They told you what it should do, so say whether the information it needs can really be read right now, and from where. " if expect else ""))
+    j, err = await ann_ai_json(app, ai, "Test %s" % eid, prompt)
+    if err:
+        out["ai_error"] = err.replace("Try rewording.", "Try again.")
+        return web.json_response(out)
+    out["summary"] = str(j.get("summary") or "")[:700]
+    v = str(j.get("verdict") or "").lower()
+    out["verdict"] = v if v in ("works", "partly", "broken", "untested") else out["verdict"]
+    ex = j.get("expectation") if isinstance(j.get("expectation"), dict) else {}
+    out["expectation"] = {"met": str(ex.get("met") or "none").lower()[:10], "why": str(ex.get("why") or "")[:900]} if expect else None
+    for i in (j.get("findings") or [])[:8]:
+        if isinstance(i, dict) and i.get("message"):
+            out["findings"].append({"level": "problem" if i.get("level") == "problem" else "tip", "where": str(i.get("where") or "")[:60],
+                                    "message": str(i["message"])[:500], "fix": str(i.get("fix") or "")[:400]})
+    if out["verdict"] in ("works", "partly") and any(f["level"] == "problem" for f in findings) and out["verdict"] == "works":
+        out["verdict"] = "partly"  # the simple tests found a real problem, so "works" is too strong
+    return web.json_response(out)
+
+
 def main():
     app = web.Application(client_max_size=4 * 1024 * 1024, middlewares=[ingress_only])
     app.on_startup.append(on_startup)
@@ -4150,6 +4509,7 @@ def main():
         web.get("/backup", page("backup.html")),
         web.get("/files", page("files.html")),
         web.get("/dashboards", page("dashboards.html")),
+        web.get("/test", page("test.html")),
         web.get("/ui.css", asset("ui.css", "text/css")),
         web.get("/ui.js", asset("ui.js", "application/javascript")),
         web.get("/announcements.js", asset("announcements.js", "application/javascript")),
@@ -4189,6 +4549,8 @@ def main():
         web.post("/api/review", review_item),
         web.post("/api/review/fix", review_fix),
         web.post("/api/ask", ask_route),
+        web.get("/api/test/list", test_list),
+        web.post("/api/test/run", test_run),
         web.post("/api/ann/push", ann_push),
         web.post("/api/ann/run", ann_run),
         web.post("/api/ann/card_switch", ann_card_switch),

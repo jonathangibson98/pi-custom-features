@@ -13,6 +13,7 @@ Describe what you want in plain English and your Home Assistant AI builds it: au
 - **Does it fit?** measures the real page and **Make it fit** sends the overflow to the AI. Every save keeps the version before it
 - **Cards**: make and edit single cards with a preview
 - **Voice & facts**: AI announcements on a schedule or a dashboard switch, and rotating facts saved to sensors
+- **Test**: pick any automation, script, scene or template you already have, say what it should do, and the AI tests whether it works and can get that information
 - **Files** (formerly File Reader): text files as sensors over MQTT, updated from automations or the REST API
 - **Check & ask AI**: on Build, Announcements, Facts, Cards, Dashboards and Files, check what you made for errors, get suggestions, type your own changes, and have the AI make them (with undo)
 - **Backup**: one-click and scheduled backups of everything the add-on made

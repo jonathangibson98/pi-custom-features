@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.9.0 - 2026-11-29
+
+- **New Test section.** Pick any automation, script, scene, template, helper or entity that already exists in Home Assistant and have your AI Task test whether it works. Type what it is supposed to do (optional) and it also checks that the information it needs can really be read right now, from which entity, and whether it matches.
+- What it tests, without running anything: every entity it uses exists and is not unavailable; every service it calls exists; every template is rendered with your live data (templates that need a trigger are marked as not testable); its conditions are worked out as of right now; and its recent runs and the steps of the latest one are read from Home Assistant's own traces.
+- **Run it for real** is an extra tick box for automations, scripts and scenes. It asks you to tap twice, really runs it, waits for scripts to finish, then reads the new trace and the Home Assistant log for errors. For automations there is also an option to run the actions even when the conditions are not true.
+- The result says **Works / Partly works / Has problems / Could not tell**, lists what to fix, and has a **What I checked** section with every value it looked at.
+- **Fix it in Build** sends the problems to the Build page with that item already picked as the thing to change.
+- The Check & ask AI box on the Test page answers follow-up questions about the result.
+- New routes `GET /api/test/list` and `POST /api/test/run`, new page `www/test.html`.
+
 ## 3.8.0 - 2026-11-28
 
 - **The AI can now make the changes for you.** The Check & ask AI box on Build, Announcements, Facts, Cards, Dashboards and Files has a new **Changes I want** section:
