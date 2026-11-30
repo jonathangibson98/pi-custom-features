@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.10.1 - 2026-11-29
+
+- **The AI box no longer piles up long lists.** A new Check for errors or Suggest improvements replaces the old list instead of adding another one under it. Once you press Make these changes (or Fix all), the old error and idea lists are cleared and just the Done / Was / Now summary stays. Your questions and answers still stack like a chat. The button is now **Clear results** and wipes everything.
+
 ## 3.10.0 - 2026-11-29
 
 - **Announcements now follow your personalities from Settings.** Each announcement has a **Use my personalities from Settings** box (on by default). While it is ticked, the personality wording inside the announcement is locked and shows what is in Settings. Untick it to edit that announcement's wording on its own.
