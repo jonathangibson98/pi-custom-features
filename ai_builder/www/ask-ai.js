@@ -24,7 +24,7 @@ function askAI(host, getCtx, opts) {
   const bCheck = el("button", {type: "button", class: "btn primary"}, "Check for errors");
   const bSug = el("button", {type: "button", class: "btn"}, "Suggest improvements");
   const bAsk = el("button", {type: "button", class: "btn"}, "Ask");
-  const bClear = el("button", {type: "button", class: "btn sm quiet", hidden: true}, "Clear chat");
+  const bClear = el("button", {type: "button", class: "btn sm quiet", hidden: true}, "Clear results");
   const all = [bCheck, bSug, bAsk];
   const lock = (on, active, text) => all.forEach(b => { b.disabled = on; if (b === active) { b.dataset.t = b.dataset.t || b.textContent; b.textContent = on ? text : b.dataset.t; } });
 
@@ -70,10 +70,16 @@ function askAI(host, getCtx, opts) {
     /* the ticked items are done: drop the typed ones, untick the shown ones */
     for (let i = wishes.length - 1; i >= 0; i--) if (wishes[i].cb.checked) wishes.splice(i, 1);
     live().forEach(x => { if (x.cb.checked) { x.cb.checked = false; x.cb.disabled = true; } });
-    drawWishes(); upd();
+    drawWishes();
+    dropLists();  /* the old error / idea lists are done with: clear them so they don't pile up */
   }
   bFix.onclick = () => runFix(picked());
 
+  const dropLists = () => {
+    out.querySelectorAll('[data-mode="check"],[data-mode="suggest"]').forEach(b => b.remove());
+    for (let i = rows.length - 1; i >= 0; i--) if (!rows[i].cb.isConnected) rows.splice(i, 1);
+    bTick.textContent = "Tick all"; if (!out.children.length) bClear.hidden = true; upd();
+  };
   const issueRow = i => {
     let cb = null;
     if (canFix) { cb = el("input", {type: "checkbox", style: "flex:none;width:20px;height:20px;margin-right:2px", "aria-label": "Fix this"}); cb.onchange = upd; rows.push({cb, item: {where: i.where || "", message: i.message, fix: i.fix || ""}}); }
@@ -83,6 +89,7 @@ function askAI(host, getCtx, opts) {
   };
 
   function show(r, asked) {
+    if (r.mode === "check" || r.mode === "suggest") dropLists();  /* before the new rows exist, so only the old ones go */
     const kids = [];
     if (asked) kids.push(el("p", {class: "help", style: "white-space:pre-wrap"}, el("b", {}, "You: "), asked));
     const first = rows.length;
@@ -105,7 +112,10 @@ function askAI(host, getCtx, opts) {
     if (r.ai_error) kids.push(el("p", {class: "help"}, r.mode === "check" ? "Only the basic checks ran. " + r.ai_error : r.ai_error));
     if (list) kids.push(list);
     if (r.ai && !r.ai_error) kids.push(el("p", {class: "help"}, "Answered by " + r.ai + ". Nothing was changed."));
-    out.prepend(el("div", {style: "margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line, rgba(128,128,128,.25))"}, kids));
+    /* a new check or suggest list replaces the old one; only chat answers pile up */
+    const blk = el("div", {style: "margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line, rgba(128,128,128,.25))"}, kids);
+    blk.dataset.mode = r.mode || "ask";
+    out.prepend(blk);
     bClear.hidden = false; upd();
   }
 
@@ -132,7 +142,7 @@ function askAI(host, getCtx, opts) {
   bSug.onclick = () => go("suggest", bSug);
   bAsk.onclick = () => go("ask", bAsk);
   q.addEventListener("keydown", ev => { if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); go("ask", bAsk); } });
-  bClear.onclick = () => { out.replaceChildren(); history.length = 0; rows.length = 0; bClear.hidden = true; upd(); };
+  bClear.onclick = () => { out.replaceChildren(); history.length = 0; rows.length = 0; bClear.hidden = true; bTick.textContent = "Tick all"; upd(); };
 
   host.replaceChildren(
     el("p", {class: "dim small", style: "margin-bottom:10px"}, opts.intro || (canFix
