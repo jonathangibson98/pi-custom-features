@@ -114,7 +114,7 @@ function applyAuto(x) {
 
 function setRaw(on) {
   rawMode = !!on;
-  $("#autonum").textContent = rawMode ? "3" : "6";
+  $("#autonum").textContent = rawMode ? "3" : "7";
   $("#formcards").hidden = rawMode; $("#rawcard").hidden = !rawMode;
   $("#trycard").hidden = rawMode; $("#ymldet").hidden = rawMode;
 }
@@ -291,7 +291,7 @@ function st() {
     json: $$('[data-o^="n:"]:checked').length > 0, pers: Object.fromEntries($$("[data-p]").map(t => [t.dataset.p, t.value])),
     usePers: $("#usePers").checked && !!O.personality_select, followPers: $("#followPers").checked, one: $("#one").value, len: +$("#len").value || 1000,
     task: $("#task").value.trim(), ai: AIPICK, vol: +$("#vol").value / 100, pause: $("#pause").checked,
-    cardSw: CARD.sw, cardWhen: $("#cardwhen").value || "talk", cardOff: $("#cardoff").checked, cardHold: Math.max(0, Math.round(+$("#cardhold").value || 0))};
+    cardSw: CARD.sw, cardWhen: $("#cardwhen").value || "talk", cardOff: $("#cardoff").checked, cardHold: Math.max(0, Math.round(+$("#cardhold").value || 0)), acts: JSON.parse(JSON.stringify(ACTS))};
 }
 function drawAi() {
   $("#aibox").replaceChildren(aiChoice(() => AIPICK, v => { AIPICK = v; }, O.ai_task_entity || "", () => { gen(); markDirty(); }));
@@ -328,6 +328,7 @@ function applyState(s) {
   $("#cardwhen").value = s.cardWhen === "start" ? "start" : "talk";
   $("#cardoff").checked = s.cardOff != null ? !!s.cardOff : true;
   $("#cardhold").value = s.cardHold || 0;
+  ACTS = JSON.parse(JSON.stringify(s.acts || [])); drawActs();
   gen();
 }
 $("#followPers").onchange = () => { syncPersBox(); gen(); markDirty(); };
@@ -364,6 +365,80 @@ function build() {
   editorReady = true;
 }
 
+
+/* ---------- actions: things Home Assistant does as part of the announcement ---------- */
+let ACTS = [];
+const validEnt = e => /^[a-z_]+\.[a-z0-9_]+$/.test(String(e || ""));
+const onActs = () => { gen(); markDirty(); };
+const actWhenOpts = [["before", "Before it talks"], ["after", "After it talks"]];
+function actSel(opts, val, on) { const s = el("select", {}, opts.map(([v, t]) => el("option", {value: v}, t))); s.value = val; s.onchange = () => on(s.value); return s; }
+function actField(label, node, help) { return el("div", {style: "margin-top:10px"}, el("label", {class: "l"}, label), node, help ? el("p", {class: "help"}, help) : null); }
+function newAct(kind) {
+  const base = {kind, when: "before"};
+  if (kind === "music") {
+    const guess = (O.music_players || [])[0] || (ENT.find(e => /^media_player\..*spotify/.test(e.id)) || {}).id || "";
+    return Object.assign(base, {player: guess, shuffle: "on", media: "", mtype: "playlist", announce: true, wait: 6});
+  }
+  if (kind === "power") return Object.assign(base, {ents: [], op: "turn_on"});
+  if (kind === "run") return Object.assign(base, {ents: []});
+  return Object.assign(base, {yaml: ""});
+}
+function drawActs() {
+  $("#actnone").hidden = ACTS.length > 0;
+  $("#actlist").replaceChildren(...ACTS.map((a, i) => {
+    const names = {music: "Shuffle / play music", power: "Turn on or off", run: "Run a script or scene", custom: "Custom action"};
+    const f = [];
+    if (a.kind === "music") {
+      f.push(actField("Which player?", picker(["media_player"], false, () => a.player ? [a.player] : [], v => { a.player = v[0] || ""; onActs(); })));
+      f.push(actField("Shuffle", actSel([["on", "Turn shuffle on"], ["off", "Turn shuffle off"], ["keep", "Leave it as it is"]], a.shuffle, v => { a.shuffle = v; onActs(); })));
+      f.push(actField("What to play (optional)", el("input", {value: a.media || "", placeholder: "e.g. spotify:playlist:37i9dQZF1DXcBWIGoYBM5M, leave empty to just resume", oninput: ev => { a.media = ev.target.value.trim(); onActs(); }}),
+        "Leave this empty to shuffle and play whatever the player last had. Paste a playlist, album or track link or ID to start that instead."));
+      if (a.media) f.push(actField("It is a", actSel([["playlist", "Playlist"], ["album", "Album"], ["music", "Track"], ["artist", "Artist"]], a.mtype || "playlist", v => { a.mtype = v; onActs(); })));
+    } else if (a.kind === "power") {
+      f.push(actField("What?", picker(null, true, () => a.ents || [], v => { a.ents = v; onActs(); })));
+      f.push(actField("Do", actSel([["turn_on", "Turn on"], ["turn_off", "Turn off"], ["toggle", "Toggle"]], a.op, v => { a.op = v; onActs(); })));
+    } else if (a.kind === "run") {
+      f.push(actField("Which ones?", picker(["script", "scene", "automation"], true, () => a.ents || [], v => { a.ents = v; onActs(); }), "Scenes are turned on, scripts are started and automations are triggered."));
+    } else {
+      const t = el("textarea", {style: "min-height:110px;font-family:monospace", placeholder: "action: light.turn_on\ntarget:\n  entity_id: light.living_room\ndata:\n  brightness_pct: 40"}); t.value = a.yaml || "";
+      t.oninput = () => { a.yaml = t.value; onActs(); };
+      f.push(actField("Home Assistant action (YAML)", t, "Any action you could put in a script. It can be several steps, each starting with a dash."));
+    }
+    f.push(actField("When", actSel(actWhenOpts, a.when, v => { a.when = v; drawActs(); onActs(); })));
+    if (a.kind === "music" && a.when === "before") {
+      const cb = el("input", {type: "checkbox"}); cb.checked = !!a.announce; cb.onchange = () => { a.announce = cb.checked; drawActs(); onActs(); };
+      f.push(el("label", {class: "check", style: "margin-top:10px"}, cb, " Let the announcement say what is playing ", el("small", {}, "The music starts first, the AI reads the song, the music pauses while it talks, then carries on")));
+      if (a.announce) f.push(actField("Seconds to wait for the song to show up", el("input", {type: "number", min: 1, max: 30, value: a.wait || 6, oninput: ev => { a.wait = Math.max(1, Math.min(30, +ev.target.value || 6)); onActs(); }})));
+    }
+    return el("div", {class: "li", style: "display:block;margin-top:10px"}, el("div", {class: "row", style: "justify-content:space-between"}, el("b", {}, (i + 1) + ". " + names[a.kind]),
+      el("button", {type: "button", class: "btn sm quiet", "aria-label": "Remove this action", onclick: () => { ACTS.splice(i, 1); drawActs(); onActs(); }}, "✕ Remove")), ...f);
+  }));
+}
+$$("[data-addact]").forEach(b => b.onclick = () => { ACTS.push(newAct(b.dataset.addact)); drawActs(); onActs(); });
+/* the YAML steps for one action (indented for the top level of `sequence`) */
+function actSteps(a) {
+  const tgt = ids => "    target:\n      entity_id:" + (ids.length === 1 ? " " + ids[0] + "\n" : "\n" + ids.map(x => "        - " + x).join("\n") + "\n");
+  const ents = (a.ents || []).filter(validEnt);
+  if (a.kind === "music") {
+    if (!validEnt(a.player)) return "";
+    let y = "";
+    if (a.shuffle === "on" || a.shuffle === "off") y += `  - alias: Music shuffle ${a.shuffle}\n    continue_on_error: true\n    action: media_player.shuffle_set\n` + tgt([a.player]) + `    data:\n      shuffle: ${a.shuffle === "on"}\n`;
+    y += a.media ? `  - alias: Music start playing\n    action: media_player.play_media\n` + tgt([a.player]) + `    data:\n      media_content_id: ${JSON.stringify(a.media)}\n      media_content_type: ${JSON.stringify(a.mtype || "playlist")}\n`
+      : `  - alias: Music play\n    action: media_player.media_play\n` + tgt([a.player]);
+    return y;
+  }
+  if (a.kind === "power") return ents.length ? `  - alias: ${a.op === "turn_off" ? "Turn off" : a.op === "toggle" ? "Toggle" : "Turn on"}\n    action: homeassistant.${["turn_on", "turn_off", "toggle"].includes(a.op) ? a.op : "turn_on"}\n` + tgt(ents) : "";
+  if (a.kind === "run") {
+    let y = ""; const by = {};
+    ents.forEach(e => { (by[e.split(".")[0]] = by[e.split(".")[0]] || []).push(e) });
+    Object.entries(by).forEach(([d, l]) => { y += `  - alias: ${d === "scene" ? "Turn on scene" : d === "script" ? "Start script" : d === "automation" ? "Trigger automation" : "Turn on"}\n    action: ${d === "scene" ? "scene.turn_on" : d === "script" ? "script.turn_on" : d === "automation" ? "automation.trigger" : "homeassistant.turn_on"}\n` + tgt(l) });
+    return y;
+  }
+  const t = String(a.yaml || "").replace(/\s+$/, "").replace(/^\n+/, "");
+  if (!t.trim()) return "";
+  return /^\s*-\s/.test(t) ? ind(t, 2) + "\n" : "  - alias: Custom action\n" + ind(t, 4) + "\n";
+}
+
 /* ---------- editor: script text ---------- */
 function makeYaml(s0, o) {
   if (s0.raw != null) return s0.raw;  /* a pasted script is pushed exactly as written */
@@ -375,11 +450,21 @@ function makeYaml(s0, o) {
   const cs = String(s.cardSw || "").trim(), cardOn = /^input_boolean\.[a-z0-9_]+$/.test(cs);
   const cardStep = alias => `  - alias: ${alias}\n    action: input_boolean.turn_on\n    target:\n      entity_id: ${cs}\n`;
   let y = "alias: " + n + "\ndescription: " + ASK + "\nsequence:\n  - variables:\n      current_time: '{{ now().strftime(''%A, %B %-d %Y %-I:%M %p %Z'') }}'\n";
+  const acts = (s0.acts || []).filter(a => a && a.kind), aAfter = acts.filter(a => a.when === "after"), mus = acts.find(a => a.kind === "music" && a.when !== "after" && a.announce && validEnt(a.player));
+  const musPause = !!mus && speak && !(s.pause && players.length && players[0] === mus.player);  /* this player is not already paused by the Pause music box */
+  acts.filter(a => a.when !== "after").forEach(a => {
+    if (a === mus) {
+      if (o.silent) { y += "  - variables:\n      now_playing: Example Song by Example Artist (this is a test so nothing is played)\n"; return; }
+      y += actSteps(a) + `  - delay:\n      seconds: ${Math.max(1, Math.min(30, +a.wait || 6))}\n  - alias: Read what is playing\n    variables:\n      now_playing: |-\n`
+        + ind("{% set t = state_attr('" + a.player + "', 'media_title') %}\n{% set ar = state_attr('" + a.player + "', 'media_artist') %}\n{{ (t ~ (' by ' ~ ar if ar else '')) if t else '' }}", 8) + "\n";
+    } else if (!o.silent) y += actSteps(a);
+  });
   chosen.forEach(c => { y += genPre(c) });
   if (chosen.length) y += "  - alias: Load data sources\n    variables:\n" + chosen.map(c => { const b = body(c).trim(); return b ? `      src_${c.id}: |-\n` + ind(b, 8) : `      src_${c.id}: ""` }).join("\n") + "\n";
   const task = r => {
     const L = ["Current time: {{ current_time }}. Use this to understand what 'tonight', 'this morning', 'Friday' etc. mean."];
     chosen.forEach(c => L.push(c.label.toUpperCase() + ":\n{{ src_" + c.id + " }}"));
+    if (mus) L.push("NOW PLAYING (music that just started and carries on right after your announcement): {{ now_playing }}\nIf that names a song or artist, say what is about to play as part of the announcement. If it is empty, do not mention music.");
     L.push("YOUR TASK: " + (s.task || "Give a short, useful rundown of the information above."));
     L.push("STYLE" + (F ? " (for the spoken part)" : "") + ": " + r + "\nNo markdown, bullet points, quotation marks or emojis. Keep it under " + s.len + " characters. One continuous flowing monologue that sounds natural read aloud by text-to-speech.");
     if (F) L.push("Output ONLY a JSON object, no code fences, no other text, with exactly these keys:\n" + F.fields.map(f => JSON.stringify(f.key) + ": " + (f.key === F.say
@@ -407,6 +492,7 @@ function makeYaml(s0, o) {
   }
   /* music pauses, talking flag, volume: only now that the AI answer is in hand, so the music keeps playing while it generates */
   if (speak && s.pause && players.length) y += "  - alias: Pause music if playing\n    if:\n      - condition: state\n        entity_id:\n" + players.map(p => "          - " + p).join("\n") + "\n        state: playing\n        match: any\n    then:\n      - action: media_player.media_pause\n        target:\n          entity_id: " + players[0] + "\n";
+  if (musPause) y += `  - alias: Pause the music while it talks\n    action: media_player.media_pause\n    target:\n      entity_id: ${mus.player}\n`;
   if (speak && flag) y += `  - action: input_boolean.turn_on\n    target:\n      entity_id: ${flag}\n`;
   if (sp_on) y += `  - delay:\n      seconds: 3\n  - action: media_player.volume_set\n    target:\n      entity_id: ${A}\n    data:\n      volume_level: ${s.vol}\n`;
   if (tx) y += "  - alias: Save announcement " + (F ? "fields" : "text") + "\n    action: mqtt.publish\n    data:\n      topic: " + JSON.stringify(txtTopicOf(tx, s0.name || "Announcement")) + "\n      payload: '" + (F ? "{{ ann_fields | tojson }}" : "{{ speech }}") + "'\n";
@@ -423,6 +509,8 @@ function makeYaml(s0, o) {
   else if (al.length) y += "  - delay:\n      seconds: 40\n";
   if (speak && flag) y += `  - action: input_boolean.turn_off\n    target:\n      entity_id: ${flag}\n`;
   if (speak && s.pause && players.length) y += "  - if:\n      - condition: state\n        entity_id: " + players[0] + "\n        state: paused\n    then:\n      - action: media_player.media_play\n        target:\n          entity_id: " + players[0] + "\n";
+  if (musPause) y += `  - alias: Carry on with the music\n    action: media_player.media_play\n    target:\n      entity_id: ${mus.player}\n`;
+  if (!o.silent) aAfter.forEach(a => { y += actSteps(a) });
   if (cardOn && s.cardOff) {  /* off after the speech is done (and the extra hold), or never if nothing waits and no hold is set */
     const hold = Math.max(0, Math.round(+s.cardHold || 0));
     if (hold > 0) y += `  - alias: Keep dashboard card up\n    delay:\n      seconds: ${hold}\n`;
@@ -528,7 +616,7 @@ function openEditor(state, c, note) {
 const blankState = () => ({name: "My announcement", src: usable().filter(x => x.type === "household").map(x => x.id),
   outs: $$("[data-o]").map(c => c.dataset.o).filter(o => !o.startsWith("n:")), task: "", len: O.default_length || 1000, vol: (O.default_volume || 70) / 100, pause: true,
   usePers: !!O.personality_select, followPers: true, one: DEF, pers: Object.fromEntries(persList().map(p => [p.name, p.style])),
-  cardSw: "", cardWhen: "talk", cardOff: true, cardHold: 0, auto: defAuto()});
+  cardSw: "", cardWhen: "talk", cardOff: true, cardHold: 0, acts: [], auto: defAuto()});
 function openNew(over) { openEditor(Object.assign(blankState(), over || {}), {isNew: true}); }
 function openItem(it) {
   const s = Object.assign(blankState(), it.state || {}, {name: (it.state || {}).name || it.name});

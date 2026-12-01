@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.11.0 - 2026-12-01
+
+- **New Actions card on announcements.** Add things Home Assistant does as part of the announcement, each one set to run before or after it talks: **Shuffle / play music** (pick a player, shuffle on, off or as it is, optionally a playlist, album or track to start), **Turn on or off** any entity, **Run a script or scene** (or trigger an automation), or a **Custom action** written in YAML.
+- **The announcement can say what is about to play.** On a music action set to run before, tick **Let the announcement say what is playing**. The music starts, the add-on waits a few seconds, reads the song and artist from the player, and gives it to the AI. The music pauses while it talks and carries on afterwards. Try it first never starts music; it uses an example song.
+- The Dashboard card and Run it automatically cards moved down one number.
+
 ## 3.10.1 - 2026-11-29
 
 - **The AI box no longer piles up long lists.** A new Check for errors or Suggest improvements replaces the old list instead of adding another one under it. Once you press Make these changes (or Fix all), the old error and idea lists are cleared and just the Done / Was / Now summary stays. Your questions and answers still stack like a chat. The button is now **Clear results** and wipes everything.
