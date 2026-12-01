@@ -377,7 +377,10 @@ function newAct(kind) {
   const base = {kind, when: "before"};
   if (kind === "music") {
     const guess = (O.music_players || [])[0] || (ENT.find(e => /^media_player\..*spotify/.test(e.id)) || {}).id || "";
-    return Object.assign(base, {player: guess, shuffle: "on", media: "", mtype: "playlist", announce: true, wait: 6});
+    const has = id => ENT.some(e => e.id === id);
+    return Object.assign(base, {player: guess, mode: "direct", shuffle: "on", media: "", mtype: "playlist", announce: true, wait: 6,
+      artistFrom: "entity", artist: "", artistEnt: has("sensor.random_artist") ? "sensor.random_artist" : has("input_text.shuffle_artist") ? "input_text.shuffle_artist" : "",
+      phrase: "Shuffle {artist} radio on spotify in everywhere group", ctype: "SPOTIFY", pre: "", viaOn: false, viaEnt: has("input_text.shuffle_artist") ? "input_text.shuffle_artist" : ""});
   }
   if (kind === "power") return Object.assign(base, {ents: [], op: "turn_on"});
   if (kind === "run") return Object.assign(base, {ents: []});
@@ -389,11 +392,28 @@ function drawActs() {
     const names = {music: "Shuffle / play music", power: "Turn on or off", run: "Run a script or scene", custom: "Custom action"};
     const f = [];
     if (a.kind === "music") {
-      f.push(actField("Which player?", picker(["media_player"], false, () => a.player ? [a.player] : [], v => { a.player = v[0] || ""; onActs(); })));
-      f.push(actField("Shuffle", actSel([["on", "Turn shuffle on"], ["off", "Turn shuffle off"], ["keep", "Leave it as it is"]], a.shuffle, v => { a.shuffle = v; onActs(); })));
-      f.push(actField("What to play (optional)", el("input", {value: a.media || "", placeholder: "e.g. spotify:playlist:37i9dQZF1DXcBWIGoYBM5M, leave empty to just resume", oninput: ev => { a.media = ev.target.value.trim(); onActs(); }}),
+      f.push(actField("How?", actSel([["direct", "Play a playlist, or just shuffle what's there"], ["artist", "Shuffle an artist (by name)"]], a.mode || "direct", v => { a.mode = v; drawActs(); onActs(); })));
+    }
+    if (a.kind === "music" && a.mode === "artist") {
+      f.push(actField("Which artist?", actSel([["entity", "Read it from a helper or sensor"], ["typed", "A name I type"]], a.artistFrom || "entity", v => { a.artistFrom = v; drawActs(); onActs(); })));
+      if (a.artistFrom === "typed") f.push(actField("Artist name", el("input", {value: a.artist || "", placeholder: "e.g. Motionless in White", oninput: ev => { a.artist = ev.target.value.trim(); onActs(); }})));
+      else f.push(actField("Helper or sensor holding the name", picker(["input_text", "sensor", "input_select", "text"], false, () => a.artistEnt ? [a.artistEnt] : [], v => { a.artistEnt = v[0] || ""; onActs(); }),
+        "It is read when the script runs. A random-artist sensor works well here."));
+      const cb = el("input", {type: "checkbox"}); cb.checked = !!a.viaOn; cb.onchange = () => { a.viaOn = cb.checked; drawActs(); onActs(); };
+      f.push(el("label", {class: "check", style: "margin-top:10px"}, cb, " Let my own automation play it ", el("small", {}, "Puts the artist into a text helper, like your Shuffle Artist box, and your automation does the playing")));
+      if (a.viaOn) f.push(actField("Text helper to put the artist in", picker(["input_text"], false, () => a.viaEnt ? [a.viaEnt] : [], v => { a.viaEnt = v[0] || ""; onActs(); })));
+      else {
+        f.push(actField("What to say to the player", el("input", {value: a.phrase || "", oninput: ev => { a.phrase = ev.target.value; onActs(); }}), "{artist} is replaced with the name. This is sent as the play request, the way your automation does it."));
+        f.push(actField("Request type", el("input", {value: a.ctype || "SPOTIFY", style: "max-width:200px", oninput: ev => { a.ctype = ev.target.value.trim(); onActs(); }})));
+        f.push(actField("Run this script first (optional)", picker(["script"], false, () => a.pre ? [a.pre] : [], v => { a.pre = v[0] || ""; onActs(); }), "For example a script that sets the volume."));
+      }
+    }
+    if (a.kind === "music") {
+      f.push(actField(a.mode === "artist" && a.viaOn ? "Player that will be playing" : "Which player?", picker(["media_player"], false, () => a.player ? [a.player] : [], v => { a.player = v[0] || ""; onActs(); })));
+      if (a.mode !== "artist") f.push(actField("Shuffle", actSel([["on", "Turn shuffle on"], ["off", "Turn shuffle off"], ["keep", "Leave it as it is"]], a.shuffle, v => { a.shuffle = v; onActs(); })));
+      if (a.mode !== "artist") f.push(actField("What to play (optional)", el("input", {value: a.media || "", placeholder: "e.g. spotify:playlist:37i9dQZF1DXcBWIGoYBM5M, leave empty to just resume", oninput: ev => { a.media = ev.target.value.trim(); onActs(); }}),
         "Leave this empty to shuffle and play whatever the player last had. Paste a playlist, album or track link or ID to start that instead."));
-      if (a.media) f.push(actField("It is a", actSel([["playlist", "Playlist"], ["album", "Album"], ["music", "Track"], ["artist", "Artist"]], a.mtype || "playlist", v => { a.mtype = v; onActs(); })));
+      if (a.mode !== "artist" && a.media) f.push(actField("It is a", actSel([["playlist", "Playlist"], ["album", "Album"], ["music", "Track"], ["artist", "Artist"]], a.mtype || "playlist", v => { a.mtype = v; onActs(); })));
     } else if (a.kind === "power") {
       f.push(actField("What?", picker(null, true, () => a.ents || [], v => { a.ents = v; onActs(); })));
       f.push(actField("Do", actSel([["turn_on", "Turn on"], ["turn_off", "Turn off"], ["toggle", "Toggle"]], a.op, v => { a.op = v; onActs(); })));
@@ -422,6 +442,14 @@ function actSteps(a) {
   if (a.kind === "music") {
     if (!validEnt(a.player)) return "";
     let y = "";
+    if (a.mode === "artist") {
+      const src = a.artistFrom === "typed" ? JSON.stringify(String(a.artist || "")) : validEnt(a.artistEnt) ? `"{{ states('${a.artistEnt}') }}"` : "\"\"";
+      y += `  - alias: Pick the artist\n    variables:\n      artist: ${src}\n`;
+      if (a.viaOn && validEnt(a.viaEnt)) return y + `  - alias: Hand the artist to my automation\n    action: input_text.set_value\n` + tgt([a.viaEnt]) + `    data:\n      value: "{{ artist }}"\n`;
+      if (validEnt(a.pre) && /^script\./.test(a.pre)) y += `  - alias: Run my script first\n    action: ${a.pre}\n`;
+      const phrase = String(a.phrase || "Shuffle {artist} radio on spotify").replace(/\{artist\}/g, "{{ artist }}");
+      return y + `  - alias: Shuffle the artist\n    action: media_player.play_media\n` + tgt([a.player]) + `    data:\n      media:\n        media_content_id: ${JSON.stringify(phrase)}\n        media_content_type: ${JSON.stringify(a.ctype || "SPOTIFY")}\n`;
+    }
     if (a.shuffle === "on" || a.shuffle === "off") y += `  - alias: Music shuffle ${a.shuffle}\n    continue_on_error: true\n    action: media_player.shuffle_set\n` + tgt([a.player]) + `    data:\n      shuffle: ${a.shuffle === "on"}\n`;
     y += a.media ? `  - alias: Music start playing\n    action: media_player.play_media\n` + tgt([a.player]) + `    data:\n      media_content_id: ${JSON.stringify(a.media)}\n      media_content_type: ${JSON.stringify(a.mtype || "playlist")}\n`
       : `  - alias: Music play\n    action: media_player.media_play\n` + tgt([a.player]);
@@ -456,7 +484,7 @@ function makeYaml(s0, o) {
     if (a === mus) {
       if (o.silent) { y += "  - variables:\n      now_playing: Example Song by Example Artist (this is a test so nothing is played)\n"; return; }
       y += actSteps(a) + `  - delay:\n      seconds: ${Math.max(1, Math.min(30, +a.wait || 6))}\n  - alias: Read what is playing\n    variables:\n      now_playing: |-\n`
-        + ind("{% set t = state_attr('" + a.player + "', 'media_title') %}\n{% set ar = state_attr('" + a.player + "', 'media_artist') %}\n{{ (t ~ (' by ' ~ ar if ar else '')) if t else '' }}", 8) + "\n";
+        + ind("{% set t = state_attr('" + a.player + "', 'media_title') %}\n{% set ar = state_attr('" + a.player + "', 'media_artist') %}\n{{ (t ~ (' by ' ~ ar if ar else '')) if t else (('a shuffle of ' ~ artist) if artist is defined and artist else '') }}", 8) + "\n";
     } else if (!o.silent) y += actSteps(a);
   });
   chosen.forEach(c => { y += genPre(c) });
@@ -673,8 +701,17 @@ $("#back").onclick = () => {
 $("#newann").onclick = () => openNew();
 $("#gohelp").onclick = () => { showView("help"); $("#tabs").hidden = true; HEL.back = true; drawHelper(); };  /* the helper hands its text back to this editor */
 
+function foldUpdate(s) {
+  if (!window.foldSum) return;
+  const nm = {music: "music", power: "on/off", run: "scene/script", custom: "custom"};
+  foldSum("actcard", s.acts && s.acts.length ? s.acts.length + (s.acts.length === 1 ? " action: " : " actions: ") + [...new Set(s.acts.map(a => nm[a.kind] || a.kind))].join(", ") : "None");
+  foldSum("cardcard", s.cardSw ? "On" : "Off");
+  foldSum("txtcard", $("#txt-on") && $("#txt-on").checked ? "On" : "Off");
+  let au = "Off"; try { au = s.auto && s.auto.on ? (autoSummary(s.auto) || "On") : "Off"; } catch (e) { au = s.auto && s.auto.on ? "On" : "Off"; }
+  foldSum("autocard", au);
+}
 function gen() {
-  const s = st(); $("#out").textContent = makeYaml(s);
+  const s = st(); try { foldUpdate(s); } catch (e) { /* summary only */ } $("#out").textContent = makeYaml(s);
   $("#autoopts").hidden = !s.auto.on;
   $("#autoout").textContent = makeAuto(s, cur.id || slug(s.name)) || (s.auto.on ? "Set a repeat time, a time of day or an entity to watch to see the schedule." : "No schedule. Turn on \"Run on a schedule\" to make one.");
   if (rawMode) { paintState(); return; }

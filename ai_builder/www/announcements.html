@@ -832,7 +832,7 @@ window.__hbAddon = "ai_builder";
           <label class="check" style="margin-top:6px"><input type="checkbox" id="pause" checked> Pause music while talking, then resume</label>
         </section>
 
-        <section class="card" id="actcard">
+        <section class="card" id="actcard" data-fold="closed">
           <div class="ch"><h2><span class="n">5</span>Actions</h2><p>Optional. Things Home Assistant does as part of this announcement, like shuffling your music, turning something on or running a scene. Each one can run before or after it talks.</p></div>
           <p class="help" id="actnone">No actions yet. Add one below.</p>
           <div id="actlist"></div>
@@ -844,7 +844,7 @@ window.__hbAddon = "ai_builder";
           </div>
         </section>
 
-        <section class="card">
+        <section class="card" id="cardcard" data-fold="closed">
           <div class="ch"><h2><span class="n">6</span>Dashboard card</h2><p>Optional. Show a card on your dashboard while this runs.</p></div>
           <label class="l">Show / hide switch</label>
           <div id="cardpick"></div>
@@ -864,7 +864,7 @@ window.__hbAddon = "ai_builder";
           </div>
         </section>
 
-        <section class="card" id="txtcard">
+        <section class="card" id="txtcard" data-fold="closed">
           <div class="ch"><h2>Save to a file and show it on a card</h2><p>Optional. Also writes the announcement to a file over MQTT, the same way Facts do, so a dashboard card can show it. Off by default.</p></div>
           <label class="check"><input type="checkbox" id="txt-on"> Save it to a file</label>
           <div id="txt-opts" hidden>
@@ -910,7 +910,7 @@ window.__hbAddon = "ai_builder";
         </section>
         </div>
 
-        <section class="card" id="autocard">
+        <section class="card" id="autocard" data-fold="closed">
           <div class="ch"><h2><span class="n" id="autonum">7</span>Run it automatically</h2><p>Optional. Makes a Home Assistant automation that runs this script, so it plays without you pressing anything. The script stays as it is, so your other automations can still call it.</p></div>
           <label class="check"><input type="checkbox" id="auto-on"> Run on a schedule</label>
           <div id="autoopts" hidden>
@@ -941,7 +941,7 @@ window.__hbAddon = "ai_builder";
           </div>
           <div id="tres" style="margin-top:12px"></div>
         </section>
-        <section class="card">
+        <section class="card" data-fold="closed">
           <div class="ch"><h2>The script</h2><p>Read it before you push.</p></div>
           <details id="ymldet"><summary>Show YAML</summary><pre id="out"></pre></details>
           <details id="autodet"><summary>Show schedule YAML</summary><pre id="autoout"></pre></details>
@@ -962,6 +962,7 @@ window.__hbAddon = "ai_builder";
 </main>
 <script src="ui.js"></script>
 <script src="sources.js"></script>
+<script src="fold.js"></script>
 <script src="ask-ai.js"></script>
 <script src="schedule.js"></script>
 <script src="announcements.js"></script>

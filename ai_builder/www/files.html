@@ -723,7 +723,7 @@ window.__hbAddon = "ai_builder";
         </div>
         <div class="msg" id="msg" role="status"></div>
       </section>
-      <section class="card">
+      <section class="card" data-fold="closed">
         <div class="ch"><h2>✨ AI help</h2><p>Works on the text above.</p></div>
         <div class="chips" id="aichips">
           <button class="chip" data-a="summarize">Summarize it</button>
@@ -764,6 +764,7 @@ data:
   </div>
 </main>
 <script src="ui.js"></script>
+<script src="fold.js"></script>
 <script src="ask-ai.js"></script>
 <script>
 let cur = "", info = null;
