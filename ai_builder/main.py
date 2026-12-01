@@ -1908,6 +1908,86 @@ async def review_fix(request):
 
 
 
+SRC_FIELDS = ("label", "entity", "entities", "attribute", "extra", "days", "text", "template")
+SRC_VARS_RE = re.compile(r"\b(?:fc|cal|todo)_[a-z0-9_]+\b")
+
+
+async def ann_source_edit(request):
+    """Change an existing data source with the AI Task, so nobody has to make a new one for every tweak."""
+    app = request.app
+    body = await ann_body(request)
+    src, ask, ai = body.get("source"), str(body.get("request", "")).strip()[:1500], str(body.get("ai", ""))
+    if not isinstance(src, dict) or not ask:
+        return web.json_response({"ok": False, "error": "Say what to change."})
+    if not (ANN_ENT_RE.match(ai) and ai.startswith("ai_task.")):
+        return web.json_response({"ok": False, "error": "Set an AI Task in Settings first."})
+    code, states = await ha(app, "GET", "/states")
+    if code != 200 or not isinstance(states, list):
+        return web.json_response({"ok": False, "error": "Could not read Home Assistant."})
+    known = {s["entity_id"]: s for s in states}
+    cur = {k: src.get(k) for k in SRC_FIELDS if src.get(k) not in (None, "", [])}
+    cur_ents = {str(src.get("entity") or "")} | {str(x) for x in (src.get("entities") or [])}
+    words = tokens(ask + " " + " ".join(str(v) for v in cur.values() if isinstance(v, str)))
+    doms = {e.split(".")[0] for e in cur_ents if "." in e} or {"sensor"}
+    near, other = [], []
+    for eid, s in known.items():
+        nm = str((s.get("attributes") or {}).get("friendly_name") or "")
+        hay = (eid + " " + nm).lower()
+        if eid in cur_ents or any(w in hay for w in words):
+            near.append((eid, nm, s.get("state")))
+        elif eid.split(".")[0] in doms and len(other) < 25:
+            other.append((eid, nm, s.get("state")))
+    lines = ["%s | %s | %s" % (e, n, str(st)[:40]) for e, n, st in (near[:60] + other)]
+    typ = str(src.get("type") or "entity")
+    prompt = (
+        "You change ONE data source of a Home Assistant announcement tool. A data source is what an AI writer is told before it writes a "
+        "spoken announcement. Source type: %s. Fields: label (name shown), entity (one entity id), entities (list, calendars), attribute "
+        "(blank = state plus all attributes), extra (second entity, e.g. an inside temperature sensor), days (calendar days ahead), text "
+        "(household text), template (Home Assistant Jinja that prints plain text; blank means the automatic template for the type).\n"
+        "CURRENT SOURCE (JSON): %s\nWHAT IT RENDERS TO RIGHT NOW:\n%s\n"
+        "ENTITIES THAT EXIST (id | name | state): \n%s\n"
+        "REQUEST: %s\n"
+        "Rules: change only what the request needs. Entity ids must come from the list above. A template must print plain text for a "
+        "text-to-speech writer (no markdown) and can use states(), state_attr() and Jinja. For weather, calendar and to-do sources the "
+        "variables fc_<id>, cal_<id> and todo_<id> hold the service response, so keep them if you write a template.\n"
+        "Reply with ONLY JSON, no code fences: {\"changes\": {field: new value, ...only the fields that change}, \"notes\": \"one short sentence on what you did\"}"
+        % (typ, json.dumps(cur, ensure_ascii=False)[:3000], str(body.get("preview") or "(not previewed)")[:2500], "\n".join(lines), ask))
+    j, err = await ann_ai_json(app, ai, "Edit data source", prompt)
+    if err:
+        return web.json_response({"ok": False, "error": err})
+    ch = j.get("changes") if isinstance(j, dict) else None
+    if not isinstance(ch, dict):
+        return web.json_response({"ok": False, "error": "The AI did not say what to change. Try rewording."})
+    out, notes = {}, []
+    for k, v in ch.items():
+        if k not in SRC_FIELDS or v == src.get(k):
+            continue
+        if k in ("entity", "extra"):
+            v = str(v or "")
+            if v and v not in known:
+                notes.append("%s is not in Home Assistant, so %s was left as it was." % (v, k))
+                continue
+        elif k == "entities":
+            v = [str(x) for x in (v or []) if str(x) in known] if isinstance(v, list) else []
+        elif k == "days":
+            try:
+                v = max(1, min(60, int(v)))
+            except (TypeError, ValueError):
+                continue
+        else:
+            v = str(v if v is not None else "")[:6000]
+        out[k] = v
+    tpl = out.get("template")
+    if tpl and (typ == "template" or not SRC_VARS_RE.search(tpl)):
+        st, txt = await ha(app, "POST", "/template", {"template": tpl}, raw=True)
+        if st != 200:
+            return web.json_response({"ok": False, "error": "The template the AI wrote did not work: %s" % str(txt).strip()[:250]})
+    if not out:
+        return web.json_response({"ok": True, "changes": {}, "applied": [], "notes": [str(j.get("notes") or "Nothing needed to change.")[:300]] + notes})
+    applied = [{"key": k, "before": src.get(k) if src.get(k) not in (None, "") else "", "after": v} for k, v in out.items()]
+    return web.json_response({"ok": True, "changes": out, "applied": applied, "notes": ([str(j.get("notes") or "")[:300]] if j.get("notes") else []) + notes})
+
+
 async def ann_helper(request):
     body = await ann_body(request)
     if body.get("mode") == "instructions":
@@ -4537,6 +4617,9 @@ def main():
         web.get("/files", page("files.html")),
         web.get("/dashboards", page("dashboards.html")),
         web.get("/test", page("test.html")),
+        web.get("/settings", page("announcements.html")),
+        web.get("/sources", page("announcements.html")),
+        web.get("/factsettings", page("facts.html")),
         web.get("/ui.css", asset("ui.css", "text/css")),
         web.get("/ui.js", asset("ui.js", "application/javascript")),
         web.get("/announcements.js", asset("announcements.js", "application/javascript")),
@@ -4544,6 +4627,7 @@ def main():
         web.get("/sources.js", asset("sources.js", "application/javascript")),
         web.get("/ask-ai.js", asset("ask-ai.js", "application/javascript")),
         web.get("/fold.js", asset("fold.js", "application/javascript")),
+        web.get("/polish.js", asset("polish.js", "application/javascript")),
         web.get("/facts.js", asset("facts.js", "application/javascript")),
         web.get("/cards.js", asset("cards.js", "application/javascript")),
         web.get("/autoform.js", asset("autoform.js", "application/javascript")),
@@ -4574,6 +4658,7 @@ def main():
         web.post("/api/ann/personality_dropdown", ann_dropdown_sync),
         web.post("/api/ann/test", ann_test_start),
         web.post("/api/ann/helper", ann_helper),
+        web.post("/api/ann/source_edit", ann_source_edit),
         web.post("/api/review", review_item),
         web.post("/api/review/fix", review_fix),
         web.post("/api/ask", ask_route),

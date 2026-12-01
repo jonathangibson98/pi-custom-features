@@ -712,6 +712,7 @@ window.__hbAddon = "ai_builder";
 </header>
 <nav class="tabs sub" id="subs" aria-label="Pages"></nav>
 <div id="frames"></div>
+<script src="polish.js"></script>
 <script>
 /* Menu: groups across the top, the pages of the open group underneath. */
 const MENU = [
@@ -725,6 +726,10 @@ const MENU = [
   {id: "test", label: "Test", pages: [{id: "test", label: "Test what I made", hint: "Test any automation, script, scene or template and check it can get the information you expect"}]},
   {id: "files", label: "Files", pages: [{id: "files", label: "Files"}]},
   {id: "backup", label: "Backup", pages: [{id: "backup", label: "Backup"}]},
+  {id: "settings", label: "Settings", pages: [
+    {id: "settings", label: "General", hint: "AI Task, speakers, phones, personalities, defaults"},
+    {id: "sources", label: "Data sources", hint: "What the AI is told: share them, preview them, have the AI change them"},
+    {id: "factsettings", label: "Facts", hint: "Where facts are saved and how they behave"}]},
 ];
 const PAGES = MENU.flatMap(g => g.pages.map(p => Object.assign({group: g.id}, p)));
 const frames = document.getElementById("frames"), groups = document.getElementById("groups"), subs = document.getElementById("subs");
