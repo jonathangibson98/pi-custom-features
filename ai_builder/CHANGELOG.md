@@ -2,10 +2,10 @@
 
 ## 3.13.0 - 2026-12-02
 
-- **Build mode can edit all your template entities.** That now includes template helpers made in Settings, Devices & services, Helpers (changed through Home Assistant's own edit form, so Home Assistant checks them), and template entities written in your YAML files (only that entity's block is replaced, the rest of the file and its comments stay, the old file is backed up, and if Home Assistant's config check fails the change is put back). Template sensors made by this add-on still work as before.
+- **Build mode can edit all your template entities.** That now includes template helpers made in Settings, Devices & services, Helpers (changed through Home Assistant's own edit form, so Home Assistant checks them), and template entities written in your YAML files (it reads `templates.yaml`, `template:` in `configuration.yaml` and your packages, with or without a `unique_id`. Only that entity's block is replaced, the rest of the file and its comments stay, the old file is backed up, and if Home Assistant's config check fails the change is put back). Template sensors made by this add-on still work as before.
 - **Build mode can edit helpers** made in Home Assistant (toggle, number, dropdown, text, date and time, counter, timer).
 - **The giant dropdown is gone.** Under "Or change something that already exists" you now get a search box, filter chips (Automations, Scripts, Scenes, Template entities, Helpers, AppDaemon, Pyscript, Add-ons with counts) and a short list with "Show more". Each row says what it is and where it is defined. Pick one and it shows as "Changing: ..." with a button to go back to making something new.
-- Template entities written in YAML need a `unique_id` to be found. Ones without one can't be edited here.
+- Template helpers made in the Helpers page are harder to reach and are the least tested part. Entities in YAML files are the main path.
 
 ## 3.12.0 - 2026-12-01
 
