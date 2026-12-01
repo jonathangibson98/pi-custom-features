@@ -832,8 +832,20 @@ window.__hbAddon = "ai_builder";
           <label class="check" style="margin-top:6px"><input type="checkbox" id="pause" checked> Pause music while talking, then resume</label>
         </section>
 
+        <section class="card" id="actcard">
+          <div class="ch"><h2><span class="n">5</span>Actions</h2><p>Optional. Things Home Assistant does as part of this announcement, like shuffling your music, turning something on or running a scene. Each one can run before or after it talks.</p></div>
+          <p class="help" id="actnone">No actions yet. Add one below.</p>
+          <div id="actlist"></div>
+          <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:12px">
+            <button type="button" class="btn" data-addact="music">+ Shuffle / play music</button>
+            <button type="button" class="btn" data-addact="power">+ Turn on or off</button>
+            <button type="button" class="btn" data-addact="run">+ Run a script or scene</button>
+            <button type="button" class="btn" data-addact="custom">+ Custom action</button>
+          </div>
+        </section>
+
         <section class="card">
-          <div class="ch"><h2><span class="n">5</span>Dashboard card</h2><p>Optional. Show a card on your dashboard while this runs.</p></div>
+          <div class="ch"><h2><span class="n">6</span>Dashboard card</h2><p>Optional. Show a card on your dashboard while this runs.</p></div>
           <label class="l">Show / hide switch</label>
           <div id="cardpick"></div>
           <div class="row" style="margin-top:8px"><button class="btn sm" id="cardmake">Create a switch for me</button></div>
@@ -899,7 +911,7 @@ window.__hbAddon = "ai_builder";
         </div>
 
         <section class="card" id="autocard">
-          <div class="ch"><h2><span class="n" id="autonum">6</span>Run it automatically</h2><p>Optional. Makes a Home Assistant automation that runs this script, so it plays without you pressing anything. The script stays as it is, so your other automations can still call it.</p></div>
+          <div class="ch"><h2><span class="n" id="autonum">7</span>Run it automatically</h2><p>Optional. Makes a Home Assistant automation that runs this script, so it plays without you pressing anything. The script stays as it is, so your other automations can still call it.</p></div>
           <label class="check"><input type="checkbox" id="auto-on"> Run on a schedule</label>
           <div id="autoopts" hidden>
             <div id="schedpanel"></div>
