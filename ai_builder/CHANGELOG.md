@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.14.0 - 2026-12-02
+
+- **New Settings menu.** Everything that was tucked into the Settings tab of Announcements and Facts now has its own place at the end of the top menu: **General** (AI Task, speakers, phones, personalities, defaults, move settings), **Data sources** and **Facts** (where facts are saved, who is home, default rules). The Settings tab is gone from Announcements and Facts; changes made in Settings show up in the other pages by themselves.
+- **Data sources page.** Every source in one list with a search box and filters (Both, Announcements, Facts, Made by AI). **Used by** is a three-way switch right on each source, so you can move one between shared and separate with one tap.
+- **Preview** on every source shows exactly what the AI is told, read live from Home Assistant, so you can tell if it needs editing. It says when you have changed the source since the preview.
+- **Change it with AI.** Open a source, say what you want ("only the next 3 days", "use the kitchen sensor", "make it shorter") and the AI edits the existing source instead of you making a new one. It shows Was / Now, refreshes the preview, has Undo, and only uses entities that really exist. Nothing is kept until you press Save settings.
+- **Smoother, more app-like feel everywhere.** Pages and sections fade in, buttons respond to taps, cards fold smoothly, loading shows placeholders instead of blank space, quick confirmations pop up as a small message at the bottom, inputs no longer make iPhone zoom in, and it respects the Reduce Motion setting.
+
 ## 3.13.0 - 2026-12-02
 
 - **Build mode can edit all your template entities.** That now includes template helpers made in Settings, Devices & services, Helpers (changed through Home Assistant's own edit form, so Home Assistant checks them), and template entities written in your YAML files (it reads `templates.yaml`, `template:` in `configuration.yaml` and your packages, with or without a `unique_id`. Only that entity's block is replaced, the rest of the file and its comments stay, the old file is backed up, and if Home Assistant's config check fails the change is put back). Template sensors made by this add-on still work as before.

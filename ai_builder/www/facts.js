@@ -1,5 +1,6 @@
 /* Facts page: library of saved facts, editor, helper and settings.
    Each fact is ONE Home Assistant automation (triggers, then ask the AI Task, then publish over MQTT). Older facts that were made as a script plus a schedule automation still work and can be switched over. */
+const FMODE = /\/factsettings\/?$/.test(location.pathname);  /* this page also runs as Settings > Facts */
 const SCOPE = "fact";  /* which kind of thing this page makes: sources can be shared, or only for one kind */
 let S = {}, F = {}, ENT = [], LIB = [], mem = {};
 let cur = {id: null, isNew: true, pushed: false}, E = null, dirty = false, view = "lib", HEL = {entity: "", goal: "", idea: "", back: false};
@@ -195,7 +196,7 @@ const hasTrigger = s => !!(s.auto && SCHED.hasTrigger(s.auto));
 /* ---------- views ---------- */
 function showView(v) {
   view = v;
-  $("#chrome").hidden = v === "edit";
+  $("#chrome").hidden = v === "edit" || FMODE;
   ["lib", "help", "set", "edit"].forEach(k => $("#v-" + k).hidden = k !== v);
   $$("#tabs .tab").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   $("#dock").hidden = v !== "set";
@@ -205,11 +206,11 @@ $$("#tabs .tab").forEach(b => b.onclick = () => { showView(b.dataset.v); if (b.d
 
 function setupNote() {
   const miss = [];
-  if (!S.ai_task_entity) miss.push("a default AI Task (set it in Announcements > Settings or the add-on options), or pick one inside each fact");
+  if (!S.ai_task_entity) miss.push("a default AI Task (set it in Settings > General or the add-on options), or pick one inside each fact");
   const box = $("#setupnote"); box.replaceChildren();
   if (!miss.length) return;
   box.append(el("div", {class: "note warn"}, el("div", {}, el("b", {}, "Finish setup to make facts. "), "Still needed: " + miss.join(", ") + "."),
-    el("button", {class: "btn sm", onclick: () => showView("set")}, "Open Settings")));
+    el("button", {class: "btn sm", onclick: () => goSettings("settings")}, "Open Settings")));
 }
 
 /* ---------- library ---------- */
@@ -836,7 +837,7 @@ function applyPreset(p) {
   E = full(Object.assign({}, blankState(), p, {src, picks: clone(p.picks || [])}));
   if (!p.name) E.name = keep.name;
   drawForm(); markDirty();
-  const n = $("#pnote"); if (n) n.textContent = miss.length ? "No data source set up for: " + miss.map(t => TYPES[t]).join(", ") + " (add it in Announcements > Settings)." : "";
+  const n = $("#pnote"); if (n) n.textContent = miss.length ? "No data source set up for: " + miss.map(t => TYPES[t]).join(", ") + " (add it in Settings > Data sources)." : "";
 }
 
 /* ---------- editor: open / dirty / save ---------- */
@@ -1048,14 +1049,14 @@ function drawHelper() {
 
 /* ---------- settings ---------- */
 async function saveSettings() {
-  const sv = await saveSources();   /* the data sources live with the shared settings */
-  if (sv.error) { $("#smsg").className = "msg bad"; $("#smsg").textContent = sv.error; return false; }
-  const r = await fapi("settings", F);
+  const r = await fapi("settings", F);  /* the data sources are on their own page now */
   if (r.error) { $("#smsg").className = "msg bad"; $("#smsg").textContent = r.error; return false; }
-  F = r; setupNote(); drawSettings(); return true;
+  F = r; setupNote(); drawSettings(); notifyChanged("settings"); return true;
 }
 function drawSettings() {
+  if (!FMODE) return;
   const v = $("#v-set"); v.replaceChildren();
+  v.append(el("div", {class: "head"}, el("div", {}, el("h1", {}, "Facts settings"), el("p", {class: "sub"}, "Where facts are saved and how they behave. Voices, speakers and data sources are under Settings > General and Settings > Data sources."))));
   const scard = (t, sub) => { const c = el("div", {class: "card"}, el("div", {class: "ch"}, el("h2", {}, t), sub ? el("p", {}, sub) : null)); v.append(c); return c; };
   if (!ENT.length) v.append(el("div", {class: "note warn"}, el("div", {}, "Could not load your entity list from Home Assistant. You can still type entity ids into any field. Check the add-on's Log tab.")));
   const c1 = scard("Where facts are saved", "Every fact publishes to this MQTT topic prefix plus its own file name.");
@@ -1069,24 +1070,33 @@ function drawSettings() {
   const D = {home: [...(F.home_entities || [])], homeMode: F.home_mode || "any"};
   add(c3, SCHED.homePicker(D, {onChange: () => { F.home_entities = [...D.home]; F.home_mode = D.homeMode; }}),
     el("p", {class: "help"}, "In a fact's schedule, open Only if and tap \"Use my defaults\" to load this list. It shows up while that fact's list is empty. Tap Save settings below to keep your changes."));
-  const c5 = scard("Data sources", "What the AI can be told in a fact. Shared ones are also used by Announcements. Ones made by the helper or an import land in Made by AI.");
-  srcManager(c5, {scope: "fact", redraw: drawSettings});
   const c4 = scard("Defaults");
   const dl = el("input", {type: "number", value: F.default_length ?? 180, style: "max-width:160px"}); dl.oninput = () => { F.default_length = +dl.value };
   const xr = el("textarea", {value: F.extra_rules || "", placeholder: "e.g. Never mention politics.", style: "min-height:80px"}); xr.oninput = () => { F.extra_rules = xr.value };
   add(c4, el("label", {class: "l"}, "Default length (characters)"), dl, el("label", {class: "l"}, "Rules added to every fact"), xr,
-    el("p", {class: "help"}, "The AI Task and entity list are shared with Announcements (change them in Announcements > Settings). Using AI Task: " + (aiName() || "none set yet") + "."));
+    el("p", {class: "help"}, "The AI Task and entity list are shared with Announcements (change them in Settings > General). Using AI Task: " + (aiName() || "none set yet") + "."));
   v.append(el("div", {style: "height:60px"}));
 }
 $("#setsave").onclick = async () => { if (await saveSettings()) { $("#smsg").className = "msg ok"; $("#smsg").textContent = "Settings saved."; } };
 
 /* ---------- start ---------- */
-onChanged(() => { if (view === "lib") loadLib(); });  /* another tab renamed or changed something */
+onChanged(async what => {
+  if (FMODE) return;
+  if (what === "settings") {  /* Settings or Data sources changed in the other page */
+    const [o, f] = await Promise.all([api("ann/options"), api("facts/options")]);
+    if (o && !o.error) { S = o; if (!Array.isArray(S.sources)) S.sources = migrate(S); }
+    if (f && !f.error) F = f;
+    setupNote(); return;
+  }
+  if (view === "lib") loadLib();
+});  /* another tab renamed or changed something */
 
 /* a rename made in Home Assistant shows up here on its own (the add-on checks every 30 seconds) */
 setInterval(() => { if (view === "lib" && !document.hidden && !(document.activeElement && document.activeElement.tagName === "INPUT")) loadLib(); }, 20000);
 Promise.all([api("ann/options"), api("facts/options"), api("ann/entities").then(r => Array.isArray(r) ? r : [])]).then(async ([o, f, e]) => {
   if (o.error || f.error) { $("#setupnote").append(el("div", {class: "note bad"}, o.error || f.error)); return; }
   S = o; F = f; ENT = e; if (!Array.isArray(S.sources)) S.sources = migrate(S);
-  setupNote(); drawHelper(); drawSettings(); await loadLib(); showView("lib");
+  setupNote(); drawHelper(); drawSettings();
+  if (FMODE) { showView("set"); return; }
+  await loadLib(); showView("lib");
 });

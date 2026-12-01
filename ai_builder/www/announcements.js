@@ -1,5 +1,7 @@
 /* Announcements page: library of saved announcements, editor, helper and settings. */
-const SCOPE = "ann";  /* which kind of thing this page makes: sources can be shared, or only for one kind */
+/* This page also runs as Settings > General (/settings) and Settings > Data sources (/sources) */
+const MODE = (location.pathname.match(/\/(settings|sources)\/?$/) || [])[1] || "";
+const SCOPE = MODE === "sources" ? "" : "ann";  /* which kind of thing this page makes: sources can be shared, or only for one kind. The sources page sees them all */
 let O = {}, S = {}, ENT = [], LIB = [], FOUND = [], mem = {};
 let cur = {id: null, isNew: true, pushed: false}, dirty = false, view = "lib", OPEN = "", HEL = {entity: "", goal: "", idea: ""};
 let editorReady = false, rawMode = false;
@@ -123,7 +125,7 @@ function setRaw(on) {
 function showView(v) {
   view = v;
   const editing = v === "edit";
-  $("#chrome").hidden = editing;
+  $("#chrome").hidden = editing || !!MODE;
   ["lib", "help", "set", "edit"].forEach(k => $("#v-" + k).hidden = k !== v);
   $$("#tabs .tab").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   $("#dock").hidden = v !== "set";
@@ -137,7 +139,7 @@ function setupNote() {
   const box = $("#setupnote"); box.replaceChildren();
   if (!miss.length) return;
   box.append(el("div", {class: "note warn"}, el("div", {}, el("b", {}, "Finish setup to make announcements. "), "Still needed: " + miss.map(k => names[k]).join(", ") + "."),
-    el("button", {class: "btn sm", onclick: () => showView("set")}, "Open Settings")));
+    el("button", {class: "btn sm", onclick: () => goSettings("settings")}, "Open Settings")));
 }
 
 /* ---------- library ---------- */
@@ -920,7 +922,7 @@ async function saveSettings() {
   const r = await ann("settings", S);
   if (r.error) { $("#smsg").className = "msg bad"; $("#smsg").textContent = r.error; return false; }
   S = r; if (!Array.isArray(S.sources)) S.sources = []; build(); setupNote(); drawHelper(); drawSettings();
-  SYNC_NOTE = "";
+  SYNC_NOTE = ""; SET_DIRTY = false; notifyChanged("settings");
   if (persSig(persList()) !== persSig(PERS_OLD)) { const old = PERS_OLD; PERS_OLD = persList().map(p => Object.assign({}, p)); SYNC_NOTE = await syncFollowers(old); }
   return true;
 }
@@ -972,8 +974,42 @@ async function syncDropdown(create) {
   if (r.settings) { S = r.settings; if (!Array.isArray(S.sources)) S.sources = []; build(); setupNote(); drawSettings(); }
   m.className = "msg " + (r.ok ? "ok" : "bad"); m.textContent = r.ok ? r.message + " Push your announcements again so their scripts use the new list." : r.error;
 }
+let SET_DIRTY = false;
+function srcChanged() {
+  if (SET_DIRTY) return; SET_DIRTY = true;
+  const m = $("#smsg"); if (m) { m.className = "msg warn"; m.textContent = "You have changes that are not saved yet."; }
+  if (window.toast) toast("Changed. Press Save settings to keep it.");
+}
+/* what the AI is told for one data source, read live from Home Assistant (the same Try it first data run the editor uses) */
+async function previewSource(x) {
+  if (!usable().some(u => u.id === x.id)) return {error: "Fill in what it reads first (the entity or template), then preview it."};
+  const s = {name: "Preview", src: [x.id], outs: [], json: false, pers: {}, usePers: false, one: DEF, len: 500, task: "Preview", pause: false, vol: 0.5, cardSw: "", cardWhen: "talk", cardOff: false, cardHold: 0, acts: [], auto: {on: false}};
+  const r = await ann("test", {mode: "data", yaml: makeYaml(s, {silent: true})});
+  if (!r || r.ok === false || r.error) return {error: (r && r.error) || "Could not start the preview."};
+  for (let i = 0; i < 60; i++) {
+    await sleep(900);
+    const t = await (await fetch("./api/ann/test")).json();
+    if (t.status === "error") return {error: String(t.error || "The preview failed.")};
+    if (t.status !== "running") return {text: String((t.sources || {})["src_" + x.id] || "").trim()};
+  }
+  return {error: "That took too long. Try again."};
+}
+async function editSourceAI(x, ask, prev) {
+  if (!aiName()) return {ok: false, error: "Set a default AI Task first, in Settings > General."};
+  return ann("source_edit", {source: x, request: ask, preview: prev, ai: aiName()});
+}
 function drawSettings() {
+  if (!MODE) return;
   const v = $("#v-set"); v.replaceChildren();
+  v.append(el("div", {class: "head"}, el("div", {}, el("h1", {}, MODE === "sources" ? "Data sources" : "Settings"),
+    el("p", {class: "sub"}, MODE === "sources" ? "What the AI is told when it writes an announcement or a fact. Choose who can use each one, preview the data, and have the AI change it." : "Your speakers, voices and defaults. Press Save settings at the bottom to keep changes."))));
+  if (MODE === "sources") {
+    if (!ENT.length) v.append(el("div", {class: "note warn"}, el("div", {}, "Could not load your entity list from Home Assistant. You can still type entity ids into any field. Check the add-on's Log tab.")));
+    const si = el("div", {class: "card"}); v.append(si);
+    srcManager(si, {redraw: drawSettings, preview: previewSource, aiEdit: editSourceAI, changed: srcChanged});
+    v.append(el("div", {style: "height:60px"}));
+    return;
+  }
   const card = (t, sub) => { const c = el("div", {class: "card"}, el("div", {class: "ch"}, el("h2", {}, t), sub ? el("p", {}, sub) : null)); v.append(c); return c; };
   if (!ENT.length) v.append(el("div", {class: "note warn"}, el("div", {}, "Could not load your entity list from Home Assistant. You can still type entity ids into any field. Check the add-on's Log tab.")));
   const fields = (c, list) => list.forEach(([k, l, d, m, h]) => {
@@ -982,9 +1018,6 @@ function drawSettings() {
   });
   fields(card("Voice and speakers", "The AI Task, text-to-speech engine and main speaker are required. The rest is optional."), [...FIELDS.core, ...FIELDS.more]);
   fields(card("Phones"), FIELDS.phones);
-
-  const si = card("Data sources", "These feed the data list in the editor. Shared ones are also used by Facts. Edit one to fix it, remove ones you don't want, or add more.");
-  srcManager(si, {scope: "ann", redraw: drawSettings});
 
   const sp = card("Personalities", "Each one is a voice an announcement can use. Add your own, edit the wording, or remove the ones you don't want. Default has no special personality and always stays.");
   const PL = el("div", {class: "stack"});
@@ -1035,7 +1068,7 @@ $("#setsave").onclick = async () => {
   const m = $("#smsg"), bad = checkPers();
   if (bad) { m.className = "msg bad"; m.textContent = bad; return; }
   if (!(await saveSettings())) return;
-  m.className = "msg ok"; m.textContent = "Settings saved. " + SYNC_NOTE;
+  m.className = "msg ok"; m.textContent = "Settings saved. " + SYNC_NOTE; if (window.toast) toast("Saved", "ok");
   if (S.personality_select) {
     const r = await ann("personality_dropdown", {});
     if (r.settings) S = r.settings;
@@ -1049,7 +1082,15 @@ $("#setfill").onclick = () => {
 };
 
 /* another tab renamed or changed something: refresh the list (not while editing, so nothing typed is lost) */
-onChanged(() => { if (view === "lib") loadLib(); });
+onChanged(async what => {
+  if (MODE) return;
+  if (what === "settings") {  /* Settings or Data sources changed in the other page: pick it up here */
+    const o = await api("ann/options");
+    if (o && !o.error) { S = o; if (!Array.isArray(S.sources)) S.sources = migrate(S); build(); setupNote(); }
+    return;
+  }
+  if (view === "lib") loadLib();
+});
 
 /* a rename made in Home Assistant shows up here on its own (the add-on checks every 30 seconds) */
 setInterval(() => { if (view === "lib" && !document.hidden && !(document.activeElement && document.activeElement.tagName === "INPUT")) loadLib(); }, 20000);
@@ -1059,5 +1100,7 @@ Promise.all([api("ann/options"), api("ann/entities").then(r => Array.isArray(r) 
   if (o.error) { $("#setupnote").append(el("div", {class: "note bad"}, o.error)); return; }
   FACT.home = f && Array.isArray(f.home_entities) ? f.home_entities : [];
   FACT.mode = f && f.home_mode ? f.home_mode : "any";
-  S = o; ENT = e; PERS_OLD = persList().map(p => Object.assign({}, p)); build(); setupNote(); drawHelper(); drawSettings(); await loadLib(); showView("lib");
+  S = o; ENT = e; PERS_OLD = persList().map(p => Object.assign({}, p)); build(); setupNote(); drawHelper(); drawSettings();
+  if (MODE) { if (MODE === "sources") $("#setfill").hidden = true; showView("set"); return; }
+  await loadLib(); showView("lib");
 });

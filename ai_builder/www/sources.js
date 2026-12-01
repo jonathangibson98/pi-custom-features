@@ -22,6 +22,11 @@ function migrate(s) {
 /* Where a source can be used: shared by announcements and facts (the default), or only one of them. Sources an AI made
    (the helper, an import) are flagged ai:true and live in their own "Made by AI" section, scoped to what made them.
    The page defines SCOPE as "ann" or "fact". */
+/* Settings and Data sources are their own pages under the Settings menu */
+function goSettings(page) {
+  try { if (window.parent && window.parent !== window && typeof window.parent.show === "function") { window.parent.show(page || "settings"); return; } } catch (e) { /* not inside the add-on page */ }
+  location.href = page || "settings";
+}
 const SCOPES = [["shared", "Shared (announcements and facts)"], ["ann", "Announcements only"], ["fact", "Facts only"]];
 const scopeOf = s => (s.scope === "ann" || s.scope === "fact") ? s.scope : "shared";
 const pageScope = () => (typeof SCOPE === "string" ? SCOPE : "");
@@ -211,7 +216,7 @@ function aiChoice(get, set, def, onChange) {
         : null,
       el("p", {class: "help"}, custom
         ? (get() ? "This one uses " + get() + "." : "Nothing picked yet, so it uses the default" + (def ? " (" + def + ")" : "") + " until you do.")
-        : (def ? "Using your default: " + def + ". Change the default in Announcements > Settings." : "No default AI Task is set. Pick one here, or set a default in Announcements > Settings."))].filter(Boolean));
+        : (def ? "Using your default: " + def + ". Change the default in Settings > General." : "No default AI Task is set. Pick one here, or set a default in Settings > General."))].filter(Boolean));
   };
   draw();
   return box;
@@ -280,43 +285,96 @@ function editor(s) {
   return box;
 }
 
-/* ---------- the data sources list in Settings (used by both pages) ----------
-   o: {scope: "ann" or "fact" (this page), redraw(), save() (optional, saves after a change)} */
-let SRC_OPEN = "";
+/* ---------- the data sources page ----------
+   o: {redraw(), preview(x) -> Promise<text>, aiEdit(x, request, previewText) -> Promise<{ok, changes, applied, notes}>, changed() (optional)}
+   Every source is visible here, with who can use it (both, announcements or facts) one tap away, a live preview of what the AI is told,
+   and a box to have the AI change it. */
+let SRC_OPEN = "", SRC_Q = "", SRC_F = "all";
+const SRC_PREV = {}, SRC_AI = {};
 function srcManager(host, o) {
-  const sc = o.scope, okIds = new Set(usable().map(x => x.id)), list = S.sources || (S.sources = []);
-  const mine = list.filter(x => seesScope(x, sc));
+  const list = S.sources || (S.sources = []);
+  const dirty = () => { if (o.changed) o.changed(); };
+  const kindOf = x => x.ai ? "ai" : scopeOf(x);
+  const where = x => scopeOf(x) === "shared" ? "Announcements and facts" : scopeOf(x) === "ann" ? "Announcements only" : "Facts only";
+  const prevBox = x => {
+    const p = SRC_PREV[x.id]; if (!p) return null;
+    const box = el("div", {class: "card sub", style: "margin-top:10px"});
+    if (p.loading) { box.append(el("p", {class: "dim small"}, el("span", {class: "spin"}), " Reading it from Home Assistant now..."), ...skeleton(2)); return box; }
+    const stale = p.snap !== JSON.stringify(x);
+    box.append(el("div", {class: "row", style: "justify-content:space-between;align-items:center"}, el("b", {}, "What the AI is told"),
+      el("span", {class: "dim small"}, p.error ? "" : (p.text || "").length + " characters")));
+    if (p.error) box.append(el("div", {class: "note bad", style: "margin-top:8px"}, el("div", {}, p.error)));
+    else box.append(el("pre", {style: "max-height:280px;overflow:auto;margin-top:8px;white-space:pre-wrap"}, p.text ? p.text.slice(0, 6000) + (p.text.length > 6000 ? "\n...(cut for this view)" : "") : "(empty: the AI would be told nothing from this source)"));
+    if (stale && !p.error) box.append(el("p", {class: "help"}, "You changed this source after this preview. Refresh to see the new data."));
+    box.append(el("div", {class: "row", style: "margin-top:8px"}, el("button", {class: "btn sm", onclick: () => runPrev(x)}, "Refresh"), el("button", {class: "btn sm quiet", onclick: () => { delete SRC_PREV[x.id]; o.redraw(); }}, "Close preview")));
+    return box;
+  };
+  async function runPrev(x) {
+    SRC_PREV[x.id] = {loading: true}; o.redraw();
+    let r; try { r = await o.preview(x); } catch (e) { r = {error: String(e)}; }
+    SRC_PREV[x.id] = Object.assign({snap: JSON.stringify(x)}, typeof r === "string" ? {text: r} : r);
+    o.redraw();
+  }
+  const aiBox = x => {
+    const box = el("div", {class: "card sub", style: "margin-top:10px"}), ta = el("textarea", {style: "min-height:64px", placeholder: "Tell the AI what to change, e.g. \"only show the next 3 days\", \"use the kitchen sensor instead\" or \"say it shorter\""});
+    const go = el("button", {type: "button", class: "btn primary sm", style: "margin-top:8px"}, "Change it with AI"), out = el("div", {style: "margin-top:10px"});
+    const r0 = SRC_AI[x.id]; if (r0) out.replaceChildren(...r0.nodes());
+    go.onclick = async () => {
+      const ask = ta.value.trim(); if (!ask) { ta.focus(); return; }
+      go.disabled = true; go.textContent = "Working..."; out.replaceChildren(el("p", {class: "dim small"}, el("span", {class: "spin"}), " Your AI Task is changing it. This can take up to a minute."));
+      let r; try { r = await o.aiEdit(x, ask, (SRC_PREV[x.id] || {}).text || ""); } catch (e) { r = {ok: false, error: String(e)}; }
+      go.disabled = false; go.textContent = "Change it with AI";
+      if (!r || r.ok === false) { out.replaceChildren(el("div", {class: "note bad"}, el("div", {}, (r && r.error) || "That did not work."))); return; }
+      const before = {}; Object.keys(r.changes || {}).forEach(k => { before[k] = x[k]; });
+      Object.assign(x, r.changes || {}); dirty();
+      const undo = () => { Object.assign(x, before); delete SRC_AI[x.id]; dirty(); o.redraw(); if (SRC_PREV[x.id]) runPrev(x); };
+      SRC_AI[x.id] = {nodes: () => [
+        (r.applied || []).length ? el("div", {class: "note ok"}, el("div", {}, el("b", {}, "Changed. "), "Look at the new preview, then press Save settings to keep it.")) : el("div", {class: "note warn"}, el("div", {}, "The AI did not change anything.")),
+        (r.applied || []).length ? el("div", {class: "list", style: "margin-top:8px"}, r.applied.map(a => el("div", {class: "li"}, el("div", {class: "t"}, el("b", {}, a.key),
+          el("small", {style: "display:block;white-space:pre-wrap"}, "Was: " + (Array.isArray(a.before) ? a.before.join(", ") : String(a.before || "(empty)")).slice(0, 400)),
+          el("small", {style: "display:block;white-space:pre-wrap"}, "Now: " + (Array.isArray(a.after) ? a.after.join(", ") : String(a.after || "(empty)")).slice(0, 400)))))) : null,
+        ...(r.notes || []).map(n => el("p", {class: "help"}, n)),
+        (r.applied || []).length ? el("button", {type: "button", class: "btn sm", style: "margin-top:8px", onclick: undo}, "Undo") : null].filter(Boolean)};
+      ta.value = ""; o.redraw(); if ((r.applied || []).length) runPrev(x);
+    };
+    box.append(el("label", {class: "l"}, "Change it with AI"), ta, go, out);
+    return box;
+  };
   const row = x => {
-    const r = el("div", {}), top = el("div", {class: "li srcrow", style: "display:flex;align-items:center;gap:10px"});
-    const eb = el("button", {class: "btn sm", onclick: () => { SRC_OPEN = SRC_OPEN === x.id ? "" : x.id; o.redraw() }}, SRC_OPEN === x.id ? "Close" : "Edit");
-    const db = el("button", {class: "btn danger sm"}, "Remove");
-    confirmTap(db, "Tap again", () => { list.splice(list.indexOf(x), 1); if (SRC_OPEN === x.id) SRC_OPEN = ""; o.redraw(); });
-    const sub = TYPES[x.type] + (scopeOf(x) !== "shared" && x.ai ? " · " + (scopeOf(x) === "ann" ? "announcements only" : "facts only") : "") + (x.template && x.type !== "template" ? " · custom template" : "") + (okIds.has(x.id) ? "" : " · needs an entity before it shows up");
-    top.append(el("div", {class: "t"}, el("b", {}, x.label), el("small", {}, sub)), ...(x.ai ? [el("button", {class: "btn sm", title: "Move it out of the AI section", onclick: () => { delete x.ai; o.redraw(); }}, "Keep")] : []), eb, db);
-    r.append(top);
-    if (SRC_OPEN === x.id) {
-      const use = el("select", {style: "width:auto"}, SCOPES.map(([v, l]) => el("option", {value: v}, l))); use.value = scopeOf(x);
-      use.onchange = () => { if (use.value === "shared") delete x.scope; else x.scope = use.value; if (!seesScope(x, sc)) SRC_OPEN = ""; o.redraw(); };
-      r.append(el("div", {style: "margin-top:8px"}, el("div", {class: "card sub"}, el("label", {class: "l"}, "Used by"), use,
-        el("p", {class: "help"}, "Shared sources show up for both. An announcement or fact that already uses it stops seeing it if you narrow it to the other side.")), editor(x)));
+    const open = SRC_OPEN === x.id, r = el("div", {class: "card sub srcitem"});
+    const sub = TYPES[x.type] + (x.template && x.type !== "template" ? " · custom template" : "") + (x.ai ? " · made by AI" : "");
+    r.append(el("div", {class: "row", style: "align-items:center;gap:10px"}, el("div", {class: "t", style: "flex:1;min-width:0"}, el("b", {}, x.label), el("small", {style: "display:block"}, sub)),
+      el("button", {class: "btn sm", onclick: () => { if (SRC_PREV[x.id] && !SRC_PREV[x.id].loading) { delete SRC_PREV[x.id]; o.redraw(); } else runPrev(x); }}, SRC_PREV[x.id] ? "Hide preview" : "Preview"),
+      el("button", {class: "btn sm" + (open ? " primary" : ""), onclick: () => { SRC_OPEN = open ? "" : x.id; o.redraw(); }}, open ? "Done" : "Edit")));
+    r.append(el("div", {style: "margin-top:10px"}, el("span", {class: "dim small", style: "display:block;margin-bottom:6px"}, "Used by"),
+      el("div", {class: "seg"}, [["shared", "Both"], ["ann", "Announcements"], ["fact", "Facts"]].map(([v, l]) => el("button", {type: "button", class: scopeOf(x) === v ? "on" : "", onclick: () => {
+        if (scopeOf(x) === v) return; if (v === "shared") delete x.scope; else x.scope = v; dirty(); o.redraw(); }}, l)))));
+    const pb = prevBox(x); if (pb) r.append(pb);
+    if (open) {
+      r.append(aiBox(x), editor(x));
+      const tools = el("div", {class: "row", style: "margin-top:12px;gap:8px"});
+      if (x.ai) tools.append(el("button", {class: "btn sm", title: "Move it out of the Made by AI group", onclick: () => { delete x.ai; dirty(); o.redraw(); }}, "Keep it in my own list"));
+      const db = el("button", {class: "btn danger sm"}, "Remove this source");
+      confirmTap(db, "Tap again to remove", () => { list.splice(list.indexOf(x), 1); delete SRC_PREV[x.id]; delete SRC_AI[x.id]; SRC_OPEN = ""; dirty(); o.redraw(); });
+      tools.append(db); r.append(tools);
     }
     return r;
   };
-  const group = (title, hint, items) => {
-    if (!items.length) return;
-    host.append(el("h3", {style: "margin-top:16px"}, title + " · " + items.length), hint ? el("p", {class: "help"}, hint) : null, el("div", {class: "stack"}, items.map(row)));
-  };
-  const own = sc === "fact" ? "Facts only" : "Announcements only";
-  group("Shared by announcements and facts", "Either one can use these.", mine.filter(x => !x.ai && scopeOf(x) === "shared"));
-  group(own, "Only " + (sc === "fact" ? "facts" : "announcements") + " can use these.", mine.filter(x => !x.ai && scopeOf(x) === sc));
-  group("Made by AI", "Added for you by the helper or an import, so they don't mix with the ones you made. Tap Keep to move one into your own list.", mine.filter(x => x.ai));
-  if (!mine.length) host.append(el("p", {class: "dim small"}, "No sources yet."));
-  const sel = el("select", {style: "width:auto"}), where = el("select", {style: "width:auto"});
+  const counts = {all: list.length, shared: 0, ann: 0, fact: 0, ai: 0};
+  list.forEach(x => { counts[scopeOf(x)]++; if (x.ai) counts.ai++; });
+  const q = el("input", {type: "search", placeholder: "Search your sources", value: SRC_Q, autocomplete: "off"});
+  q.oninput = () => { SRC_Q = q.value; const pos = q.selectionStart; o.redraw(); const n = host.querySelector("input[type=search]"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* ignore */ } } };
+  host.append(q, el("div", {class: "chips", style: "margin-top:8px"}, [["all", "All"], ["shared", "Both"], ["ann", "Announcements"], ["fact", "Facts"], ["ai", "Made by AI"]].map(([k, l]) =>
+    el("button", {type: "button", class: "chip" + (SRC_F === k ? " on" : ""), onclick: () => { SRC_F = k; o.redraw(); }}, l + " " + counts[k]))));
+  const t = SRC_Q.trim().toLowerCase();
+  const mine = list.filter(x => (SRC_F === "all" || (SRC_F === "ai" ? !!x.ai : scopeOf(x) === SRC_F)) && (!t || (x.label + " " + x.type + " " + (x.entity || "") + " " + (x.entities || []).join(" ")).toLowerCase().includes(t)));
+  host.append(el("div", {class: "stack", style: "margin-top:12px"}, mine.length ? mine.map(row) : [el("p", {class: "dim small"}, list.length ? "Nothing matches." : "No sources yet. Add one below.")]));
+  const sel = el("select", {style: "width:auto"}), wh = el("select", {style: "width:auto"});
   Object.entries(TYPES).forEach(([k, l]) => sel.append(el("option", {value: k}, l)));
-  SCOPES.forEach(([v, l]) => where.append(el("option", {value: v}, l)));
-  host.append(el("div", {class: "row", style: "margin-top:14px"}, sel, where, el("button", {class: "btn", onclick: () => {
-    const n = mk(list, sel.value); if (where.value !== "shared") n.scope = where.value; list.push(n); SRC_OPEN = n.id; o.redraw();
-  }}, "Add source")), el("p", {class: "help"}, "Pick who can use it: both, or just one."));
+  SCOPES.forEach(([v, l]) => wh.append(el("option", {value: v}, l)));
+  host.append(el("div", {class: "row", style: "margin-top:16px;flex-wrap:wrap;gap:8px"}, sel, wh, el("button", {class: "btn", onclick: () => {
+    const n = mk(list, sel.value); if (wh.value !== "shared") n.scope = wh.value; list.push(n); SRC_OPEN = n.id; dirty(); o.redraw();
+  }}, "Add source")));
 }
 /* Save only the sources, on top of what is saved now (the Facts page uses this so it never overwrites Announcements settings). */
 async function saveSources() {
