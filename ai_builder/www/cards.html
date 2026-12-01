@@ -786,7 +786,7 @@ window.__hbAddon = "ai_builder";
         <div class="row" style="margin-top:10px"><button class="btn" id="revise">Revise with AI</button></div>
       </section>
 
-      <section class="card" id="prevsec" hidden>
+      <section class="card" id="prevsec" hidden data-fold="closed">
         <div class="ch"><h2><span class="n">4</span>Preview with live data</h2><p>Home Assistant renders the card's template with your real entities. Your dashboard theme and card height can look a little different.</p></div>
         <div class="row"><button class="btn" id="preview">Preview it</button></div>
         <div id="pres" style="margin-top:12px"></div>
@@ -801,6 +801,7 @@ window.__hbAddon = "ai_builder";
 </main>
 <script src="ui.js"></script>
 <script src="sources.js"></script>
+<script src="fold.js"></script>
 <script src="ask-ai.js"></script>
 <script src="cards.js"></script>
 </body>

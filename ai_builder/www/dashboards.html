@@ -748,7 +748,7 @@ window.__hbAddon = "ai_builder";
 
   <div class="split dsplit" style="margin-top:14px">
     <div class="stack">
-      <section class="card">
+      <section class="card" data-fold="closed">
         <div class="ch"><h2>✨ Ask the AI</h2><p id="draftstate" class="small"></p></div>
         <div class="chips" id="quick"></div>
         <textarea id="req" placeholder="e.g. Put the weather and clock across the top, the family's locations in the middle, and the calendar on the right. Everything must fit the TV."></textarea>
@@ -760,7 +760,7 @@ window.__hbAddon = "ai_builder";
         <div class="msg" id="aimsg" role="status"></div>
         <div id="changes"></div>
       </section>
-      <section class="card">
+      <section class="card" data-fold="closed">
         <div class="ch"><h2>Health check</h2><p>Runs on the draft.</p></div>
         <div id="check" class="small"></div>
       </section>
@@ -774,7 +774,7 @@ window.__hbAddon = "ai_builder";
         <div class="row" style="margin-top:8px"><button class="btn sm" id="applyyaml">Use this YAML</button><button class="btn sm quiet" id="dl">Download</button></div>
         <div class="msg" id="ymsg"></div>
       </details>
-      <section class="card">
+      <section class="card" data-fold="closed">
         <div class="ch"><h2>Save</h2></div>
         <div class="row">
           <button class="btn primary" id="save">Save to this dashboard</button>
@@ -816,6 +816,7 @@ window.__hbAddon = "ai_builder";
   </div>
 </div>
 <script src="ui.js"></script>
+<script src="fold.js"></script>
 <script src="ask-ai.js"></script>
 <script src="js-yaml.min.js"></script>
 <script>

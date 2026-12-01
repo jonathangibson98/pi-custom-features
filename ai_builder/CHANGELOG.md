@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.12.0 - 2026-12-01
+
+- **Tidier pages on your phone.** The optional sections now fold shut and show a one-line summary (for example "2 actions: music", "Off", or the schedule). Tap a heading to open it. On Announcements the Actions, Dashboard card, Save to a file, Run it automatically and The script cards start closed, and the Check with AI, Ask AI and Try it first cards fold on every page. Facts, Cards, Dashboards and Files fold their extras the same way. The cards you always need (name, what it says, personality, where it plays) stay open.
+- **Music actions can shuffle an artist by name**, the way your Pick Random Artist automation does. Read the artist from a helper or sensor (like `sensor.random_artist` or `input_text.shuffle_artist`) or type one, and it sends your play request ("Shuffle {artist} radio on spotify in everywhere group", type SPOTIFY) to the player, with an optional script run first for the volume. Or tick **Let my own automation play it** and it just puts the artist into your text helper and your automation does the rest. The announcement can say the artist (or the song, if the player reports one).
+
 ## 3.11.0 - 2026-12-01
 
 - **New Actions card on announcements.** Add things Home Assistant does as part of the announcement, each one set to run before or after it talks: **Shuffle / play music** (pick a player, shuffle on, off or as it is, optionally a playlist, album or track to start), **Turn on or off** any entity, **Run a script or scene** (or trigger an automation), or a **Custom action** written in YAML.

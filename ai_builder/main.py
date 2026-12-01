@@ -4516,6 +4516,7 @@ def main():
         web.get("/ann-file.js", asset("ann-file.js", "application/javascript")),
         web.get("/sources.js", asset("sources.js", "application/javascript")),
         web.get("/ask-ai.js", asset("ask-ai.js", "application/javascript")),
+        web.get("/fold.js", asset("fold.js", "application/javascript")),
         web.get("/facts.js", asset("facts.js", "application/javascript")),
         web.get("/cards.js", asset("cards.js", "application/javascript")),
         web.get("/autoform.js", asset("autoform.js", "application/javascript")),
