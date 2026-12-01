@@ -719,9 +719,17 @@ window.__hbAddon = "ai_builder";
       <label class="l kindrow">Make it as</label>
       <div class="chips" id="kinds"></div>
 
-      <label class="l kindrow" for="target">Or change something that already exists</label>
-      <select id="target"><option value="">Nothing, make something new</option></select>
-      <p class="help">Pick one and describe the change above. The AI gets its current config to edit.</p>
+      <details id="tgtdet" style="margin-top:14px">
+        <summary id="tgtsum">Or change something that already exists</summary>
+        <div id="tgtchosen" hidden class="row" style="margin-top:10px"></div>
+        <div id="tgtfind" style="margin-top:10px">
+          <input id="tgtq" type="search" placeholder="Search by name or entity, e.g. entry fan" autocomplete="off">
+          <div class="chips" id="tgtkinds" style="margin-top:8px"></div>
+          <div class="list" id="tgtlist" style="margin-top:8px"></div>
+          <div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="tgtmore" hidden>Show more</button></div>
+        </div>
+        <p class="help">Pick one, then describe the change above. The AI gets its current settings to edit. Works on automations, scripts, scenes, template entities (made in Helpers, in a YAML file or here), helpers, and the code things.</p>
+      </details>
 
       <button class="btn primary wide" id="go" style="margin-top:16px">Build it</button>
     </div>
@@ -740,7 +748,7 @@ window.__hbAddon = "ai_builder";
 <script src="ask-ai.js"></script>
 <script>
 const KINDS = [["auto","Let AI decide"],["automation","Automation"],["scene","Scene"],["script","Script"],["template","Template sensor"],["helper","Helper"],["appdaemon","AppDaemon app"],["pyscript","Pyscript"],["blueprint","Blueprint"],["addon","Add-on"]];
-const KIND_LABEL = {automation:"Automation", scene:"Scene", script:"Script", template:"Template entity", helper:"Helper", appdaemon:"AppDaemon app", pyscript:"Pyscript", blueprint:"Blueprint", addon:"Add-on", announcement:"Announcement", fact:"Fact", answer:"Answer"};
+const KIND_LABEL = {helper:"Helper", automation:"Automation", scene:"Scene", script:"Script", template:"Template entity", helper:"Helper", appdaemon:"AppDaemon app", pyscript:"Pyscript", blueprint:"Blueprint", addon:"Add-on", announcement:"Announcement", fact:"Fact", answer:"Answer"};
 let kind = "auto", current = null, targets = [];
 
 function renderChips() {
@@ -783,14 +791,8 @@ async function init() {
       el("pre", {}, "homeassistant:\n  packages:\n    ai_builder: !include " + f))));
   }
   targets = await api("targets");
-  const sel = $("#target");
-  if (Array.isArray(targets)) {
-    let grp = null, last = "";
-    targets.forEach((t, i) => {
-      if (t.kind !== last) { last = t.kind; grp = el("optgroup", {label: (KIND_LABEL[t.kind] || t.kind) + "s"}); sel.append(grp); }
-      grp.append(el("option", {value: i}, t.name));
-    });
-  }
+  if (!Array.isArray(targets)) targets = [];
+  drawTargets();
   takeHandoff();
 }
 
@@ -800,12 +802,41 @@ function takeHandoff() {
   try { h = JSON.parse(sessionStorage.getItem("ab_handoff") || "null"); sessionStorage.removeItem("ab_handoff"); } catch (e) { return; }
   if (!h || !Array.isArray(targets)) return;
   const i = targets.findIndex(t => t.kind === h.kind && String(t.id) === String(h.id));
-  if (i >= 0) $("#target").value = String(i);
+  if (i >= 0) pickTarget(i);
   $("#req").value = h.request || ""; $("#req").focus();
 }
 window.addEventListener("message", ev => { if (ev.data && ev.data.type === "ab-handoff") takeHandoff(); });
 
-const chosenTarget = () => { const v = $("#target").value; return v === "" ? null : {kind: targets[v].kind, id: targets[v].id}; };
+/* ---- picking something that already exists: search + kind chips + a short list, instead of one giant dropdown ---- */
+const plural = l => /y$/.test(l) ? l.slice(0, -1) + "ies" : l + "s";
+let tgt = -1, tgtKind = "", tgtShown = 12;
+const TGT_ORDER = ["automation", "script", "scene", "template", "helper", "appdaemon", "pyscript", "addon"];
+function drawTargets() {
+  const det = $("#tgtdet");
+  if (tgt >= 0) {
+    const t = targets[tgt];
+    $("#tgtfind").hidden = true; $("#tgtchosen").hidden = false;
+    $("#tgtsum").textContent = "Changing: " + t.name;
+    $("#tgtchosen").replaceChildren(el("div", {class: "t", style: "flex:1;min-width:0"}, el("b", {}, t.name), el("div", {class: "dim small"}, (KIND_LABEL[t.kind] || t.kind) + (t.where ? " · " + t.where : "") + (t.entity ? " · " + t.entity : ""))),
+      el("button", {type: "button", class: "btn sm", onclick: () => { tgt = -1; drawTargets(); }}, "Change it back to a new one"));
+    return;
+  }
+  $("#tgtsum").textContent = "Or change something that already exists" + (targets.length ? " (" + targets.length + ")" : "");
+  $("#tgtfind").hidden = false; $("#tgtchosen").hidden = true;
+  const q = $("#tgtq").value.trim().toLowerCase();
+  const kinds = TGT_ORDER.filter(k => targets.some(t => t.kind === k));
+  $("#tgtkinds").replaceChildren(el("button", {type: "button", class: "chip" + (tgtKind ? "" : " on"), onclick: () => { tgtKind = ""; tgtShown = 12; drawTargets(); }}, "All"),
+    ...kinds.map(k => el("button", {type: "button", class: "chip" + (tgtKind === k ? " on" : ""), onclick: () => { tgtKind = k; tgtShown = 12; drawTargets(); }}, plural(KIND_LABEL[k] || k) + " " + targets.filter(t => t.kind === k).length)));
+  const hits = targets.map((t, i) => [t, i]).filter(([t]) => (!tgtKind || t.kind === tgtKind) && (!q || (t.name + " " + (t.entity || "") + " " + (t.where || "")).toLowerCase().includes(q)));
+  $("#tgtlist").replaceChildren(...(hits.length ? hits.slice(0, tgtShown).map(([t, i]) => el("div", {class: "li", role: "button", tabindex: 0, style: "cursor:pointer", onclick: () => pickTarget(i), onkeydown: ev => { if (ev.key === "Enter") pickTarget(i); }},
+    el("div", {class: "t"}, el("b", {}, t.name), el("small", {style: "display:block"}, (KIND_LABEL[t.kind] || t.kind) + (t.where ? " · " + t.where : "") + (t.entity ? " · " + t.entity : ""))))) : [el("p", {class: "dim"}, "Nothing matches.")]));
+  $("#tgtmore").hidden = hits.length <= tgtShown;
+  $("#tgtmore").textContent = "Show more (" + (hits.length - tgtShown) + " left)";
+}
+function pickTarget(i) { tgt = i; drawTargets(); $("#tgtdet").open = true; }
+$("#tgtq").addEventListener("input", () => { tgtShown = 12; drawTargets(); });
+$("#tgtmore").addEventListener("click", () => { tgtShown += 30; drawTargets(); });
+const chosenTarget = () => tgt < 0 || !targets[tgt] ? null : {kind: targets[tgt].kind, id: targets[tgt].id};
 const busy = msg => $("#out").replaceChildren(el("div", {class: "card"}, el("span", {class: "spin"}), msg));
 
 async function generate(feedback) {
@@ -850,7 +881,7 @@ function itemCard(it) {
 
 async function make(it, btn, status, overwrite) {
   btn.disabled = true; status.replaceChildren(el("span", {class: "spin"}), "Creating...");
-  const r = await api("create", {overwrite: !!overwrite, item: {kind: it.kind, id: it.id, edit_id: it.edit_id, config: it.config}});
+  const r = await api("create", {overwrite: !!overwrite, item: {kind: it.kind, id: it.id, edit_id: it.edit_id, edit_src: it.edit_src, config: it.config}});
   if (r.ok) {
     btn.textContent = "Done";
     status.replaceChildren(el("div", {class: "ok"}, "Done" + (r.entity ? ": " + r.entity : "") + "."));

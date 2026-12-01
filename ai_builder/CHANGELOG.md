@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.13.0 - 2026-12-02
+
+- **Build mode can edit all your template entities.** That now includes template helpers made in Settings, Devices & services, Helpers (changed through Home Assistant's own edit form, so Home Assistant checks them), and template entities written in your YAML files (only that entity's block is replaced, the rest of the file and its comments stay, the old file is backed up, and if Home Assistant's config check fails the change is put back). Template sensors made by this add-on still work as before.
+- **Build mode can edit helpers** made in Home Assistant (toggle, number, dropdown, text, date and time, counter, timer).
+- **The giant dropdown is gone.** Under "Or change something that already exists" you now get a search box, filter chips (Automations, Scripts, Scenes, Template entities, Helpers, AppDaemon, Pyscript, Add-ons with counts) and a short list with "Show more". Each row says what it is and where it is defined. Pick one and it shows as "Changing: ..." with a button to go back to making something new.
+- Template entities written in YAML need a `unique_id` to be found. Ones without one can't be edited here.
+
 ## 3.12.0 - 2026-12-01
 
 - **Tidier pages on your phone.** The optional sections now fold shut and show a one-line summary (for example "2 actions: music", "Off", or the schedule). Tap a heading to open it. On Announcements the Actions, Dashboard card, Save to a file, Run it automatically and The script cards start closed, and the Check with AI, Ask AI and Try it first cards fold on every page. Facts, Cards, Dashboards and Files fold their extras the same way. The cards you always need (name, what it says, personality, where it plays) stay open.
