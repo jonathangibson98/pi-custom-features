@@ -643,6 +643,9 @@ def build_prompt(text, kind, ctx, existing, target, previous, feedback, cfg):
             + "\nApply their change and return the FULL updated config as a single item of the same kind. "
             "Keep everything they did not ask to change.\n"
         )
+    if existing is not None and target and str(target["id"]).startswith("ui:"):
+        p += ("This is a template helper made in Home Assistant's Helpers page. Return the same keys it has now (for example state, unit_of_measurement, "
+              "device_class), with the value of each one changed as needed. Do not add keys that are not in the current config.\n")
     p += f"\nREQUEST FROM THE PERSON:\n{text}\n"
     if previous:
         p += (
@@ -720,12 +723,17 @@ def normalize(parsed, target):
         item = {"kind": kind, "summary": it.get("summary", ""), "id": it.get("id"), "config": cfg}
         if target and not used_target and kind == target["kind"]:
             used_target = True
+            tid = str(target["id"])
             if kind in EDIT_ID_KINDS:
                 item["edit_id"] = target["id"]
             elif kind == "script":
                 item["id"] = target["id"]
+            elif kind == "template" and tid.split(":")[0] in ("ui", "yaml"):
+                item["edit_src"], _, item["edit_id"] = tid.partition(":")
             elif kind == "template":
                 cfg["unique_id"] = target["id"]
+            elif kind == "helper":
+                item["edit_src"], item["edit_id"] = "helper", tid
         out.append(item)
     return {"summary": parsed.get("summary", ""), "warnings": parsed.get("warnings") or [], "items": out}
 
@@ -762,6 +770,10 @@ async def load_target(app, kind, tid):
         st, d = await ha(app, "GET", f"/config/automation/config/{tid}")
     elif kind == "script":
         st, d = await ha(app, "GET", f"/config/script/config/{tid}")
+    elif kind == "template" and str(tid).split(":")[0] in ("ui", "yaml"):
+        return await EDIT.load(app, kind, tid)
+    elif kind == "helper":
+        return await EDIT.load(app, kind, tid)
     elif kind == "template":
         d = load_json(STORE, {}).get(tid)
         return d if d else None
@@ -1048,6 +1060,14 @@ async def create(request):
     it = b.get("item") or {}
     kind = it.get("kind")
     it["overwrite"] = bool(b.get("overwrite"))
+    if it.get("edit_src") in ("ui", "yaml", "helper"):
+        try:
+            res = await EDIT.save(app, it)
+        except Exception as e:  # noqa: BLE001 - report what Home Assistant or the file said
+            log.exception("edit failed")
+            return web.json_response({"ok": False, "error": str(e)})
+        add_history({"kind": kind, "name": res.get("name"), "entity": res.get("entity")})
+        return web.json_response({"ok": True, **res})
     fn = {"automation": create_automation, "script": create_script, "template": create_template,
           "helper": create_helper, "scene": create_scene, "appdaemon": create_appdaemon,
           "pyscript": create_pyscript, "addon": create_addon, "blueprint": create_blueprint}.get(kind)
@@ -1079,8 +1099,13 @@ async def targets(request):
             out.append({"kind": "script", "id": rest, "name": name})
         elif d == "scene" and a.get("id"):
             out.append({"kind": "scene", "id": str(a["id"]), "name": name})
-    for uid, e in load_json(STORE, {}).items():
-        out.append({"kind": "template", "id": uid, "name": e["name"]})
+    managed = load_json(STORE, {})
+    for uid, e in managed.items():
+        out.append({"kind": "template", "id": uid, "name": e["name"], "where": "Made here", "sub": e.get("platform", "sensor")})
+    try:
+        out.extend(await EDIT.list(app, states if isinstance(states, list) else [], await registry_entities(app), set(managed)))
+    except Exception:  # noqa: BLE001 - the extra lists are a bonus, the rest still shows
+        log.exception("could not list templates and helpers")
     try:
         for f in sorted(AD_DIR.rglob("*.py")):
             if "__pycache__" not in f.parts:
@@ -4112,9 +4137,11 @@ def listen_stdin(on_backup, log_info, log_error):
 
 import dashboards  # noqa: E402
 import files_hub  # noqa: E402
+import editables  # noqa: E402
 
 FILES = files_hub.Files(OPTS, ask_ai)
 DASH = dashboards.Dashboards(DATA, ws_call, ask_ai, ha, extract_json)
+EDIT = editables.Editables(CONF, ha, ws_call, HELPER_FIELDS, safe_write, slug)
 
 
 async def on_startup(app):

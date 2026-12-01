@@ -128,7 +128,7 @@ AI-written add-ons break in predictable ways, so the add-on knows what works on 
 
 It also blocks creation when `config.yaml` has bad schema types, options missing from the schema, invalid `map` entries, or a bad `startup`/`boot` value.
 
-If an add-on you already have fails to build, pick it in the **Change something that already exists** dropdown, paste the build error from the Supervisor log into your request, and create the fix.
+If an add-on you already have fails to build, pick it under **Change something that already exists**, paste the build error from the Supervisor log into your request, and create the fix.
 
 ### Safety for files and code
 
@@ -149,7 +149,7 @@ When you rename, push or save in one tab, the other tabs refresh their lists by 
 
 ## Changing something that exists
 
-Use the **Change something that already exists** dropdown. It lists your UI-created automations, scenes, scripts, the template entities this add-on made, your AppDaemon `.py` files, your pyscript files, and your local add-ons. Pick one, describe the change, and the AI gets the current config to edit. The result overwrites the original when you tap **Save changes**.
+Open **Change something that already exists**, search by name or tap a filter (Automations, Scripts, Scenes, Template entities, Helpers, AppDaemon, Pyscript, Add-ons), and pick one. It lists your UI-created automations, scenes and scripts, **all your template entities** (made in Helpers, written in a YAML file, or made by this add-on), your helpers, your AppDaemon `.py` files, your pyscript files, and your local add-ons. Describe the change and the AI gets the current settings to edit. The result overwrites the original when you tap **Save changes**. Template helpers go through Home Assistant's own edit form. A template written in YAML has only its own block replaced (the file is backed up first, and the change is put back if Home Assistant's config check fails); it needs a `unique_id` to be found.
 
 Scripts, scenes and automations written directly in YAML can't be loaded this way. For AppDaemon and pyscript, only the code is changed. For add-ons, it only rewrites the files the AI changed and asks it to bump the version.
 
