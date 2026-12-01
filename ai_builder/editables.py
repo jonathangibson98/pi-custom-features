@@ -36,10 +36,10 @@ def _indent(line):
     return len(line) - len(line.lstrip(" "))
 
 
-def find_block(text, uid):
-    """The lines (start, end) of the YAML list item that has `unique_id: uid`, and its dash column. None if not found."""
+def find_block(text, uid, field="unique_id"):
+    """The lines (start, end) of the YAML list item that has `field: uid` (unique_id or name), and its dash column. None if not found."""
     lines = text.split("\n")
-    pat = re.compile(r"^(\s*)(-\s+)?unique_id:\s*[\"']?" + re.escape(uid) + r"[\"']?\s*(#.*)?$")
+    pat = re.compile(r"^(\s*)(-\s+)?" + re.escape(field) + r":\s*[\"']?" + re.escape(uid) + r"[\"']?\s*(#.*)?$")
     for idx, ln in enumerate(lines):
         m = pat.match(ln)
         if not m:
@@ -100,23 +100,63 @@ class Editables:
             pass
         return out
 
-    def locate_yaml(self, uid):
+    def scan_yaml(self):
+        """Every template entity written in the YAML files: [{file, domain, name, uid}]. Reads templates.yaml, template: in
+        configuration.yaml and packages, so entities without a unique_id are found too."""
+        out = []
         for p in self._yaml_files():
             try:
                 text = p.read_text()
             except (OSError, UnicodeDecodeError):
                 continue
-            if uid not in text:
+            if "template" not in text and p.name not in ("templates.yaml", "template.yaml"):
                 continue
-            b = find_block(text, uid)
-            if b:
-                return p, text, b
-        return None
+            try:
+                data = yaml.load(text, Loader=_Loose)  # noqa: S506 - tolerant SafeLoader subclass
+            except yaml.YAMLError:
+                continue
+            tpl = data.get("template") if isinstance(data, dict) else data
+            if isinstance(tpl, dict):
+                tpl = [tpl]
+            if not isinstance(tpl, list):
+                continue
+            rel = str(p.relative_to(self.conf))
+            for blk in tpl:
+                if not isinstance(blk, dict):
+                    continue
+                for dom in TEMPLATE_DOMAINS:
+                    for ent in blk.get(dom) or []:
+                        if isinstance(ent, dict) and ent.get("name") is not None:
+                            out.append({"file": rel, "domain": dom, "name": str(ent["name"]), "uid": str(ent.get("unique_id") or "")})
+        return out
+
+    def locate_yaml(self, ref):
+        """ref is 'file::field=value'. Returns (path, text, (start, end, dash)) or None."""
+        rel, _, rest = ref.partition("::")
+        field, _, value = rest.partition("=")
+        if field not in ("unique_id", "name") or not value:
+            return None
+        p = (self.conf / rel).resolve()
+        if self.conf.resolve() not in p.parents or not p.is_file():
+            return None
+        try:
+            text = p.read_text()
+        except (OSError, UnicodeDecodeError):
+            return None
+        b = find_block(text, value, field)
+        return (p, text, b) if b else None
 
     async def list(self, app, states, reg, managed_ids):
         """Targets for template entities and helpers: [{kind, id, name, entity, where}]."""
         by_ent = {s["entity_id"]: s for s in states}
+        ent_of_uid = {str(e.get("unique_id")): e.get("entity_id") for e in reg if e.get("platform") == "template" and e.get("unique_id")}
         out = []
+        for t in self.scan_yaml():
+            if t["uid"] in managed_ids:
+                continue  # managed by this add-on, listed already
+            field, value = ("unique_id", t["uid"]) if t["uid"] else ("name", t["name"])
+            ent = ent_of_uid.get(t["uid"]) or f"{t['domain']}.{self.slug(t['name'])}"
+            out.append({"kind": "template", "id": f"yaml:{t['file']}::{field}={value}", "name": t["name"], "entity": ent, "where": t["file"], "sub": t["domain"]})
         for e in reg:
             ent, plat = e.get("entity_id") or "", e.get("platform")
             if ent not in by_ent:
@@ -124,13 +164,8 @@ class Editables:
             name = (by_ent[ent].get("attributes") or {}).get("friendly_name") or ent
             dom = ent.split(".")[0]
             uid = str(e.get("unique_id") or "")
-            if plat == "template" and dom in TEMPLATE_DOMAINS:
-                if uid in managed_ids:
-                    continue  # listed already, it is managed by this add-on
-                if e.get("config_entry_id"):
-                    out.append({"kind": "template", "id": "ui:" + e["config_entry_id"], "name": name, "entity": ent, "where": "Made in Helpers", "sub": dom})
-                elif uid:
-                    out.append({"kind": "template", "id": "yaml:" + uid, "name": name, "entity": ent, "where": "In a YAML file", "sub": dom})
+            if plat == "template" and dom in TEMPLATE_DOMAINS and e.get("config_entry_id"):
+                out.append({"kind": "template", "id": "ui:" + e["config_entry_id"], "name": name, "entity": ent, "where": "Made in Helpers", "sub": dom})
             elif plat in self.helper_fields and dom == plat and uid:
                 out.append({"kind": "helper", "id": f"{plat}:{uid}", "name": name, "entity": ent, "where": "Made in Helpers", "sub": plat})
         return out
@@ -144,7 +179,7 @@ class Editables:
         if kind == "template" and tid.startswith("yaml:"):
             hit = self.locate_yaml(tid[5:])
             if not hit:
-                raise RuntimeError("Could not find that template in your YAML files.")
+                raise RuntimeError("Could not find that template in your YAML files (it may have been renamed or moved).")
             p, text, (s, e, d) = hit
             try:
                 return parse_block(text.split("\n"), s, e, d)
@@ -240,7 +275,8 @@ class Editables:
         if not hit:
             raise RuntimeError("Could not find that template in your YAML files any more.")
         p, text, (s, e, d) = hit
-        cfg["unique_id"] = uid
+        if "unique_id=" in uid.partition("::")[2][:10]:
+            cfg["unique_id"] = uid.partition("=")[2]
         if not cfg.get("name"):
             raise RuntimeError("The template needs a name.")
         block = yaml.dump([cfg], Dumper=_Dump, sort_keys=False, allow_unicode=True, width=1000, default_flow_style=False).rstrip("\n")
