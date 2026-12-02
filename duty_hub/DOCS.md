@@ -1,0 +1,75 @@
+# Duty Hub
+
+Keep track of what you have to pay, collect or do. Open it from the sidebar; it works well on a phone.
+
+## Adding things
+
+Tap **+**. Pick what it is:
+
+- **Bill**: a name, an amount, the date it is due and how often it repeats. Tick *Paid automatically* if it comes out by itself so you know you do not have to act.
+- **I owe**: money you owe someone. Enter who, the total, and anything already paid. Optionally a due date, and a repeat for a payment plan.
+- **Owed to me**: the same, for money someone owes you. The due date is when you expect it.
+- **Other**: anything without money, like renewing a registration. It has a date and a repeat like the rest.
+
+Optional on any of them: a category, notes, and *remind me this many days ahead* (otherwise the default from Settings).
+
+## The screens
+
+- **Due**: everything that is waiting, grouped as Overdue, Today, Coming up, Later and No date.
+- **Money**: what you owe and what you are owed, grouped by person, with the totals and how much of each is paid.
+- **All**: search everything, filter by kind, and show finished items.
+- **Settings**: reminders, currency and the sensor names.
+
+Tap a row to edit it. Delete asks you to tap twice.
+
+## Paying, skipping and repeating
+
+Tap **Paid** (or **Payment** / **Done**) on a row.
+
+- A repeating bill or other item moves to its next date. Monthly items keep their day: a bill due on the 31st goes to Feb 28 and then back to Mar 31.
+- A bill or other item that does not repeat is finished and moves out of the lists (find it under **All → Show finished**; **Reopen** brings it back).
+- For money you owe or are owed, enter how much. A partial payment keeps it open with the rest still due. When the total is reached it is settled. A payment plan that repeats also moves to its next date after each payment.
+- **Skip this one** (in the edit sheet of something that repeats) moves it on without recording a payment.
+
+Every payment is kept in the item's history.
+
+## Reminders
+
+In Settings choose a notify service (the list is filled from Home Assistant, or type one like `notify.mobile_app_your_phone`) and a time. Once a day, at that time, you get one message listing what is overdue, due today and coming up. Nothing due means no message. Overdue items are listed every day until you pay them; turn that off with *Keep reminding about overdue items*. *Include money owed to me* controls whether people who owe you show up too.
+
+**Send a test reminder** checks that it reaches you. If sending fails the add-on tries again after five minutes.
+
+## Sensors
+
+With an MQTT broker, Duty Hub makes a **Duty Hub** device:
+
+| Entity | What it shows |
+|---|---|
+| `sensor.duty_hub_next_due` | The earliest due date (a date; the item is in its attributes). |
+| `sensor.duty_hub_due_soon` | How many items are due today or within their reminder window. The items are in the `items` attribute. |
+| `sensor.duty_hub_overdue` | How many are overdue, with `items` and `total`. |
+| `sensor.duty_hub_due_in_7_days` | Total money going out in the next 7 days. |
+| `sensor.duty_hub_i_owe` | What you still owe people. |
+| `sensor.duty_hub_owed_to_me` | What people still owe you. |
+| `sensor.duty_hub_net_owed_to_me` | Owed to you minus what you owe. |
+| `binary_sensor.duty_hub_has_overdue` | On when anything is overdue. |
+
+The money sensors use the currency code from Settings (default USD). The sensors update when you change something and at midnight. Use them in dashboards and automations, for example a card that lists `sensor.duty_hub_overdue` `items`.
+
+## Backups
+
+Open **Backups** at the bottom of Settings (or the `/backups` page). Backups are saved to the folder in the add-on's **backup_path** option on the schedule in **backup_every**, and the newest **backup_keep** are kept. You can also back up, download and restore by hand. Home Assistant's own backups include the add-on's data too. Send `backup` to the add-on with the `hassio.addon_stdin` action to back up from an automation.
+
+## Privacy and access
+
+Your bills stay on your Home Assistant. Only Home Assistant's own sidebar connection can reach the add-on, and it opens for administrators. Reminders and sensors contain item names and amounts, so only send reminders to a service you trust.
+
+## Adding more kinds later
+
+Every kind of responsibility shares one engine (a name, a due date, a repeat, history). The kinds are listed in `engine.py`; a new one (chores, subscriptions to cancel, pet vaccinations) is one more entry there, plus its label in the page.
+
+## Troubleshooting
+
+- **No sensors**: check the add-on log for "MQTT connected". Install the Mosquitto add-on or fill in the MQTT options on the Configuration tab.
+- **No reminder**: pick a service in Settings and press **Send a test reminder**. The reminder goes out once a day after the chosen time, only when something qualifies.
+- **Dates are a day off**: the add-on uses Home Assistant's time zone (Settings → System → General).
