@@ -70,6 +70,7 @@
 | <img src="team_tracker_lite/icon.png" width="44" alt=""> | **[Team Tracker Lite](team_tracker_lite/)**<br><sub>[docs](team_tracker_lite/DOCS.md) · [changelog](team_tracker_lite/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fteam_tracker_lite%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | One lightweight sports sensor: pick any team from a menu and switch whenever you like. |
 | <img src="sleep_tracker/icon.png" width="44" alt=""> | **[Sleep Tracker](sleep_tracker/)**<br><sub>[docs](sleep_tracker/DOCS.md) · [changelog](sleep_tracker/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fsleep_tracker%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Knows who's asleep by checking several signals at once (phone, Focus, lights, TV, motion), with MQTT sensors and sleep history. |
 | <img src="work_hours/icon.png" width="44" alt=""> | **[Work Hours Tracker](work_hours/)**<br><sub>[docs](work_hours/DOCS.md) · [changelog](work_hours/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fwork_hours%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Logs the time people spend in chosen zones, one file per person, with MQTT sensors and pay periods. |
+| <img src="duty_hub/icon.png" width="44" alt=""> | **[Duty Hub](duty_hub/)**<br><sub>[docs](duty_hub/DOCS.md) · [changelog](duty_hub/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fduty_hub%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Bills with due dates and repeats, money you owe and money people owe you, and other responsibilities, with daily reminders and Home Assistant sensors. |
 
 <details>
 <summary><b>Feature lists for every add-on</b> (tap to open)</summary>
@@ -162,6 +163,13 @@
 - One CSV per person (default `/homeassistant/work_hours`, kept 365 days)
 - Grace time so a quick trip out doesn't split the day, and a minimum visit length
 
+#### Duty Hub
+
+- Bills with due dates and repeats (weekly, monthly, yearly or your own); paying one moves it to the next date
+- Money you owe and money owed to you, by person, with partial payments
+- Other responsibilities share the same dates and repeats, so new kinds are easy to add
+- Daily reminder to your phone and MQTT sensors: next due, overdue, due soon, totals owed
+
 #### Zone Creator
 
 - Searches three free geocoders at once (US Census, OpenStreetMap, Photon)
@@ -207,6 +215,7 @@
 | [Team Tracker Lite](team_tracker_lite/) | optional | ✨ | 8100 | ✅ | — |
 | [Sleep Tracker](sleep_tracker/) | optional | ✨ | — | — | — |
 | [Work Hours Tracker](work_hours/) | optional | ✨ | — | ✅ | — |
+| [Duty Hub](duty_hub/) | optional | — | — | ✅ | — |
 | [Zone Creator](zone_creator/) | — | ✨ | — | ✅ | — |
 | [SVG Maker](svg_maker/) | — | — | — | ✅ | — |
 
@@ -241,6 +250,7 @@ sequence:
         - release_tracker
         - sleep_tracker
         - work_hours
+        - duty_hub
         - photo_shuffle
         - voice_chat
         - team_tracker_lite
@@ -340,6 +350,7 @@ pi-custom-features/
 │   ├── sync_theme.py           injects ha-theme.js into every page
 │   └── sync_mobile.py          injects ha-mobile.css into every page
 ├── ai_builder/                 Creator & AI Builder
+├── duty_hub/                   Duty Hub
 ├── party_lights/               Party Lights
 ├── personal_ai_speech/         Personal AI Speech
 ├── photo_shuffle/              Photo Hub

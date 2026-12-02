@@ -1,0 +1,461 @@
+"""Duty Hub: bills, money people owe you and money you owe, and other responsibilities, with reminders.
+
+Flask web page through Home Assistant ingress, MQTT sensors, a daily reminder to a notify service and backups.
+The rules live in engine.py; the page is index.html.
+"""
+import json
+import os
+import threading
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import requests
+from flask import Flask, Response, jsonify, request, send_file
+
+import addon_backup
+import engine
+
+try:
+    import paho.mqtt.client as paho
+except Exception:  # paho missing: MQTT is skipped, everything else still works
+    paho = None
+
+VERSION = "1.0.0"
+TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
+API = "http://supervisor/core/api"
+SUPERVISOR = "http://supervisor"
+HEADERS = {"Authorization": f"Bearer {TOKEN}"}
+
+DATA_DIR = os.environ.get("DH_DATA_DIR", "/data")
+HERE = os.path.dirname(os.path.abspath(__file__))
+try:
+    with open(os.path.join(DATA_DIR, "options.json")) as f:
+        OPTS = json.load(f)
+except (OSError, ValueError):
+    OPTS = {}
+STORE = os.path.join(DATA_DIR, "duty_hub.json")
+# created before anything is read, so a queued restore is unpacked first
+BACKUP = addon_backup.Backup("duty_hub", "Duty Hub", VERSION, [("data", DATA_DIR, "replace", [])], data_dir=DATA_DIR)
+
+AVAIL = "duty_hub/status"
+STATE_TOPIC = "duty_hub/state"
+DEVICE = {"identifiers": ["duty_hub"], "name": "Duty Hub", "manufacturer": "jonathangibson98",
+          "model": "Responsibilities", "sw_version": VERSION}
+INGRESS_OK = {"172.30.32.2", "127.0.0.1", "::1"}
+
+lock = threading.RLock()
+app = Flask(__name__)
+data = {"items": [], "settings": dict(engine.DEFAULT_SETTINGS)}
+_tz = {"zone": None, "t": 0.0}
+mq = {"client": None, "ready": False, "last": None, "disc_cur": None}
+retry = {"at": 0.0}  # when a failed reminder may be tried again
+
+
+def log(msg):
+    print("[duty_hub] " + msg, flush=True)
+
+
+# ------------------------------------------------------------------ storage
+def load():
+    try:
+        with open(STORE, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    items = d.get("items") if isinstance(d.get("items"), list) else []
+    s = dict(engine.DEFAULT_SETTINGS)
+    if isinstance(d.get("settings"), dict):
+        s.update({k: v for k, v in d["settings"].items() if k in s})
+    data["items"], data["settings"] = items, s
+
+
+def save():
+    tmp = STORE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"version": 1, "items": data["items"], "settings": data["settings"]}, f, indent=1)
+    os.replace(tmp, STORE)
+
+
+def find(item_id):
+    for i, it in enumerate(data["items"]):
+        if it["id"] == item_id:
+            return i, it
+    return None, None
+
+
+# ------------------------------------------------------------------ time
+def zone():
+    """Home Assistant's time zone (looked up hourly), else the add-on's own."""
+    now = time.time()
+    if _tz["zone"] is None or now - _tz["t"] > 3600:
+        name = ""
+        try:
+            name = requests.get(API + "/config", headers=HEADERS, timeout=5).json().get("time_zone", "")
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            _tz["zone"] = ZoneInfo(name or os.environ.get("TZ") or "UTC")
+        except Exception:  # noqa: BLE001
+            _tz["zone"] = ZoneInfo("UTC")
+        _tz["t"] = now
+    return _tz["zone"]
+
+
+def local_now():
+    return datetime.now(zone())
+
+
+def today():
+    return local_now().date()
+
+
+# ------------------------------------------------------------------ state for the page and the sensors
+def soon_days():
+    return int(data["settings"].get("remind_days", 3))
+
+
+def build_state():
+    t = today()
+    with lock:
+        items = [engine.view(i, t, soon_days()) for i in data["items"]]
+        summ = engine.summary(data["items"], t, soon_days())
+        settings = dict(data["settings"])
+    settings.pop("last_digest", None)
+    kinds = {k: {"label": v["label"], "money": v["money"], "person": v["person"], "debt": v["debt"], "sign": v["sign"]}
+             for k, v in engine.KINDS.items()}
+    return {"items": items, "summary": summ, "settings": settings, "kinds": kinds, "today": t.isoformat(),
+            "version": VERSION, "mqtt": mq["ready"]}
+
+
+def err(msg, code=400):
+    return jsonify({"error": msg}), code
+
+
+# ------------------------------------------------------------------ web
+@app.before_request
+def guard():
+    """Your bills are private: only Home Assistant's ingress proxy may talk to the add-on."""
+    if request.remote_addr not in INGRESS_OK and not os.environ.get("DH_DEV"):
+        return Response("Forbidden: open this through Home Assistant", status=403)
+    return None
+
+
+@app.after_request
+def nocache(resp):
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+@app.get("/")
+def index():
+    return send_file(os.path.join(HERE, "index.html"), mimetype="text/html")
+
+
+@app.get("/api/state")
+def api_state():
+    return jsonify(build_state())
+
+
+def changed():
+    """After any change: save, update the sensors."""
+    save()
+    publish_state()
+
+
+@app.post("/api/items")
+def api_add():
+    raw = request.get_json(force=True, silent=True)
+    try:
+        with lock:
+            if len(data["items"]) >= engine.MAX_ITEMS:
+                raise ValueError("That is the most this add-on keeps (%d)" % engine.MAX_ITEMS)
+            item = engine.clean_item(raw, None, local_now().isoformat(timespec="seconds"))
+            data["items"].append(item)
+            changed()
+    except ValueError as e:
+        return err(str(e))
+    return jsonify({"ok": True, "id": item["id"]})
+
+
+@app.put("/api/items/<item_id>")
+def api_edit(item_id):
+    raw = request.get_json(force=True, silent=True)
+    with lock:
+        i, old = find(item_id)
+        if old is None:
+            return err("That one no longer exists", 404)
+        try:
+            data["items"][i] = engine.clean_item(raw, old)
+        except ValueError as e:
+            return err(str(e))
+        changed()
+    return jsonify({"ok": True})
+
+
+@app.delete("/api/items/<item_id>")
+def api_delete(item_id):
+    with lock:
+        i, old = find(item_id)
+        if old is None:
+            return err("That one no longer exists", 404)
+        del data["items"][i]
+        changed()
+    return jsonify({"ok": True})
+
+
+def act(item_id, fn):
+    with lock:
+        i, old = find(item_id)
+        if old is None:
+            return err("That one no longer exists", 404)
+        try:
+            data["items"][i] = fn(old)
+        except ValueError as e:
+            return err(str(e))
+        changed()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/items/<item_id>/pay")
+def api_pay(item_id):
+    body = request.get_json(force=True, silent=True) or {}
+    try:
+        on = engine.parse_date(body.get("date")) if body.get("date") else today()
+    except ValueError as e:
+        return err(str(e))
+    return act(item_id, lambda it: engine.pay(it, body.get("amount"), on, body.get("note")))
+
+
+@app.post("/api/items/<item_id>/skip")
+def api_skip(item_id):
+    return act(item_id, lambda it: engine.skip(it, today()))
+
+
+@app.post("/api/items/<item_id>/reopen")
+def api_reopen(item_id):
+    return act(item_id, engine.reopen)
+
+
+@app.post("/api/settings")
+def api_settings():
+    raw = request.get_json(force=True, silent=True)
+    with lock:
+        try:
+            new = engine.clean_settings(raw, data["settings"])
+        except ValueError as e:
+            return err(str(e))
+        cur_changed = new["currency"] != data["settings"]["currency"]
+        data["settings"] = new
+        save()
+    if cur_changed:
+        publish_discovery()
+    publish_state(force=True)
+    return jsonify({"ok": True})
+
+
+# ------------------------------------------------------------------ reminders
+def notify_services():
+    r = requests.get(API + "/services", headers=HEADERS, timeout=10)
+    r.raise_for_status()
+    out = []
+    for dom in r.json():
+        if dom.get("domain") == "notify":
+            out = sorted("notify." + k for k in (dom.get("services") or {}) if k != "send_message")
+    return out
+
+
+@app.get("/api/notify_services")
+def api_notify_services():
+    try:
+        return jsonify({"services": notify_services()})
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"services": [], "error": "Could not ask Home Assistant (%s)" % str(e)[:80]})
+
+
+def send_notify(service, title, message):
+    """(ok, problem). service looks like notify.mobile_app_your_phone."""
+    if not service.startswith("notify."):
+        return False, "Pick a notify service first"
+    try:
+        r = requests.post("%s/services/notify/%s" % (API, service.split(".", 1)[1]), headers=HEADERS,
+                          json={"title": title, "message": message}, timeout=15)
+    except requests.RequestException as e:
+        return False, "Could not reach Home Assistant (%s)" % str(e)[:80]
+    if r.status_code >= 400:
+        return False, "Home Assistant said %d: %s" % (r.status_code, r.text[:120])
+    return True, ""
+
+
+@app.post("/api/test_notify")
+def api_test_notify():
+    svc = data["settings"].get("notify_service", "")
+    ok, problem = send_notify(svc, "Duty Hub test", "If you can read this, reminders will reach you.")
+    return jsonify({"ok": ok, "error": problem}) if ok else (jsonify({"ok": False, "error": problem}), 400)
+
+
+def maybe_digest():
+    """Once a day, at the chosen time, one message listing what is overdue, due today and coming up."""
+    with lock:
+        s = dict(data["settings"])
+    if not s["notify_service"] or time.time() < retry["at"]:
+        return
+    now = local_now()
+    day = now.date().isoformat()
+    if s["last_digest"] == day or now.strftime("%H:%M") < s["notify_time"]:
+        return
+    with lock:
+        rows = engine.digest(data["items"], now.date(), s)
+    if not rows:
+        return
+    title, msg = engine.digest_text(rows, s["symbol"])
+    ok, problem = send_notify(s["notify_service"], title, msg)
+    if ok:
+        with lock:
+            data["settings"]["last_digest"] = day
+            save()
+        log("Reminder sent (%d item%s)" % (len(rows), "" if len(rows) == 1 else "s"))
+    else:
+        retry["at"] = time.time() + 300  # try again in five minutes, not every tick
+        log("Reminder failed: " + problem)
+
+
+# ------------------------------------------------------------------ MQTT sensors
+SENSORS = [
+    # key, component, name, extras, value template, attributes template (or None)
+    ("next_due", "sensor", "Next due", {"device_class": "date", "icon": "mdi:calendar-clock"},
+     "{{ value_json.next_due }}", "{{ {'item': value_json.next} | tojson }}"),
+    ("due_soon", "sensor", "Due soon", {"icon": "mdi:calendar-alert", "state_class": "measurement"},
+     "{{ value_json.due_soon_count }}", "{{ {'items': value_json.due_soon} | tojson }}"),
+    ("overdue", "sensor", "Overdue", {"icon": "mdi:calendar-remove", "state_class": "measurement"},
+     "{{ value_json.overdue_count }}", "{{ {'items': value_json.overdue, 'total': value_json.overdue_total} | tojson }}"),
+    ("due_7d", "sensor", "Due in 7 days", {"device_class": "monetary", "icon": "mdi:cash-clock"},
+     "{{ value_json.due_7d_total }}", None),
+    ("i_owe", "sensor", "I owe", {"device_class": "monetary", "icon": "mdi:cash-minus"},
+     "{{ value_json.i_owe_total }}", None),
+    ("owed_to_me", "sensor", "Owed to me", {"device_class": "monetary", "icon": "mdi:cash-plus"},
+     "{{ value_json.owed_to_me_total }}", None),
+    ("net_owed", "sensor", "Net owed to me", {"device_class": "monetary", "icon": "mdi:scale-balance"},
+     "{{ value_json.net_owed }}", None),
+    ("has_overdue", "binary_sensor", "Has overdue", {"device_class": "problem", "payload_on": "ON", "payload_off": "OFF"},
+     "{{ 'ON' if value_json.overdue_count > 0 else 'OFF' }}", None),
+]
+
+
+def mqtt_creds():
+    host = (OPTS.get("mqtt_host") or "").strip()
+    if host:
+        return {"host": host, "port": int(OPTS.get("mqtt_port") or 1883),
+                "username": (OPTS.get("mqtt_username") or "").strip() or None, "password": OPTS.get("mqtt_password") or None}
+    r = requests.get(SUPERVISOR + "/services/mqtt", headers=HEADERS, timeout=10)
+    r.raise_for_status()
+    d = r.json()["data"]
+    return {"host": d["host"], "port": int(d["port"]), "username": d.get("username"), "password": d.get("password"),
+            "ssl": bool(d.get("ssl"))}
+
+
+def publish_discovery():
+    c = mq["client"]
+    if not c or not mq["ready"]:
+        return
+    cur = data["settings"]["currency"]
+    for key, comp, name, extra, vt, at in SENSORS:
+        cfg = {"name": name, "unique_id": "duty_hub_" + key, "default_entity_id": "%s.duty_hub_%s" % (comp, key),
+               "state_topic": STATE_TOPIC, "value_template": vt, "availability_topic": AVAIL, "device": DEVICE}
+        cfg.update(extra)
+        if extra.get("device_class") == "monetary":
+            cfg["unit_of_measurement"] = cur
+        if at:
+            cfg["json_attributes_topic"] = STATE_TOPIC
+            cfg["json_attributes_template"] = at
+        c.publish("homeassistant/%s/duty_hub/%s/config" % (comp, key), json.dumps(cfg), qos=1, retain=True)
+    mq["disc_cur"] = cur
+
+
+def publish_state(force=False):
+    c = mq["client"]
+    if not c or not mq["ready"]:
+        return
+    with lock:
+        payload = json.dumps(engine.summary(data["items"], today(), soon_days()), sort_keys=True)
+    if payload != mq["last"] or force:
+        c.publish(STATE_TOPIC, payload, qos=1, retain=True)
+        mq["last"] = payload
+
+
+def _on_connect(client, userdata, flags, rc, props=None):
+    ok = getattr(rc, "is_failure", None)
+    if (ok is not None and ok) or (ok is None and rc != 0):
+        log("MQTT connect refused: %s" % rc)
+        return
+    mq["ready"] = True
+    client.publish(AVAIL, "online", qos=1, retain=True)
+    publish_discovery()
+    publish_state(force=True)
+    log("MQTT connected, sensors published")
+
+
+def _on_disconnect(client, userdata, *args):
+    mq["ready"] = False
+
+
+def start_mqtt():
+    if paho is None:
+        log("MQTT library missing, skipping the sensors")
+        return
+    while True:
+        try:
+            creds = mqtt_creds()
+            break
+        except Exception as e:  # noqa: BLE001
+            log("No MQTT broker found (%s). Install Mosquitto or fill in the MQTT options. Retrying in 30s." % str(e)[:80])
+            time.sleep(30)
+    try:
+        c = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id="duty_hub")
+    except AttributeError:
+        c = paho.Client(client_id="duty_hub")
+    if creds.get("username"):
+        c.username_pw_set(creds["username"], creds.get("password"))
+    if creds.get("ssl"):
+        c.tls_set()
+    c.will_set(AVAIL, "offline", qos=1, retain=True)
+    c.on_connect = _on_connect
+    c.on_disconnect = _on_disconnect
+    c.reconnect_delay_set(1, 60)
+    mq["client"] = c
+    c.connect_async(creds["host"], creds["port"], 60)
+    c.loop_start()
+
+
+def worker():
+    """Every half minute: refresh the sensors (so they change at midnight too) and send the daily reminder."""
+    while True:
+        try:
+            publish_state()
+            maybe_digest()
+        except Exception as e:  # noqa: BLE001
+            log("Background job failed: %s" % e)
+        time.sleep(30)
+
+
+# ------------------------------------------------------------------ backups (shared module, see addon_backup.py)
+@app.route("/backups", defaults={"sub": ""}, methods=["GET", "POST"])
+@app.route("/backups/<path:sub>", methods=["GET", "POST"])
+def backups(sub):
+    st, ct, body, hdr = BACKUP.handle(request.method, sub, request.args, request.get_data(), request.remote_addr)
+    return Response(body, status=st, content_type=ct, headers=hdr)
+
+
+def main():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    load()
+    BACKUP.start()
+    threading.Thread(target=start_mqtt, daemon=True).start()
+    threading.Thread(target=worker, daemon=True).start()
+    log("Duty Hub %s started" % VERSION)
+    app.run(host="0.0.0.0", port=8099, threaded=True)
+
+
+if __name__ == "__main__":
+    main()
