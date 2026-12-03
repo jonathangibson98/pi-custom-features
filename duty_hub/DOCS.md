@@ -38,7 +38,7 @@ Every payment is kept in the item's history.
 If your bills are already on a Home Assistant calendar (Google, CalDAV, Local Calendar...), add it in **Settings → Calendars**. Type its entity ID (`calendar.bills`) or pick it from the list, press **Add**, then **Save settings**.
 
 - Each event becomes a bill on its date. Repeating events give one bill per date, so you pay (and mark) each one separately.
-- **The amount**: write it in the event title or notes with a currency sign, like `Electric $82.50` or `Pay $1,200 by Friday`. Events with no amount still show up, without one. You can type the amount when you mark it paid.
+- **The amount**: tap a bill and type its **Amount**. It applies to every event with that name on that calendar, so set "Electric" once and every month's bill has it. Tick *Only for this date* to change just one, or clear it to remove it. When you mark a bill paid you can type what you actually paid. Or skip all that and write the amount in the event title or notes with a currency sign, like `Electric $82.50`; an amount you set in Duty Hub wins over the title.
 - **Bills or Other**: choose per calendar. Use *Other* for a calendar of chores or renewals that have no amount.
 - Tap one to see its notes, mark it **Paid**, or **Hide this one**. Hidden ones come back with *Show hidden* in Settings. Events are never changed on the calendar; change them there.
 - **Overdue for (days)**: an unpaid event stays overdue for this long after its date (default 7), then drops off the lists. **Read ahead (days)** is how far ahead it looks (default 90).
