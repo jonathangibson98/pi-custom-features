@@ -46,6 +46,7 @@ DEFAULT_SETTINGS = {
 }
 TODO_KEYS = ("todo_bills", "todo_need", "todo_want")
 TODO_RE = re.compile(r"todo\.[a-z0-9_]+")
+TODO_DEFAULTS = {"todo_bills": "todo.duty_hub_bills", "todo_need": "todo.duty_hub_need_to_buy", "todo_want": "todo.duty_hub_want_to_buy"}
 CAL_KINDS = ("bill", "task")
 MAX_CALENDARS = 10
 CAL_RE = re.compile(r"calendar\.[a-z0-9_]+")
@@ -548,6 +549,7 @@ def friendly(items, today, settings):
         "you_owe_total": owe_total, "owed_to_you_total": owed_total,
         "net_owed_to_you": round(owed_total - owe_total, 2), "going_out_next_7_days": out_week,
         "next_due_date": nxt["due"] if nxt else None,
+        "todo_lists": {"bills": settings.get("todo_bills", ""), "need": settings.get("todo_need", ""), "want": settings.get("todo_want", "")},
         "overdue_items": [entry(v) for v in over][:25], "due_today_items": [entry(v) for v in tod][:25],
         "coming_up_items": [entry(v) for v in soon][:25],
     }
@@ -666,3 +668,8 @@ def split_link(text):
     if not m:
         return "", text.strip()
     return m.group(0), (text[:m.start()] + text[m.end():]).strip(" \t\n·-")
+
+
+def todo_list_name(entity):
+    """The name to give a new list so Home Assistant makes exactly this entity id: todo.duty_hub_bills -> Duty Hub Bills."""
+    return " ".join(w.capitalize() for w in entity.split(".", 1)[1].split("_") if w)

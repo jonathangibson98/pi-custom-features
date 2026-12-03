@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0 - 2026-12-02
+
+- **Duty Hub makes the to-do lists for you.** Tap *Create the lists for me* in Settings, or type the name of a list that does not exist yet, and Duty Hub creates it with Home Assistant's Local To-do integration. If it cannot, the status line under the box says why.
+- **Its own dashboard card.** `type: custom:duty-hub-card` shows what is due, what you need and what you want, with tick boxes, a link button for items that have one, and a box to add things to the need and want lists. It installs itself (copied to your `www` folder and added as a dashboard resource) and finds your lists by itself. Settings has a Copy button for the card and an *Install or repair the card* button.
+- The add-on now has access to your Home Assistant config folder (to place the card file).
+- `sensor.duty_hub` has a new `todo_lists` attribute naming the three lists.
+
 ## 1.6.0 - 2026-12-02
 
 - **Dashboard to-do lists with tick boxes.** In Settings, pick up to three Home Assistant to-do lists (make them with the Local To-do integration): one for bills that are due, one for things you need to buy, one for things you want. Use the stock To-do list card on a dashboard.
