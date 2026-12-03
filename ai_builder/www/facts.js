@@ -549,8 +549,10 @@ function defaultCard(s) {
 const cardOf = s => { const c = Object.assign(defaultCard(s), s.card || {}); if (c.kind === "scroll") { c.kind = "list"; c.scroll = true; } return c; };
 const jq = t => String(t).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 /* wraps any card so it only shows while an input_boolean is on */
+/* animation names are shared by every card on a view, so each fact card gets its own */
+const ownNames = (y, sensor) => y.replace(/\b(fx-cycle|fx-scroll|txt-scroll)\b/g, "$1-" + String(sensor).split(".").pop().replace(/[^a-z0-9]+/gi, "-"));
 function cardYaml(s) {
-  const c = cardOf(s), y = cardYamlBase(s), t = String(c.toggle || "").trim();
+  const c = cardOf(s), y = ownNames(cardYamlBase(s), c.sensor), t = String(c.toggle || "").trim();
   if (!/^input_boolean\.[a-z0-9_]+$/.test(t)) return y;
   return "type: conditional\nconditions:\n  - condition: state\n    entity: " + t + "\n    state: 'on'\ncard:\n" + y.trimEnd().split("\n").map(l => l ? "  " + l : l).join("\n") + "\n";
 }

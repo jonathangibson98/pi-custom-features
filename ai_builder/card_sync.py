@@ -5,6 +5,7 @@ Change it on the dashboard and Cards follows; change it in Cards and press Save 
 Only that one card is ever replaced, and the dashboard's previous version is kept first.
 """
 import asyncio
+import difflib
 import hashlib
 import json
 import logging
@@ -66,12 +67,22 @@ def reads(card, sensor):
     return re.search(r"(?<![\w.])" + re.escape(sensor) + r"(?!\w)", json.dumps(card)) is not None
 
 
-def find(found, link):
+def find(found, link, last=""):
     """The dashboard card a saved card is linked to: the identical one, else the same-numbered one reading its sensor."""
     for unit in found:
         if digest(unit[2]) == link.get("hash"):
             return unit
-    same = [u for u in found if reads(u[2], link.get("sensor") or "")]
+    if not link.get("sensor"):
+        # a card added by hand that reads no fact: after a dashboard edit, take the card that still looks most like it
+        try:
+            was = json.dumps(yaml.safe_load(last or ""), sort_keys=True, default=str)
+        except yaml.YAMLError:
+            return None
+        scored = [(difflib.SequenceMatcher(None, was, json.dumps(u[2], sort_keys=True, default=str), autojunk=False).ratio(), i)
+                  for i, u in enumerate(found)]
+        best = max(scored, default=(0, 0))
+        return found[best[1]] if best[0] >= 0.75 else None
+    same = [u for u in found if reads(u[2], link["sensor"])]
     n = link.get("n", 0)
     return same[n] if n < len(same) else None
 
@@ -113,7 +124,7 @@ def reconcile(lib, boards, sources, ignored):
         for cid, item in linked:
             state = item["state"]
             link = state["link"]
-            unit = exact.get(cid) or find([u for u in found if not any(u[2] is t for t in taken)], link)
+            unit = exact.get(cid) or find([u for u in found if not any(u[2] is t for t in taken)], link, state.get("yaml"))
             if unit is None:
                 if link.get("auto"):
                     del lib[cid]
@@ -172,10 +183,32 @@ def reconcile(lib, boards, sources, ignored):
         for item in lib.values():
             link = (item.get("state") or {}).get("link")
             if link and link.get("url") == url:
-                unit = find(found, link)
+                unit = find(found, link, item["state"].get("yaml"))
                 if unit:
                     link["view_no"], link["view"] = view_of(config, unit[2])
     return json.dumps(lib, sort_keys=True) != before
+
+
+def label(card):
+    """A name a person would recognise for one dashboard card."""
+    inner = card.get("card") if card.get("type") == "conditional" and isinstance(card.get("card"), dict) else card
+    text = str(inner.get("content") or "")
+    kind = str(inner.get("type") or "card").replace("custom:", "")
+    if inner.get("title") or inner.get("name"):
+        return str(inner.get("title") or inner.get("name")).strip()[:60]
+    if "ticker" in text:
+        return "Scrolling ticker"
+    if "person-row" in text:
+        return "People and places list"
+    found = re.search(r"['\"]((?:sensor|calendar|weather|media_player|person)\.[a-z0-9_]+)", json.dumps(inner).replace("\\", ""))
+    if found:
+        return "%s (%s)" % (found.group(1).split(".", 1)[1].replace("_", " ").title(), kind)
+    return kind
+
+
+def view_cards(config, view):
+    views = (config or {}).get("views") or []
+    return units({"views": [views[view]]}) if 0 <= view < len(views) else []
 
 
 class CardSync:
@@ -218,6 +251,35 @@ class CardSync:
             lib = self.library()
             if reconcile(lib, boards, self.sources(), self.ignored()):
                 self.save_library(lib)
+
+    async def add(self, app, url, title, view, index, expected):
+        """Link one chosen dashboard card. Returns the saved item (the existing one if it is already listed)."""
+        async with self.lock:
+            config = await self.dash.get_config(app, url)
+            here = view_cards(config, view)
+            if not 0 <= index < len(here) or digest(here[index][2]) != expected:
+                raise ValueError("That dashboard just changed. Open the list again.")
+            card = here[index][2]
+            found = units(config)
+            unit = next(u for u in found if u[2] is card)
+            lib = self.library()
+            n = number(found, unit, "")
+            for item in lib.values():
+                link = (item.get("state") or {}).get("link")
+                if link and link.get("url") == url and link.get("hash") == expected and (not link.get("sensor") or link.get("sensor") in json.dumps(card)):
+                    return item
+            link = {"url": url, "title": title, "sensor": "", "n": n, "hash": expected}
+            link["view_no"], link["view"] = view_of(config, card)
+            name = label(card)
+            base = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:50] or "card"
+            cid, i = base, 2
+            while cid in lib:
+                cid, i = "%s_%d" % (base, i), i + 1
+            lib[cid] = {"id": cid, "name": name, "updated": time.strftime("%Y-%m-%d %H:%M"), "state": {
+                "name": name, "request": "Added from your %s dashboard." % title, "entities": [], "toggle": "", "style": "any",
+                "yaml": dump(card), "notes": "", "needs": [], "unknown": [], "source": None, "shape": "", "link": link}}
+            self.save_library(lib)
+            return lib[cid]
 
     async def push(self, app, item, base):
         """Write a saved card back to its dashboard. base is the dashboard version the editor started from.

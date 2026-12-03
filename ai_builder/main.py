@@ -3108,6 +3108,29 @@ async def cards_views(request):
     return web.json_response({"ok": True, "views": out})
 
 
+async def cards_dash_cards(request):
+    """The cards on one dashboard view, for adding any of them to Cards."""
+    url = request.query.get("url", "")
+    try:
+        view = int(request.query.get("view", "0"))
+        config = await DASH.get_config(request.app, url)
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": "Couldn't read that dashboard: %s" % str(e)[:200]})
+    out = [{"i": i, "label": card_sync.label(u[2]), "hash": card_sync.digest(u[2])} for i, u in enumerate(card_sync.view_cards(config, view))]
+    return web.json_response({"ok": True, "cards": out})
+
+
+async def cards_add(request):
+    b = await ann_body(request)
+    url = str(b.get("url") or "")
+    try:
+        title = next((x.get("title") or url for x in await DASH.list_all(request.app) if (x.get("url_path") or "") == url), url)
+        item = await CARD_SYNC.add(request.app, url, title, int(b.get("view") or 0), int(b.get("i")), str(b.get("hash") or ""))
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": str(e)[:300]})
+    return web.json_response({"ok": True, "item": item})
+
+
 async def cards_dash_preview(request):
     """Put the card, as it is in the editor, on a hidden copy of a dashboard view."""
     app = request.app
@@ -4795,6 +4818,8 @@ def main():
         web.post("/api/cards/preview", cards_preview),
         web.post("/api/cards/design", cards_design),
         web.get("/api/cards/views", cards_views),
+        web.get("/api/cards/dash_cards", cards_dash_cards),
+        web.post("/api/cards/add", cards_add),
         web.post("/api/cards/dash_preview", cards_dash_preview),
         # backup / import
         web.get("/api/backup", backup_info),

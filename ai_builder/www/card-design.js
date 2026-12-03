@@ -47,6 +47,31 @@
     return job;
   };
 
+  /* ---------- one-tap rewrites of the card's own HTML ---------- */
+  const SPLIT = /<\/span>\s*-\s*(\{\{[^{}]*\}\})\s*<\/div>/;
+  function splitColumns(body) {
+    const row = /<div class="([\w-]+)"><span[^>]*>[^<]*<\/span>\s*-\s*\{\{/.exec(body);
+    if (!row || !body.includes("</style>")) return body;
+    return body.replace(SPLIT, "</span><span>$1</span></div>")
+      .replace("</style>", "." + row[1] + " { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); column-gap: 12px; } ." + row[1] + " > span { overflow: hidden; text-overflow: ellipsis; } </style>");
+  }
+  /* animation names are shared by every card on a view, so two cards with the same name break each other */
+  const shared = body => [...new Set([...body.matchAll(/@keyframes\s+([\w-]+)/g)].map(m => m[1]))].filter(n => !/-aib[0-9a-z]{4}$/.test(n));
+  function ownAnimations(body) {
+    const tag = "-aib" + Math.random().toString(36).slice(2, 6).padEnd(4, "0");
+    shared(body).forEach(n => { body = body.replace(new RegExp("((?:@keyframes|animation(?:-name)?:)\\s+)" + n + "(?![\\w-])", "g"), "$1" + n + tag); });
+    return body;
+  }
+  async function rewrite(fn) {
+    await designFlush();
+    const cfg = parsed(), t = target(cfg);
+    if (!t || typeof t.content !== "string") return;
+    t.content = fn(t.content);
+    $("#yaml").value = E.yaml = jsyaml.dump(cfg, {lineWidth: -1});
+    markDirty(); drawControls();
+    $("#dmsg").className = "msg ok"; $("#dmsg").textContent = "Done. Check the preview, then Save.";
+  }
+
   function drawControls() {
     const t = readDesign(), box = $("#dcontrols");
     box.replaceChildren();
@@ -57,12 +82,17 @@
     const name = el("input", {value: t.title || "", maxlength: 120, placeholder: "No title"});
     name.oninput = () => { title = name.value; changed(); };
     box.append(el("div", {class: "dctl"}, el("label", {class: "l"}, "Title on the card"), name));
-    const turn = /\{%-?\s*set\s+seconds_per_\w+\s*=\s*(\d+)/.exec(typeof t.content === "string" ? t.content : "");
+    const body = typeof t.content === "string" ? t.content : "";
+    const fixes = [];
+    if (SPLIT.test(body)) fixes.push(["Names and places in 2 columns", splitColumns]);
+    if (shared(body).length) fixes.push(["Fix overlapping text", ownAnimations]);
+    if (fixes.length) box.append(el("div", {class: "row chips"}, fixes.map(([text, fn]) => el("button", {class: "btn sm", onclick: () => rewrite(fn)}, text))));
+    const turn = /\{%-?\s*set\s+(?:seconds_per_\w+\s*=\s*|duration\s*=[^%}]*?\*\s*)(\d+)(?=\s*-?%\})/.exec(body);
     if (turn) {
-      const val = el("b", {}, turn[1] + "s"), r = el("input", {type: "range", min: 2, max: 60, step: 1, "aria-label": "Seconds each item stays up"});
+      const val = el("b", {}, turn[1] + "s"), r = el("input", {type: "range", min: 2, max: 60, step: 1, "aria-label": "Seconds per item"});
       r.value = turn[1];
       r.oninput = () => { seconds = +r.value; val.textContent = r.value + "s"; changed(); };
-      box.append(el("div", {class: "dctl"}, el("div", {class: "top"}, el("span", {}, "Seconds each item stays up"), val), r));
+      box.append(el("div", {class: "dctl"}, el("div", {class: "top"}, el("span", {}, "Seconds per item (higher = slower)"), val), r));
     }
     function draw() {
       [...box.querySelectorAll("[data-d]")].forEach(x => x.remove());
@@ -143,6 +173,30 @@
     if (d.dirty) markDirty();
     say("Back where you left off.", "ok");
   };
+
+  /* ---------- add any card that is already on a dashboard ---------- */
+  async function listCards() {
+    const list = $("#addlist"), v = JSON.parse($("#addview").value || "null");
+    list.replaceChildren();
+    if (!v) return;
+    const r = await api("cards/dash_cards?url=" + encodeURIComponent(v.url) + "&view=" + v.view);
+    if (!r.ok) { list.append(el("p", {class: "msg bad"}, r.error)); return; }
+    if (!r.cards.length) list.append(el("p", {class: "dim"}, "No cards on that view."));
+    r.cards.forEach(c => list.append(el("div", {class: "row"}, el("span", {class: "grow"}, (c.i + 1) + ". " + c.label), el("button", {class: "btn sm", onclick: async () => {
+      const a = await api("cards/add", {url: v.url, view: v.view, i: c.i, hash: c.hash});
+      if (!a.ok) { flash(a.error, "bad"); return; }
+      $("#addbox").hidden = true; await loadLib(); openItem(a.item);
+    }}, "Add"))));
+  }
+  $("#addfrom").onclick = async () => {
+    const box = $("#addbox");
+    box.hidden = !box.hidden;
+    if (box.hidden) return;
+    const r = await api("cards/views"), sel = $("#addview");
+    sel.replaceChildren(el("option", {value: ""}, "Pick one..."), ...(r.views || []).map(v => el("option", {value: JSON.stringify({url: v.url, view: v.view})}, v.label)));
+    $("#addlist").replaceChildren();
+  };
+  $("#addview").onchange = listCards;
 
   /* ---------- start without AI ---------- */
   const q = s => "'" + s + "'";

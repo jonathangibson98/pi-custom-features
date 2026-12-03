@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.19.0 - 2026-12-03
+
+- **Add from a dashboard:** bring any card (a ticker, a list, anything) into Cards, edit it with the buttons, and Save sends it back.
+- **Scroll speed:** the seconds-per-item slider also works on tickers and scrolling lists.
+- **Names and places in 2 columns:** one tap on a "name - place" list.
+- **Fix overlapping text:** rotating cards that shared an animation name on the same view piled their items on top of each other. One tap fixes a card, and new fact cards get their own names.
+
 ## 3.18.0 - 2026-12-03
 
 - **Cards are grouped by where they are:** one folding section for each dashboard and view, then **Not on a dashboard**.

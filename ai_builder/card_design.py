@@ -14,7 +14,7 @@ import card_sync
 BLOCK = re.compile(r"\n?/\* aib-design:start .*?/\* aib-design:end \*/\n?", re.S)
 INLINE = re.compile(r'(?:<i class="aib-[0-9a-f]+" hidden></i>)?<style>/\* aib-design:start .*?/\* aib-design:end \*/</style>', re.S)
 MARKER = re.compile(r'<i class="(aib-[0-9a-f]+)" hidden></i><style>/\* aib-design:start')
-SECONDS = re.compile(r"(\{%-?\s*set\s+seconds_per_\w+\s*=\s*)(\d+)")
+SECONDS = re.compile(r"(\{%-?\s*set\s+(?:seconds_per_\w+\s*=\s*|duration\s*=[^%}]*?\*\s*))(\d+)(?=\s*-?%\})")
 SEL = "ha-card:not(#aib1):not(#aib2)"  # strong enough to win over the card's own !important styles
 NUMBERS = {"height": (40, 2000), "padding": (0, 80), "margin": (0, 60), "radius": (0, 60), "zoom": (50, 250),
            "opacity": (0, 100), "blur": (0, 40), "border": (0, 10)}
