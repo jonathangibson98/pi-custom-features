@@ -40,7 +40,12 @@ DEFAULT_SETTINGS = {
     "calendars": [],            # calendar entities whose events are shown as bills: [{"entity", "kind"}]
     "cal_lookback": 7,          # unpaid calendar events this many days old still count as overdue
     "cal_ahead": 90,            # how many days ahead to read from the calendars
+    "todo_bills": "",           # Home Assistant to-do list kept in step with what is due (tick = paid)
+    "todo_need": "",            # to-do list for things you need to buy (tick = got it)
+    "todo_want": "",            # to-do list for things you want to buy
 }
+TODO_KEYS = ("todo_bills", "todo_need", "todo_want")
+TODO_RE = re.compile(r"todo\.[a-z0-9_]+")
 CAL_KINDS = ("bill", "task")
 MAX_CALENDARS = 10
 CAL_RE = re.compile(r"calendar\.[a-z0-9_]+")
@@ -252,6 +257,12 @@ def clean_settings(raw, current):
             if not lo <= n <= hi:
                 raise ValueError("Calendar days look back 0 to 60 and ahead 7 to 365")
             s[k] = n
+    for k in TODO_KEYS:
+        if k in raw:
+            v = str(raw[k] or "").strip().lower()
+            if v and not TODO_RE.fullmatch(v):
+                raise ValueError("A to-do list looks like todo.bills")
+            s[k] = v
     if "calendars" in raw:
         cals, seen = raw["calendars"], set()
         if not isinstance(cals, list) or len(cals) > MAX_CALENDARS:
@@ -627,3 +638,31 @@ def buy_sensor(items, settings):
         "needs": text(n), "wants": text(w),
         "need_count": len(n), "want_count": len(w), "need_total": total(n), "want_total": total(w),
         "need_items": [entry(b) for b in n][:50], "want_items": [entry(b) for b in w][:50]}}
+
+
+# ------------------------------------------------------------------ to-do list sync
+def todo_desired(everything, buy, settings, today, target):
+    """What the Home Assistant to-do list for `target` ("bills", "need" or "want") should hold right now, as
+    [{id, summary, description, due}]. Bills: everything overdue, due today or due soon. Buy lists: what is still to get."""
+    sym = settings.get("symbol", "$")
+    out = []
+    if target == "bills":
+        soon = int(settings.get("remind_days", 3))
+        rows = [view(i, today, soon) for i in everything]
+        for v in sorted((v for v in rows if v["state"] in ("overdue", "today", "soon")), key=lambda v: (v["due"], v["title"].lower())):
+            out.append({"id": v["id"], "summary": describe(v, sym)[:120], "description": days_phrase(v["days"], parse_date(v["due"])).capitalize(),
+                        "due": v["due"]})
+    else:
+        for b in buy_sort([b for b in buy if not b.get("got") and b["want"] == target]):
+            bits = [b["link"], fmt_money(b["price"], sym) if b["price"] else "", b["notes"]]
+            out.append({"id": b["id"], "summary": b["name"][:120], "description": " · ".join(x for x in bits if x)[:1000], "due": None})
+    return out[:150]
+
+
+def split_link(text):
+    """(link, rest) from free text: the first web address in it, and everything else."""
+    text = str(text or "")
+    m = re.search(r"https?://[^\s<>\"']+", text)
+    if not m:
+        return "", text.strip()
+    return m.group(0), (text[:m.start()] + text[m.end():]).strip(" \t\n·-")

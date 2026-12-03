@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0 - 2026-12-02
+
+- **Dashboard to-do lists with tick boxes.** In Settings, pick up to three Home Assistant to-do lists (make them with the Local To-do integration): one for bills that are due, one for things you need to buy, one for things you want. Use the stock To-do list card on a dashboard.
+  - Tick a bill and it is marked paid. Tick a need or want and it is marked Got.
+  - Add an item to a need or want list in Home Assistant (typing, or by voice with Assist) and it is added to your buy list. A web link in the description becomes its link.
+  - Deleting a need or want item there deletes it in Duty Hub. Deleting a bill there does not delete the bill.
+  - Calendar bills are included. Changes show up within about 15 seconds.
+
 ## 1.5.0 - 2026-12-02
 
 - **Two sections.** A switch under the title flips between **Duties** (Due, Money, All) and **Buy list** (Need, Want, Got). Each has its own bottom tabs, its own numbers at the top and its own add button. Settings is shared. The app remembers which section you were in.
