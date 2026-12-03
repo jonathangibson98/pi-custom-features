@@ -10,6 +10,7 @@ Everything you have to pay, collect or do, in one place: bills with due dates an
 
 - **Bills** with a due date and a repeat (weekly, every 2 weeks, monthly, every 3 months, yearly or your own). Mark one paid and it moves to its next date. Skip a month without paying.
 - **Money you owe and money owed to you**, per person, with partial payments and a progress bar. Add what is already paid, record each payment and it settles itself when it reaches the total.
+- **Your bills calendar**: add any Home Assistant calendar and its events show up as bills, with the amount read from the title (`Electric $82.50`).
 - **Other responsibilities** (renew a registration, change a filter) use the same dates and repeats. More kinds can be added later without changing the rest.
 - **Daily reminder** to your phone through any notify service: what is overdue, due today and coming up.
 - **Home Assistant sensors** over MQTT: next due, due soon, overdue, bills going out in 7 days, total you owe, total owed to you, and an overdue flag for automations.

@@ -33,6 +33,19 @@ Tap **Paid** (or **Payment** / **Done**) on a row.
 
 Every payment is kept in the item's history.
 
+## Calendars
+
+If your bills are already on a Home Assistant calendar (Google, CalDAV, Local Calendar...), add it in **Settings → Calendars**. Type its entity ID (`calendar.bills`) or pick it from the list, press **Add**, then **Save settings**.
+
+- Each event becomes a bill on its date. Repeating events give one bill per date, so you pay (and mark) each one separately.
+- **The amount**: write it in the event title or notes with a currency sign, like `Electric $82.50` or `Pay $1,200 by Friday`. Events with no amount still show up, without one. You can type the amount when you mark it paid.
+- **Bills or Other**: choose per calendar. Use *Other* for a calendar of chores or renewals that have no amount.
+- Tap one to see its notes, mark it **Paid**, or **Hide this one**. Hidden ones come back with *Show hidden* in Settings. Events are never changed on the calendar; change them there.
+- **Overdue for (days)**: an unpaid event stays overdue for this long after its date (default 7), then drops off the lists. **Read ahead (days)** is how far ahead it looks (default 90).
+- Duty Hub reads the calendars every 10 minutes and when you save changes. **Check now** reads them immediately, and says if a calendar could not be read.
+- Calendar items are included in the reminders and the sensors like any other bill.
+- Paid marks are kept in Duty Hub (and its backups) for about four months, then forgotten once the events are long past.
+
 ## Reminders
 
 In Settings choose a notify service (the list is filled from Home Assistant, or type one like `notify.mobile_app_your_phone`) and a time. Once a day, at that time, you get one message listing what is overdue, due today and coming up. Nothing due means no message. Overdue items are listed every day until you pay them; turn that off with *Keep reminding about overdue items*. *Include money owed to me* controls whether people who owe you show up too.
@@ -72,4 +85,5 @@ Every kind of responsibility shares one engine (a name, a due date, a repeat, hi
 
 - **No sensors**: check the add-on log for "MQTT connected". Install the Mosquitto add-on or fill in the MQTT options on the Configuration tab.
 - **No reminder**: pick a service in Settings and press **Send a test reminder**. The reminder goes out once a day after the chosen time, only when something qualifies.
+- **A calendar shows an error or no events**: check the entity ID in Developer tools → States, and that the calendar integration has events in the next 90 days. Settings shows which calendar failed.
 - **Dates are a day off**: the add-on uses Home Assistant's time zone (Settings → System → General).

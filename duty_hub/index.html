@@ -784,13 +784,13 @@ window.__hbAddon = "duty_hub";
 <div class="shade" id="shade"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
 <div class="toast" id="toast" role="status"></div>
-<datalist id="cats"></datalist><datalist id="people"></datalist><datalist id="svc"></datalist>
+<datalist id="cats"></datalist><datalist id="people"></datalist><datalist id="svc"></datalist><datalist id="cals"></datalist>
 
 <script>
 "use strict";
-const $=s=>document.querySelector(s);
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let S=null, view="due", kindFilter="", editing=null, svcLoaded=false;
+let S=null, view="due", kindFilter="", editing=null, svcLoaded=false, calLoaded=false, setDrawn=false, CALS=[];
 const TABS=[["due","📅","Due"],["money","💵","Money"],["all","🗂️","All"],["set","⚙️","Settings"]];
 const PRESETS={none:["Does not repeat",{unit:"none",every:1}],day1:["Every day",{unit:"day",every:1}],week1:["Every week",{unit:"week",every:1}],week2:["Every 2 weeks",{unit:"week",every:2}],month1:["Every month",{unit:"month",every:1}],month3:["Every 3 months",{unit:"month",every:3}],year1:["Every year",{unit:"year",every:1}],custom:["Custom…",null]};
 
@@ -830,7 +830,7 @@ function nav(){
 function render(){
   if(!S)return;
   nav();stats();
-  if(view==="due")renderDue();else if(view==="money")renderMoney();else if(view==="all")renderAll();else renderSet();
+  if(view==="due")renderDue();else if(view==="money")renderMoney();else if(view==="all")renderAll();else if(!setDrawn)renderSet();
 }
 function stats(){
   const m=S.summary,t=[];
@@ -847,12 +847,14 @@ function rowHtml(v){
   let sub=[];
   if(k.person)sub.push((v.kind==="owed_to_me"?"From ":"To ")+v.person);
   if(v.kind==="bill"&&v.autopay)sub.push("Autopay");
+  const cald=v.source==="calendar";
+  if(cald)sub.push("From calendar");
   if(v.repeat_text)sub.push(v.repeat_text);
   if(v.category)sub.push(v.category);
   let amt="";
   if(k.money){
     const a=k.debt?v.remaining:v.amount;
-    amt=`<b>${money(a)}</b>`;
+    amt=cald&&!a?"":`<b>${money(a)}</b>`;
   }
   const prog=k.debt&&v.amount>0?`<div class="prog"><i style="width:${Math.min(100,Math.round(100*(v.paid||0)/v.amount))}%"></i></div>`:"";
   const label=v.kind==="task"?"Done":(k.debt?"Payment":"Paid");
@@ -930,6 +932,16 @@ function editSheet(it,kind){
   const ks=$("#ksel");if(ks)ks.onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;editing.kind=b.dataset.k;ks.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));sheetKind(editing.kind)};
   const del=$("#f-del");if(del)del.onclick=()=>{if(del.dataset.sure){doDelete(editing.id)}else{del.dataset.sure=1;del.textContent="Tap again to delete";setTimeout(()=>{if(del.isConnected){del.textContent="Delete";delete del.dataset.sure}},4000)}};
 }
+function calSheet(it){
+  editing={id:it.id};
+  const k=S.kinds[it.kind];
+  openSheet(`<h3>${esc(it.title)}</h3><div class="sub">From the calendar ${esc(it.category)} · ${esc(dstr(it.due))} · ${esc(when(it))}</div>
+   ${it.amount?`<div class="card"><b>${money(it.amount)}</b></div>`:""}${it.notes?`<div class="card" style="white-space:pre-wrap">${esc(it.notes)}</div>`:""}
+   <div class="hint">This comes from your calendar. To change it, change it there. Marking it paid only happens in Duty Hub.</div>
+   <div class="acts">${it.state==="done"?`<button class="p" data-act="reopen" data-id="${it.id}">Reopen</button>`:`<button class="p" data-act="pay" data-id="${it.id}">${it.kind==="task"?"Done":"Paid"}</button>`}
+   <button data-act="hide" data-id="${it.id}">Hide this one</button><button id="c-close">Close</button></div>`);
+  $("#c-close").onclick=closeSheet;
+}
 function sheetKind(kind){
   const k=S.kinds[kind];
   $("#f-money").classList.toggle("hid",!k.money);
@@ -977,6 +989,12 @@ function renderSet(){
    <div class="two"><div><label for="s-time">Time</label><input id="s-time" type="time" value="${esc(s.notify_time)}"></div><div><label for="s-days">Default days ahead</label><input id="s-days" type="number" min="0" max="60" inputmode="numeric" value="${esc(s.remind_days)}"></div></div>
    <div class="chk"><input type="checkbox" id="s-od" ${s.notify_overdue?"checked":""}><label for="s-od">Keep reminding about overdue items</label></div>
    <div class="chk"><input type="checkbox" id="s-ow" ${s.notify_owed?"checked":""}><label for="s-ow">Include money owed to me</label></div></div>
+   <h2>Calendars</h2><div class="card"><div class="hint" style="margin-top:0">Events on these calendars show up as bills. Put the amount in the event title or notes with a currency sign, like Electric $82.50.</div>
+   <div id="calist"></div>
+   <label for="s-cal">Add a calendar</label><div style="display:flex;gap:8px"><input id="s-cal" list="cals" placeholder="calendar.bills" autocapitalize="none"><button id="s-caladd" type="button">Add</button></div>
+   <div class="two"><div><label for="s-back">Overdue for (days)</label><input id="s-back" type="number" min="0" max="60" inputmode="numeric" value="${esc(s.cal_lookback)}"></div><div><label for="s-ahead">Read ahead (days)</label><input id="s-ahead" type="number" min="7" max="365" inputmode="numeric" value="${esc(s.cal_ahead)}"></div></div>
+   <div class="hint">Unpaid events stay overdue this long after their date, then drop off.</div><div id="castat" class="hint"></div>
+   <div class="acts" style="margin-top:8px"><button type="button" id="s-calref" class="s">Check now</button>${S.calendar.hidden?`<button type="button" id="s-calun" class="s">Show ${S.calendar.hidden} hidden</button>`:""}</div></div>
    <h2>Money</h2><div class="card"><div class="two"><div><label for="s-sym" style="margin-top:0">Symbol</label><input id="s-sym" maxlength="4" value="${esc(s.symbol)}"></div><div><label for="s-cur" style="margin-top:0">Currency code</label><input id="s-cur" maxlength="3" autocapitalize="characters" value="${esc(s.currency)}"></div></div>
    <div class="hint">The code is used by the Home Assistant sensors, for example USD.</div></div>
    <div class="msg" id="smsg"></div>
@@ -984,25 +1002,38 @@ function renderSet(){
    <h2>Home Assistant sensors</h2><div class="card hint" style="margin:0 0 10px">${S.mqtt?"Connected over MQTT. ":"Not connected to MQTT yet. "}Entities: <b>sensor.duty_hub_next_due</b>, <b>due_soon</b>, <b>overdue</b>, <b>due_in_7_days</b>, <b>i_owe</b>, <b>owed_to_me</b>, <b>net_owed_to_me</b> and <b>binary_sensor.duty_hub_has_overdue</b>. The due soon and overdue sensors list the items in their attributes.</div>
    <div style="text-align:center;margin:20px 0"><a class="btn" href="backups">💾 Backups</a></div>
    <div class="hint" style="text-align:center">Duty Hub ${esc(S.version)}</div>`;
+  setDrawn=true;CALS=JSON.parse(JSON.stringify(s.calendars||[]));drawCals();
+  $("#s-caladd").onclick=()=>{const v=$("#s-cal").value.trim().toLowerCase();if(!/^calendar\.[a-z0-9_]+$/.test(v)){$("#smsg").textContent="A calendar looks like calendar.bills";return}
+    $("#smsg").textContent="";if(!CALS.some(c=>c.entity===v))CALS.push({entity:v,kind:"bill"});$("#s-cal").value="";drawCals()};
+  $("#s-calref").onclick=async()=>{if(!await saveSettings(true))return;$("#castat").textContent="Checking…";const r=await api("calendars/refresh","POST");setDrawn=false;await load();toast(r.error?"Some calendars could not be read":"Read "+r.count+" event"+(r.count===1?"":"s"))};
+  const un=$("#s-calun");if(un)un.onclick=async()=>{await api("calendars/unhide","POST");setDrawn=false;await load();toast("Shown again")};
   $("#s-save").onclick=saveSettings;
   $("#s-test").onclick=async()=>{if(!await saveSettings(true))return;const r=await api("test_notify","POST");if(r.error)$("#smsg").textContent=r.error;else{$("#smsg").textContent="";toast("Test sent. Check your phone.")}};
+  if(!calLoaded){calLoaded=true;api("calendar_entities").then(r=>{$("#cals").innerHTML=(r.calendars||[]).map(x=>`<option value="${esc(x.entity_id)}">${esc(x.name)}</option>`).join("")})}
   if(!svcLoaded){svcLoaded=true;api("notify_services").then(r=>{$("#svc").innerHTML=(r.services||[]).map(x=>`<option value="${esc(x)}">`).join("")})}
 }
+function drawCals(){
+  $("#calist").innerHTML=CALS.length?CALS.map((c,i)=>`<div class="row" style="cursor:default;margin-bottom:8px"><div class="mid"><b>${esc(c.entity)}</b></div><select data-ck="${i}" style="width:auto;min-height:38px" aria-label="Show events as"><option value="bill" ${c.kind==="bill"?"selected":""}>Bills</option><option value="task" ${c.kind==="task"?"selected":""}>Other</option></select><button type="button" class="s d" data-cr="${i}" aria-label="Remove ${esc(c.entity)}">✕</button></div>`).join(""):"";
+  const st=S.calendar||{};$("#castat").textContent=CALS.length?(st.error?st.error:(st.last?st.count+" event"+(st.count===1?"":"s")+" read":"Not read yet")):"";
+  $$("[data-ck]").forEach(e=>e.onchange=()=>{CALS[+e.dataset.ck].kind=e.value});
+  $$("[data-cr]").forEach(b=>b.onclick=()=>{CALS.splice(+b.dataset.cr,1);drawCals()});
+}
 async function saveSettings(quiet){
-  const body={notify_service:$("#s-svc").value,notify_time:$("#s-time").value,remind_days:$("#s-days").value,notify_overdue:$("#s-od").checked,notify_owed:$("#s-ow").checked,symbol:$("#s-sym").value,currency:$("#s-cur").value};
+  const body={notify_service:$("#s-svc").value,notify_time:$("#s-time").value,remind_days:$("#s-days").value,notify_overdue:$("#s-od").checked,notify_owed:$("#s-ow").checked,symbol:$("#s-sym").value,currency:$("#s-cur").value,calendars:CALS,cal_lookback:$("#s-back").value,cal_ahead:$("#s-ahead").value};
   const r=await api("settings","POST",body);
   if(r.error){$("#smsg").textContent=r.error;return false}
-  $("#smsg").textContent="";if(quiet!==true)toast("Settings saved");await load();return true;
+  $("#smsg").textContent="";if(quiet!==true)toast("Settings saved");setDrawn=false;await load();return true;
 }
 
 /* ---------- events ---------- */
 document.addEventListener("click",e=>{
-  const v=e.target.closest("[data-view]");if(v){view=v.dataset.view;render();window.scrollTo(0,0);return}
+  const v=e.target.closest("[data-view]");if(v){view=v.dataset.view;setDrawn=false;render();window.scrollTo(0,0);return}
   const kd=e.target.closest("[data-kind]");if(kd){kindFilter=kd.dataset.kind;renderAll();return}
   const a=e.target.closest("[data-act]");if(!a||!S)return;
   const it=S.items.find(i=>i.id===a.dataset.id);
   if(a.dataset.act==="pay"){e.stopPropagation();if(it)paySheet(it)}
-  else if(a.dataset.act==="edit"){if(it)editSheet(it)}
+  else if(a.dataset.act==="edit"){if(it)(it.source==="calendar"?calSheet(it):editSheet(it))}
+  else if(a.dataset.act==="hide"){api("items/"+a.dataset.id+"/hide","POST").then(r=>{if(r.error)toast(r.error);else{closeSheet();toast("Hidden");load()}})}
   else if(a.dataset.act==="reopen"){e.stopPropagation();api("items/"+a.dataset.id+"/reopen","POST").then(r=>{toast(r.error||"Reopened");load()})}
   else if(a.dataset.act==="skip"){api("items/"+a.dataset.id+"/skip","POST").then(r=>{if(r.error)toast(r.error);else{closeSheet();toast("Skipped");load()}})}
 });
