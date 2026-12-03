@@ -22,7 +22,7 @@ try:
 except Exception:  # paho missing: MQTT is skipped, everything else still works
     paho = None
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 API = "http://supervisor/core/api"
 SUPERVISOR = "http://supervisor"
@@ -48,10 +48,12 @@ INGRESS_OK = {"172.30.32.2", "127.0.0.1", "::1"}
 
 lock = threading.RLock()
 app = Flask(__name__)
-data = {"items": [], "buy": [], "settings": dict(engine.DEFAULT_SETTINGS), "cal_done": {}, "cal_hidden": {}, "cal_amounts": {}}
+data = {"items": [], "buy": [], "todo": {}, "settings": dict(engine.DEFAULT_SETTINGS), "cal_done": {}, "cal_hidden": {}, "cal_amounts": {}}
 cal = {"events": [], "t": 0.0, "error": "", "last": "", "busy": False}  # calendar events read from Home Assistant
 _tz = {"zone": None, "t": 0.0}
 mq = {"client": None, "ready": False, "last": None, "last_buy": None}
+todo_st = {"bills": "", "need": "", "want": ""}  # what the last to-do sync said, shown in Settings
+wake = threading.Event()  # set to run the to-do sync right away
 retry = {"at": 0.0}  # when a failed reminder may be tried again
 
 
@@ -75,6 +77,9 @@ def load():
         if isinstance(d.get("buy"), list) else []
     for k in ("cal_done", "cal_hidden", "cal_amounts"):
         data[k] = d[k] if isinstance(d.get(k), dict) else {}
+    td = d.get("todo") if isinstance(d.get("todo"), dict) else {}
+    data["todo"] = {t: {"entity": str(v.get("entity", "")), "ids": {str(a): str(b) for a, b in (v.get("ids") or {}).items()}}
+                    for t, v in td.items() if t in todo_st and isinstance(v, dict) and isinstance(v.get("ids") or {}, dict)}
 
 
 def save():
@@ -82,7 +87,7 @@ def save():
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"version": 1, "items": data["items"], "buy": data["buy"], "settings": data["settings"],
                    "cal_done": data["cal_done"], "cal_hidden": data["cal_hidden"],
-                   "cal_amounts": data["cal_amounts"]}, f, indent=1)
+                   "cal_amounts": data["cal_amounts"], "todo": data["todo"]}, f, indent=1)
     os.replace(tmp, STORE)
 
 
@@ -289,7 +294,7 @@ def build_state():
     kinds = {k: {"label": v["label"], "money": v["money"], "person": v["person"], "debt": v["debt"], "sign": v["sign"]}
              for k, v in engine.KINDS.items()}
     return {"items": items, "buy": engine.buy_sort(data["buy"]), "summary": summ, "settings": settings, "kinds": kinds, "today": t.isoformat(),
-            "version": VERSION, "mqtt": mq["ready"], "calendar": calendar}
+            "version": VERSION, "mqtt": mq["ready"], "calendar": calendar, "todo": dict(todo_st)}
 
 
 def err(msg, code=400):
@@ -323,9 +328,10 @@ def api_state():
 
 
 def changed():
-    """After any change: save, update the sensors."""
+    """After any change: save, update the sensors, and let the to-do lists catch up."""
     save()
     publish_state()
+    wake.set()
 
 
 @app.post("/api/items")
@@ -533,7 +539,20 @@ def api_settings():
     if cal_changed:
         threading.Thread(target=refresh_calendars, daemon=True).start()
     publish_state(force=True)
+    wake.set()
     return jsonify({"ok": True})
+
+
+@app.get("/api/todo_entities")
+def api_todo_entities():
+    try:
+        r = requests.get(API + "/states", headers=HEADERS, timeout=15)
+        r.raise_for_status()
+        lists = [{"entity_id": s["entity_id"], "name": (s.get("attributes") or {}).get("friendly_name", "")} for s in r.json()
+                 if str(s.get("entity_id", "")).startswith("todo.")]
+        return jsonify({"lists": sorted(lists, key=lambda x: x["entity_id"])})
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"lists": [], "error": "Could not ask Home Assistant (%s)" % str(e)[:80]})
 
 
 @app.get("/api/calendar_entities")
@@ -722,6 +741,153 @@ def start_mqtt():
     c.loop_start()
 
 
+# ------------------------------------------------------------------ Home Assistant to-do lists
+# Up to three to-do lists (bills, things to need, things to want) are kept in step with Duty Hub, so the stock To-do
+# list card (and Assist) can show them with tick boxes: tick a bill and it is paid, tick a buy item and you got it.
+# Items typed into a need/want list in Home Assistant (or added by voice) are added to the buy list.
+TODO_TARGETS = (("bills", "todo_bills"), ("need", "todo_need"), ("want", "todo_want"))
+
+
+def ha_service(domain, service, body, response=False):
+    r = requests.post("%s/services/%s/%s%s" % (API, domain, service, "?return_response" if response else ""),
+                      headers=HEADERS, json=body, timeout=20)
+    if r.status_code >= 400:
+        raise RuntimeError("Home Assistant said %d (%s)" % (r.status_code, r.text[:100].replace("\n", " ")))
+    return r.json() if r.content else {}
+
+
+def todo_items(entity):
+    got = (ha_service("todo", "get_items", {"entity_id": entity, "status": ["needs_action", "completed"]}, True)
+           .get("service_response") or {}).get(entity)
+    if got is None:
+        raise RuntimeError("Home Assistant has no %s" % entity)
+    return got.get("items") or []
+
+
+def todo_tick(target, item_id):
+    """The tick box was ticked in Home Assistant: pay the bill, or mark the buy item as got."""
+    if target == "bills":
+        if item_id.startswith("cal:"):
+            with app.app_context():
+                cal_action(item_id, "pay", {})
+            return
+        with lock:
+            i, old = find(item_id)
+            if old is not None:
+                try:
+                    data["items"][i] = engine.pay(old, None, today(), "Ticked in Home Assistant")
+                except ValueError:
+                    pass
+    else:
+        with lock:
+            i, old = find_buy(item_id)
+            if old is not None:
+                data["buy"][i] = engine.clean_buy({"name": old["name"], "link": old["link"], "price": old["price"], "notes": old["notes"],
+                                                  "got": True}, old, local_now().isoformat(timespec="seconds"))
+
+
+def sync_todo_one(target, entity):
+    st = data["todo"].setdefault(target, {"entity": entity, "ids": {}})
+    if st["entity"] != entity:
+        st.update(entity=entity, ids={})
+    ids = st["ids"]
+    ha = todo_items(entity)  # if this fails nothing below runs and nothing is changed
+    by_uid = {i["uid"]: i for i in ha}
+    changes = 0
+    # 1. things done in Home Assistant: ticked, or deleted
+    for item_id, uid in list(ids.items()):
+        hi = by_uid.get(uid)
+        if hi is None:
+            ids.pop(item_id)
+            if target != "bills":  # deleting a buy item in the to-do list deletes it here too
+                with lock:
+                    i, old = find_buy(item_id)
+                    if old is not None:
+                        del data["buy"][i]
+            changes += 1
+        elif hi.get("status") == "completed":
+            todo_tick(target, item_id)
+            ha_service("todo", "remove_item", {"entity_id": entity, "item": [uid]})
+            ids.pop(item_id)
+            by_uid.pop(uid, None)
+            changes += 1
+    # 2. make the list match Duty Hub
+    with lock:
+        desired = engine.todo_desired(all_items(today()), data["buy"], data["settings"], today(), target)
+    want = {d["id"]: d for d in desired}
+    for item_id, uid in list(ids.items()):
+        if item_id not in want:
+            ha_service("todo", "remove_item", {"entity_id": entity, "item": [uid]})
+            ids.pop(item_id)
+            by_uid.pop(uid, None)
+            changes += 1
+            continue
+        d, hi = want[item_id], by_uid[uid]
+        if (hi.get("summary") != d["summary"] or (hi.get("description") or "") != d["description"]
+                or (d["due"] and str(hi.get("due") or "")[:10] != d["due"])):
+            body = {"entity_id": entity, "item": uid, "rename": d["summary"], "description": d["description"]}
+            if d["due"]:
+                body["due_date"] = d["due"]
+            ha_service("todo", "update_item", body)
+    added = []
+    for d in desired:
+        if d["id"] not in ids:
+            body = {"entity_id": entity, "item": d["summary"], "description": d["description"]}
+            if d["due"]:
+                body["due_date"] = d["due"]
+            ha_service("todo", "add_item", body)
+            added.append(d)
+    if added or target != "bills":
+        now_in = todo_items(entity) if added else list(by_uid.values())  # by_uid no longer has what was just removed
+        known = set(ids.values())
+        loose = [i for i in now_in if i["uid"] not in known and i.get("status") != "completed"]
+        for d in added:  # find what we just added by its name
+            j = next((i for i in loose if i.get("summary") == d["summary"]), None)
+            if j:
+                ids[d["id"]] = j["uid"]
+                loose.remove(j)
+        # 3. typed into a need/want list in Home Assistant: add it to the buy list
+        if target != "bills":
+            for j in loose:
+                try:
+                    with lock:
+                        if len(data["buy"]) >= engine.MAX_BUY:
+                            break
+                        link, rest = engine.split_link(j.get("description"))
+                        b = engine.clean_buy({"want": target, "name": (j.get("summary") or "")[:120], "link": link, "notes": rest},
+                                             None, local_now().isoformat(timespec="seconds"))
+                        data["buy"].append(b)
+                    ids[b["id"]] = j["uid"]
+                    changes += 1
+                except ValueError:
+                    continue
+    return changes
+
+
+def sync_todo():
+    """Run each configured to-do list. Never raises; a problem is shown in Settings."""
+    changes = 0
+    before = json.dumps(data["todo"], sort_keys=True)
+    for target, key in TODO_TARGETS:
+        with lock:
+            entity = data["settings"].get(key, "")
+        if not entity:
+            todo_st[target] = ""
+            continue
+        try:
+            n = sync_todo_one(target, entity)
+            changes += n
+            todo_st[target] = "In step (%s)" % datetime.now().strftime("%H:%M")
+        except Exception as e:  # noqa: BLE001
+            todo_st[target] = "Could not sync: %s" % str(e)[:120]
+    if changes:
+        save()
+        publish_state()
+    elif json.dumps(data["todo"], sort_keys=True) != before:
+        save()  # remembers which Home Assistant item is which; only written when that changed
+    return changes
+
+
 def worker():
     """Every half minute: refresh the sensors (so they change at midnight too) and send the daily reminder."""
     while True:
@@ -730,9 +896,11 @@ def worker():
                 refresh_calendars()
             publish_state()
             maybe_digest()
+            sync_todo()
         except Exception as e:  # noqa: BLE001
             log("Background job failed: %s" % e)
-        time.sleep(30)
+        wake.wait(15)
+        wake.clear()
 
 
 # ------------------------------------------------------------------ backups (shared module, see addon_backup.py)

@@ -788,13 +788,13 @@ window.__hbAddon = "duty_hub";
 <div class="shade" id="shade"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
 <div class="toast" id="toast" role="status"></div>
-<datalist id="cats"></datalist><datalist id="people"></datalist><datalist id="svc"></datalist><datalist id="cals"></datalist>
+<datalist id="cats"></datalist><datalist id="people"></datalist><datalist id="svc"></datalist><datalist id="cals"></datalist><datalist id="todos"></datalist>
 
 <script>
 "use strict";
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let S=null, sect="duties", view="due", kindFilter="", editing=null, svcLoaded=false, calLoaded=false, setDrawn=false, CALS=[];
+let S=null, sect="duties", view="due", kindFilter="", editing=null, svcLoaded=false, calLoaded=false, todoLoaded=false, setDrawn=false, CALS=[];
 /* Two sections, each with its own bottom tabs. Settings is shared. */
 const SECTIONS={duties:["📅","Duties","Everything you have to pay, collect or do."],buy:["🛒","Buy list","Things you need and things you want to buy."]};
 const NAVS={duties:[["due","📅","Due"],["money","💵","Money"],["all","🗂️","All"],["set","⚙️","Settings"]],
@@ -1065,6 +1065,11 @@ function renderSet(){
    <div class="two"><div><label for="s-time">Time</label><input id="s-time" type="time" value="${esc(s.notify_time)}"></div><div><label for="s-days">Default days ahead</label><input id="s-days" type="number" min="0" max="60" inputmode="numeric" value="${esc(s.remind_days)}"></div></div>
    <div class="chk"><input type="checkbox" id="s-od" ${s.notify_overdue?"checked":""}><label for="s-od">Keep reminding about overdue items</label></div>
    <div class="chk"><input type="checkbox" id="s-ow" ${s.notify_owed?"checked":""}><label for="s-ow">Include money owed to me</label></div></div>
+   <h2>Dashboard to-do lists</h2><div class="card"><div class="hint" style="margin-top:0">Keep Home Assistant to-do lists in step with Duty Hub, then put the stock <b>To-do list</b> card on a dashboard. Ticking a bill there marks it paid; ticking a buy item marks it got. Make an empty list first in Settings → Devices &amp; services → Add integration → <b>Local To-do</b>. Leave a box empty to skip it.</div>
+   <label for="s-tb">Bills that are due (tick = paid)</label><input id="s-tb" list="todos" maxlength="60" placeholder="todo.bills" autocapitalize="off" value="${esc(s.todo_bills)}"><div class="hint" id="td-bills">${esc((S.todo||{}).bills||"")}</div>
+   <label for="s-tn">Things you need to buy</label><input id="s-tn" list="todos" maxlength="60" placeholder="todo.need_to_buy" autocapitalize="off" value="${esc(s.todo_need)}"><div class="hint" id="td-need">${esc((S.todo||{}).need||"")}</div>
+   <label for="s-tw">Things you want to buy</label><input id="s-tw" list="todos" maxlength="60" placeholder="todo.want_to_buy" autocapitalize="off" value="${esc(s.todo_want)}"><div class="hint" id="td-want">${esc((S.todo||{}).want||"")}</div>
+   <div class="hint">Things you add to a need or want list in Home Assistant (or by voice) are added to your buy list. Delete things here, or tick them. Deleting a buy item from the to-do list deletes it here too.</div></div>
    <h2>Calendars</h2><div class="card"><div class="hint" style="margin-top:0">Events on these calendars show up as bills. Put the amount in the event title or notes with a currency sign, like Electric $82.50.</div>
    <div id="calist"></div>
    <label for="s-cal">Add a calendar</label><div style="display:flex;gap:8px"><input id="s-cal" list="cals" placeholder="calendar.bills" autocapitalize="none"><button id="s-caladd" type="button">Add</button></div>
@@ -1084,6 +1089,7 @@ function renderSet(){
   const un=$("#s-calun");if(un)un.onclick=async()=>{await api("calendars/unhide","POST");setDrawn=false;await load();toast("Shown again")};
   $("#s-save").onclick=saveSettings;
   $("#s-test").onclick=async()=>{if(!await saveSettings(true))return;const r=await api("test_notify","POST");if(r.error)$("#smsg").textContent=r.error;else{$("#smsg").textContent="";toast("Test sent. Check your phone.")}};
+  if(!todoLoaded){todoLoaded=true;api("todo_entities").then(r=>{$("#todos").innerHTML=(r.lists||[]).map(x=>`<option value="${esc(x.entity_id)}">${esc(x.name)}</option>`).join("")})}
   if(!calLoaded){calLoaded=true;api("calendar_entities").then(r=>{$("#cals").innerHTML=(r.calendars||[]).map(x=>`<option value="${esc(x.entity_id)}">${esc(x.name)}</option>`).join("")})}
   if(!svcLoaded){svcLoaded=true;api("notify_services").then(r=>{$("#svc").innerHTML=(r.services||[]).map(x=>`<option value="${esc(x)}">`).join("")})}
 }
@@ -1094,7 +1100,7 @@ function drawCals(){
   $$("[data-cr]").forEach(b=>b.onclick=()=>{CALS.splice(+b.dataset.cr,1);drawCals()});
 }
 async function saveSettings(quiet){
-  const body={notify_service:$("#s-svc").value,notify_time:$("#s-time").value,remind_days:$("#s-days").value,notify_overdue:$("#s-od").checked,notify_owed:$("#s-ow").checked,symbol:$("#s-sym").value,calendars:CALS,cal_lookback:$("#s-back").value,cal_ahead:$("#s-ahead").value};
+  const body={notify_service:$("#s-svc").value,notify_time:$("#s-time").value,remind_days:$("#s-days").value,notify_overdue:$("#s-od").checked,notify_owed:$("#s-ow").checked,symbol:$("#s-sym").value,calendars:CALS,todo_bills:$("#s-tb").value,todo_need:$("#s-tn").value,todo_want:$("#s-tw").value,cal_lookback:$("#s-back").value,cal_ahead:$("#s-ahead").value};
   const r=await api("settings","POST",body);
   if(r.error){$("#smsg").textContent=r.error;return false}
   $("#smsg").textContent="";if(quiet!==true)toast("Settings saved");setDrawn=false;await load();return true;
