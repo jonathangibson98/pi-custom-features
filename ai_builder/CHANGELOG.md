@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.17.1 - 2026-12-03
+
+- **Fixed: the card preview not loading.** The dashboard-in-a-box preview could not sign in inside the Home Assistant app. It is replaced by a **Live preview** drawn by Home Assistant itself: the real card, updating as you move the sliders, staying on screen while you scroll. Pick phone, TV column or full TV width.
+- **Open full screen** is still there to see it on your dashboard.
+
 ## 3.17.0 - 2026-12-03
 
 - **Size & look buttons in Cards.** Height, width, inside cushion, outside gap, corner roundness, content size, text alignment, colours, background strength and blur, border, shadow, scroll or cut off, and the title. Quick presets and Reset all. Needs card_mod (HACS).

@@ -4732,6 +4732,7 @@ def main():
         web.get("/facts.js", asset("facts.js", "application/javascript")),
         web.get("/cards.js", asset("cards.js", "application/javascript")),
         web.get("/card-design.js", asset("card-design.js", "application/javascript")),
+        web.get("/card-live.js", asset("card-live.js", "application/javascript")),
         web.get("/autoform.js", asset("autoform.js", "application/javascript")),
         web.get("/schedule.js", asset("schedule.js", "application/javascript")),
         web.get("/js-yaml.min.js", asset("js-yaml.min.js", "application/javascript")),

@@ -398,7 +398,7 @@ An AI dashboard card creator. It sits beside Facts and uses the same AI Task as 
 
 **Size & look** changes the card with buttons and sliders instead of the AI. The choices are written into the card's `card_mod` style (card_mod from HACS is needed), and "As is" leaves a setting alone. Width applies to grid-layout and sections views. Parts of a card with their own fixed height do not grow with the card.
 
-**Preview on my dashboard** copies the chosen view to the hidden *Creator preview* dashboard with your card in it. Show / hide cards are previewed as if switched on. If the preview box stays blank, use **Open full screen**.
+**Live preview** shows the real card, drawn by Home Assistant, and follows your changes. If it says to open a dashboard first, do that once and come back. **See it on my dashboard** opens the hidden *Creator preview* copy of a view with your card in it. Show / hide cards are previewed as if switched on.
 
 ### Cards synced with your dashboards
 
