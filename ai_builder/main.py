@@ -3084,7 +3084,8 @@ async def cards_design(request):
     if err:
         return web.json_response({"ok": False, "error": err})
     try:
-        new = card_design.apply(cfg, b.get("design"), b.get("title"))
+        secs = b.get("seconds")
+        new = card_design.apply(cfg, b.get("design"), b.get("title"), secs if isinstance(secs, int) else None)
     except ValueError as e:
         return web.json_response({"ok": False, "error": str(e)})
     return web.json_response({"ok": True, "yaml": card_sync.dump(new), "needs": cards_needs(new, "")})

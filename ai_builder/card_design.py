@@ -1,7 +1,8 @@
 """Click-to-style options for a card, and the "show it on my dashboard" preview.
 
-The choices are written into the card's own card_mod style, between two markers, together with a copy of the choices.
-So they travel with the card to the dashboard and back, and the buttons read them again next time.
+The choices are written between two markers, together with a copy of the choices, so they travel with the card to the
+dashboard and back and the buttons read them again next time. HTML template cards get them as a <style> block at the end
+of their own content (their card_mod styling is not reliably applied); every other card gets them as card_mod style.
 """
 import copy
 import json
@@ -10,6 +11,8 @@ import re
 import card_sync
 
 BLOCK = re.compile(r"\n?/\* aib-design:start .*?/\* aib-design:end \*/\n?", re.S)
+INLINE = re.compile(r"<style>/\* aib-design:start .*?/\* aib-design:end \*/</style>", re.S)
+SECONDS = re.compile(r"(\{%-?\s*set\s+seconds_per_\w+\s*=\s*)(\d+)")
 SEL = "ha-card:not(#aib1):not(#aib2)"  # strong enough to win over the card's own !important styles
 NUMBERS = {"height": (40, 2000), "padding": (0, 80), "margin": (0, 60), "radius": (0, 60), "zoom": (50, 250),
            "opacity": (0, 100), "blur": (0, 40), "border": (0, 10)}
@@ -77,14 +80,24 @@ def css(d):
 
 
 def stored(style):
-    m = re.search(r"/\* aib-design:start (\{[^\n]*\}) \*/", style)
+    m = re.search(r"/\* aib-design:start (\{[^\n]*?\}) \*/", style)
     try:
         return json.loads(m.group(1)) if m else {}
     except ValueError:
         return {}
 
 
-def apply(card, design, title=None):
+def inner_boxes(content, height):
+    """Cards made here hold their text in a fixed-height "...wrap" box; grow or shrink it with the card."""
+    tall = re.findall(r"ha-card\s*\{[^{}]*?(?<![\w-])height:\s*(\d+)px", content)
+    out = []
+    for name, inner in re.findall(r"\.([\w-]*wrap)\s*\{[^{}]*?(?<![\w-])height:\s*(\d+)px", content):
+        gap = int(tall[-1]) - int(inner) if tall else 60
+        out.append(".%s:not(#aib1) {\n  height: %dpx !important;\n}" % (name, max(height - gap, 20)))
+    return "\n".join(out)
+
+
+def apply(card, design, title=None, seconds=None):
     """A copy of the card with these choices. title: None leaves it alone, "" removes it."""
     card = copy.deepcopy(card)
     wrapped = card.get("type") == "conditional" and isinstance(card.get("card"), dict)
@@ -99,12 +112,25 @@ def apply(card, design, title=None):
         holder, key = style, "."
         style = style.get(".")
     style = style if isinstance(style, str) else ""
-    old = stored(style)
-    rest = BLOCK.sub("\n", style).strip("\n")
-    if d:
-        block = "/* aib-design:start %s */\n%s\n/* aib-design:end */" % (json.dumps(d, sort_keys=True), css(d))
-        rest = (rest + "\n" if rest else "") + block
-    if rest:
+    inline = target.get("type") == "custom:html-template-card" and isinstance(target.get("content"), str)
+    content = target["content"] if inline else ""
+    old = stored(content) or stored(style)
+    rest = BLOCK.sub("\n", style).strip("\n") if stored(style) else style.strip("\n")
+    mark = "/* aib-design:start %s */" % json.dumps(d, sort_keys=True)
+    if inline:
+        content = INLINE.sub("", content)
+        if seconds is not None:
+            content = SECONDS.sub(lambda m: m.group(1) + str(int(min(max(int(seconds), 2), 120))), content)
+        if d:
+            rules = css(d) + ("\n" + inner_boxes(content, d["height"]) if "height" in d else "")
+            # one line: without ignore_line_breaks the card turns new lines into <br>, which would break the CSS
+            content += "<style>%s %s /* aib-design:end */</style>" % (mark, " ".join(rules.split("\n")))
+        target["content"] = content
+    elif d:
+        rest = (rest + "\n" if rest else "") + "%s\n%s\n/* aib-design:end */" % (mark, css(d))
+    if rest == style.strip("\n"):
+        pass  # card_mod was not touched, leave it exactly as it was
+    elif rest:
         holder[key] = rest + "\n"
         target["card_mod"] = mod
     elif key in holder:

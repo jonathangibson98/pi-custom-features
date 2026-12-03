@@ -11,7 +11,7 @@
   const COLOURS = [["bg", "Background colour"], ["text", "Text colour"], ["borderColor", "Border colour"]];
   const PRESETS = [["Compact", {padding: 6, margin: 0, radius: 10, zoom: 90}], ["Roomy", {padding: 20, margin: 6, radius: 18}],
     ["TV big", {padding: 16, zoom: 130, align: "center"}], ["Glass", {bg: "#ffffff", opacity: 6, radius: 16, blur: 10, border: 1, borderColor: "#3a3f4b"}]];
-  let D = {}, title = null, timer = null, job = Promise.resolve();
+  let D = {}, title = null, seconds = null, timer = null, job = Promise.resolve();
 
   function parsed() {
     try { return jsyaml.load($("#yaml").value) || null; } catch (e) { return null; }
@@ -21,16 +21,17 @@
     const t = target(parsed()) || {};
     let st = (t.card_mod || {}).style;
     if (st && typeof st === "object") st = st["."];
-    const m = /\/\* aib-design:start (\{[^\n]*\}) \*\//.exec(st || "");
+    const re = /\/\* aib-design:start (\{[^\n]*?\}) \*\//;
+    const m = re.exec(typeof t.content === "string" ? t.content : "") || re.exec(st || "");
     D = {};
     if (m) { try { D = JSON.parse(m[1]); } catch (e) { D = {}; } }
-    title = null;
+    title = null; seconds = null;
     return t;
   }
 
   async function send() {
     const before = $("#yaml").value, m = $("#dmsg");
-    const r = await api("cards/design", {yaml: before, design: D, title: title});
+    const r = await api("cards/design", {yaml: before, design: D, title: title, seconds: seconds});
     if ($("#yaml").value !== before) return;
     if (!r.ok) { m.className = "msg bad"; m.textContent = r.error; return; }
     $("#yaml").value = E.yaml = r.yaml; E.needs = r.needs || [];
@@ -56,6 +57,13 @@
     const name = el("input", {value: t.title || "", maxlength: 120, placeholder: "No title"});
     name.oninput = () => { title = name.value; changed(); };
     box.append(el("div", {class: "dctl"}, el("label", {class: "l"}, "Title on the card"), name));
+    const turn = /\{%-?\s*set\s+seconds_per_\w+\s*=\s*(\d+)/.exec(typeof t.content === "string" ? t.content : "");
+    if (turn) {
+      const val = el("b", {}, turn[1] + "s"), r = el("input", {type: "range", min: 2, max: 60, step: 1, "aria-label": "Seconds each item stays up"});
+      r.value = turn[1];
+      r.oninput = () => { seconds = +r.value; val.textContent = r.value + "s"; changed(); };
+      box.append(el("div", {class: "dctl"}, el("div", {class: "top"}, el("span", {}, "Seconds each item stays up"), val), r));
+    }
     function draw() {
       [...box.querySelectorAll("[data-d]")].forEach(x => x.remove());
       CHIPS.forEach(([key, label, opts]) => {

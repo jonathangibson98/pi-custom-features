@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.17.2 - 2026-12-03
+
+- **Fixed: Size & look sliders did nothing on HTML template cards** (the fact cards). The styling now goes into the card's own style block instead of card_mod.
+- **Height also resizes the text box inside fact cards**, so a taller card really shows more.
+- **Seconds each item stays up** slider on rotating cards.
+
 ## 3.17.1 - 2026-12-03
 
 - **Fixed: the card preview not loading.** The dashboard-in-a-box preview could not sign in inside the Home Assistant app. It is replaced by a **Live preview** drawn by Home Assistant itself: the real card, updating as you move the sliders, staying on screen while you scroll. Pick phone, TV column or full TV width.
