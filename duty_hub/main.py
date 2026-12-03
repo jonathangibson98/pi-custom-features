@@ -3,6 +3,7 @@
 Flask web page through Home Assistant ingress, MQTT sensors, a daily reminder to a notify service and backups.
 The rules live in engine.py; the page is index.html.
 """
+import asyncio
 import hashlib
 import json
 import os
@@ -22,7 +23,7 @@ try:
 except Exception:  # paho missing: MQTT is skipped, everything else still works
     paho = None
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 API = "http://supervisor/core/api"
 SUPERVISOR = "http://supervisor"
@@ -53,6 +54,8 @@ cal = {"events": [], "t": 0.0, "error": "", "last": "", "busy": False}  # calend
 _tz = {"zone": None, "t": 0.0}
 mq = {"client": None, "ready": False, "last": None, "last_buy": None}
 todo_st = {"bills": "", "need": "", "want": ""}  # what the last to-do sync said, shown in Settings
+todo_tried = set()  # lists we already tried to create this run
+card_st = {"file": False, "resource": "", "error": "", "restart": False}
 wake = threading.Event()  # set to run the to-do sync right away
 retry = {"at": 0.0}  # when a failed reminder may be tried again
 
@@ -294,7 +297,7 @@ def build_state():
     kinds = {k: {"label": v["label"], "money": v["money"], "person": v["person"], "debt": v["debt"], "sign": v["sign"]}
              for k, v in engine.KINDS.items()}
     return {"items": items, "buy": engine.buy_sort(data["buy"]), "summary": summ, "settings": settings, "kinds": kinds, "today": t.isoformat(),
-            "version": VERSION, "mqtt": mq["ready"], "calendar": calendar, "todo": dict(todo_st)}
+            "version": VERSION, "mqtt": mq["ready"], "calendar": calendar, "todo": dict(todo_st), "card": dict(card_st)}
 
 
 def err(msg, code=400):
@@ -539,8 +542,30 @@ def api_settings():
     if cal_changed:
         threading.Thread(target=refresh_calendars, daemon=True).start()
     publish_state(force=True)
+    todo_tried.clear()
     wake.set()
     return jsonify({"ok": True})
+
+
+@app.post("/api/todo/create")
+def api_todo_create():
+    """Fill any empty to-do box with the default list name; the sync then makes the lists that do not exist yet."""
+    with lock:
+        s = dict(data["settings"])
+        for k, v in engine.TODO_DEFAULTS.items():
+            if not s.get(k):
+                s[k] = v
+        data["settings"] = s
+        save()
+    todo_tried.clear()
+    wake.set()
+    return jsonify({"ok": True, "settings": {k: s[k] for k in engine.TODO_KEYS}})
+
+
+@app.post("/api/card/install")
+def api_card_install():
+    install_card()
+    return jsonify(dict(card_st))
 
 
 @app.get("/api/todo_entities")
@@ -741,6 +766,76 @@ def start_mqtt():
     c.loop_start()
 
 
+# ------------------------------------------------------------------ dashboard card
+# The add-on carries its own card (duty-hub-card.js). It is copied into Home Assistant's www folder and added as a
+# dashboard resource, so `type: custom:duty-hub-card` works without any manual download.
+CARD_FILE = "duty-hub-card.js"
+CARD_URL = "/local/" + CARD_FILE
+CARD_WWW = os.environ.get("DH_WWW_DIR", "/homeassistant/www")
+WS_URL = "ws://supervisor/core/websocket"
+
+
+async def _ha_ws(msg):
+    import aiohttp
+    async with aiohttp.ClientSession() as http:
+        async with http.ws_connect(WS_URL, timeout=20) as ws:
+            await ws.receive_json()
+            await ws.send_json({"type": "auth", "access_token": TOKEN})
+            if (await ws.receive_json()).get("type") != "auth_ok":
+                raise RuntimeError("WebSocket sign-in failed")
+            msg = dict(msg, id=1)
+            await ws.send_json(msg)
+            while True:
+                r = await ws.receive_json()
+                if r.get("id") == 1:
+                    if not r.get("success"):
+                        raise RuntimeError((r.get("error") or {}).get("message") or "Home Assistant said no")
+                    return r.get("result")
+
+
+def ha_ws(msg):
+    return asyncio.run(_ha_ws(msg))
+
+
+def install_card():
+    """Copy the card to /local and make sure it is a dashboard resource. Never raises; the result is in card_st."""
+    card_st.update(error="", restart=False)
+    try:
+        src = os.path.join(os.path.dirname(os.path.abspath(__file__)), CARD_FILE)
+        if not os.path.isdir(os.path.dirname(CARD_WWW)):
+            raise RuntimeError("Home Assistant's config folder is not available to this add-on")
+        if not os.path.isdir(CARD_WWW):
+            os.makedirs(CARD_WWW)
+            card_st["restart"] = True  # Home Assistant only serves /local after a restart if www did not exist
+        dst = os.path.join(CARD_WWW, CARD_FILE)
+        want = open(src, "rb").read()
+        try:
+            same = open(dst, "rb").read() == want
+        except OSError:
+            same = False
+        if not same:
+            tmp = dst + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(want)
+            os.replace(tmp, dst)
+        card_st["file"] = True
+        url = "%s?v=%s" % (CARD_URL, VERSION)
+        try:
+            res = ha_ws({"type": "lovelace/resources"}) or []
+            mine = next((r for r in res if str(r.get("url", "")).split("?")[0] == CARD_URL), None)
+            if mine is None:
+                ha_ws({"type": "lovelace/resources/create", "res_type": "module", "url": url})
+            elif mine.get("url") != url:
+                ha_ws({"type": "lovelace/resources/update", "resource_id": mine["id"], "res_type": "module", "url": url})
+            card_st["resource"] = url
+        except Exception as e:  # noqa: BLE001 - e.g. dashboards in YAML mode
+            card_st["resource"] = ""
+            card_st["error"] = "The card file is in place, but it could not be added as a dashboard resource (%s). Add %s as a JavaScript module under Settings > Dashboards > Resources." % (str(e)[:80], url)
+    except Exception as e:  # noqa: BLE001
+        card_st["error"] = "Could not install the card: %s" % str(e)[:120]
+    return card_st
+
+
 # ------------------------------------------------------------------ Home Assistant to-do lists
 # Up to three to-do lists (bills, things to need, things to want) are kept in step with Duty Hub, so the stock To-do
 # list card (and Assist) can show them with tick boxes: tick a bill and it is paid, tick a buy item and you got it.
@@ -754,6 +849,39 @@ def ha_service(domain, service, body, response=False):
     if r.status_code >= 400:
         raise RuntimeError("Home Assistant said %d (%s)" % (r.status_code, r.text[:100].replace("\n", " ")))
     return r.json() if r.content else {}
+
+
+def entity_exists(entity):
+    try:
+        return requests.get("%s/states/%s" % (API, entity), headers=HEADERS, timeout=10).status_code != 404
+    except requests.RequestException:
+        return True  # cannot tell (Home Assistant is down or restarting), so do not try to create anything
+
+
+def create_todo_list(entity):
+    """Make a Local To-do list that becomes `entity` (todo.duty_hub_bills -> a list called Duty Hub Bills)."""
+    name = engine.todo_list_name(entity)
+    base = API + "/config/config_entries/flow"
+    r = requests.post(base, headers=HEADERS, json={"handler": "local_todo", "show_advanced_options": False}, timeout=20)
+    if r.status_code >= 400:
+        raise RuntimeError("Could not make the list: Home Assistant's Local To-do is not available (%d)" % r.status_code)
+    flow = r.json()
+    if flow.get("type") != "form" or not flow.get("flow_id"):
+        raise RuntimeError("Could not make the list: Local To-do answered something unexpected")
+    r = requests.post("%s/%s" % (base, flow["flow_id"]), headers=HEADERS, json={"todo_list_name": name}, timeout=20)
+    res = r.json() if r.content else {}
+    if r.status_code >= 400 or res.get("type") != "create_entry":
+        try:
+            requests.delete("%s/%s" % (base, flow["flow_id"]), headers=HEADERS, timeout=10)
+        except requests.RequestException:
+            pass
+        raise RuntimeError("Could not make the list: %s" % (res.get("reason") or res.get("errors") or res.get("message") or r.status_code))
+    for _ in range(20):
+        if entity_exists(entity):
+            log("Made the to-do list %s" % entity)
+            return
+        time.sleep(0.5)
+    raise RuntimeError("Made a list called %s but it did not show up as %s. Pick it in Settings." % (name, entity))
 
 
 def todo_items(entity):
@@ -791,7 +919,15 @@ def sync_todo_one(target, entity):
     if st["entity"] != entity:
         st.update(entity=entity, ids={})
     ids = st["ids"]
-    ha = todo_items(entity)  # if this fails nothing below runs and nothing is changed
+    try:
+        ha = todo_items(entity)  # if this fails nothing below runs and nothing is changed
+    except RuntimeError:
+        if entity in todo_tried or entity_exists(entity):
+            raise
+        todo_tried.add(entity)
+        todo_st[target] = "Creating the list…"
+        create_todo_list(entity)
+        ha = todo_items(entity)
     by_uid = {i["uid"]: i for i in ha}
     changes = 0
     # 1. things done in Home Assistant: ticked, or deleted
@@ -911,12 +1047,21 @@ def backups(sub):
     return Response(body, status=st, content_type=ct, headers=hdr)
 
 
+def start_card_install():
+    time.sleep(8)  # let Home Assistant finish starting
+    try:
+        install_card()
+    except Exception as e:  # noqa: BLE001
+        log("Card install failed: %s" % e)
+
+
 def main():
     os.makedirs(DATA_DIR, exist_ok=True)
     load()
     BACKUP.start()
     threading.Thread(target=start_mqtt, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=start_card_install, daemon=True).start()
     log("Duty Hub %s started" % VERSION)
     app.run(host="0.0.0.0", port=8099, threaded=True)
 

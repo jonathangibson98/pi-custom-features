@@ -1,5 +1,5 @@
 name: Duty Hub
-version: "1.6.0"
+version: "1.7.0"
 slug: duty_hub
 image: "ghcr.io/jonathangibson98/{arch}-addon-duty_hub"
 description: "Your responsibilities in one place: bills with due dates and repeats, money you owe, money people owe you, with reminders and sensors"
@@ -17,7 +17,11 @@ panel_title: Duty Hub
 services:
   - mqtt:want
 map:
-  - share:rw
+  - type: share
+    read_only: false
+  - type: homeassistant_config
+    read_only: false
+    path: /homeassistant
 options:
   mqtt_host: ""
   mqtt_port: 1883

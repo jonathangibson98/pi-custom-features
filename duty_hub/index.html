@@ -1065,11 +1065,15 @@ function renderSet(){
    <div class="two"><div><label for="s-time">Time</label><input id="s-time" type="time" value="${esc(s.notify_time)}"></div><div><label for="s-days">Default days ahead</label><input id="s-days" type="number" min="0" max="60" inputmode="numeric" value="${esc(s.remind_days)}"></div></div>
    <div class="chk"><input type="checkbox" id="s-od" ${s.notify_overdue?"checked":""}><label for="s-od">Keep reminding about overdue items</label></div>
    <div class="chk"><input type="checkbox" id="s-ow" ${s.notify_owed?"checked":""}><label for="s-ow">Include money owed to me</label></div></div>
-   <h2>Dashboard to-do lists</h2><div class="card"><div class="hint" style="margin-top:0">Keep Home Assistant to-do lists in step with Duty Hub, then put the stock <b>To-do list</b> card on a dashboard. Ticking a bill there marks it paid; ticking a buy item marks it got. Make an empty list first in Settings → Devices &amp; services → Add integration → <b>Local To-do</b>. Leave a box empty to skip it.</div>
+   <h2>Dashboard to-do lists</h2><div class="card"><div class="hint" style="margin-top:0">Keep Home Assistant to-do lists in step with Duty Hub, then put the stock <b>To-do list</b> card on a dashboard. Ticking a bill there marks it paid; ticking a buy item marks it got. Make an empty list first in Settings → Devices &amp; services → Add integration → <b>Local To-do</b>. Leave a box empty to skip it, or tap the button and Duty Hub makes the lists for you.</div>
+   <div class="acts" style="margin:10px 0 4px"><button type="button" id="td-make">Create the lists for me</button></div><div class="hint" id="td-made"></div>
    <label for="s-tb">Bills that are due (tick = paid)</label><input id="s-tb" list="todos" maxlength="60" placeholder="todo.bills" autocapitalize="off" value="${esc(s.todo_bills)}"><div class="hint" id="td-bills">${esc((S.todo||{}).bills||"")}</div>
    <label for="s-tn">Things you need to buy</label><input id="s-tn" list="todos" maxlength="60" placeholder="todo.need_to_buy" autocapitalize="off" value="${esc(s.todo_need)}"><div class="hint" id="td-need">${esc((S.todo||{}).need||"")}</div>
    <label for="s-tw">Things you want to buy</label><input id="s-tw" list="todos" maxlength="60" placeholder="todo.want_to_buy" autocapitalize="off" value="${esc(s.todo_want)}"><div class="hint" id="td-want">${esc((S.todo||{}).want||"")}</div>
    <div class="hint">Things you add to a need or want list in Home Assistant (or by voice) are added to your buy list. Delete things here, or tick them. Deleting a buy item from the to-do list deletes it here too.</div></div>
+   <h2>Dashboard card</h2><div class="card"><div class="hint" style="margin-top:0">Duty Hub has its own dashboard card with tick boxes for what is due, what you need and what you want. It installs itself. On a dashboard choose <b>Add card → Manual</b> and paste this:</div>
+   <pre id="cd-yaml" style="margin:10px 0;padding:10px;border-radius:10px;background:var(--card);overflow-x:auto;user-select:all">type: custom:duty-hub-card</pre>
+   <div class="acts"><button type="button" id="cd-copy">Copy</button><button type="button" id="cd-install">Install or repair the card</button></div><div class="hint" id="cd-status"></div></div>
    <h2>Calendars</h2><div class="card"><div class="hint" style="margin-top:0">Events on these calendars show up as bills. Put the amount in the event title or notes with a currency sign, like Electric $82.50.</div>
    <div id="calist"></div>
    <label for="s-cal">Add a calendar</label><div style="display:flex;gap:8px"><input id="s-cal" list="cals" placeholder="calendar.bills" autocapitalize="none"><button id="s-caladd" type="button">Add</button></div>
@@ -1089,6 +1093,13 @@ function renderSet(){
   const un=$("#s-calun");if(un)un.onclick=async()=>{await api("calendars/unhide","POST");setDrawn=false;await load();toast("Shown again")};
   $("#s-save").onclick=saveSettings;
   $("#s-test").onclick=async()=>{if(!await saveSettings(true))return;const r=await api("test_notify","POST");if(r.error)$("#smsg").textContent=r.error;else{$("#smsg").textContent="";toast("Test sent. Check your phone.")}};
+  const cs=S.card||{};
+  $("#cd-status").textContent=cs.error?cs.error:cs.resource?"Installed ("+cs.resource+"). If the card is not listed, refresh the page."+(cs.restart?" Restart Home Assistant once so it can serve the card.":""):cs.file?"The card file is in place.":"Not installed yet.";
+  $("#cd-copy").onclick=async()=>{try{await navigator.clipboard.writeText($("#cd-yaml").textContent);toast("Copied")}catch(e){const r=document.createRange();r.selectNodeContents($("#cd-yaml"));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);toast("Selected. Copy it.")}};
+  $("#cd-install").onclick=async()=>{const b=$("#cd-install");b.disabled=true;$("#cd-status").textContent="Installing…";const r=await api("card/install","POST");b.disabled=false;S.card=r;setDrawn=false;await load();toast(r.error?"See the message under the button":"Card installed")};
+  $("#td-make").onclick=async()=>{const b=$("#td-make");b.disabled=true;$("#td-made").textContent="Making the lists…";const r=await api("todo/create","POST");b.disabled=false;
+    if(r.error){$("#td-made").textContent=r.error;return}
+    setDrawn=false;await load();$("#td-made").textContent="Done. The lists appear in a few seconds. The status lines below each box show how it went.";setTimeout(()=>{setDrawn=false;load()},6000)};
   if(!todoLoaded){todoLoaded=true;api("todo_entities").then(r=>{$("#todos").innerHTML=(r.lists||[]).map(x=>`<option value="${esc(x.entity_id)}">${esc(x.name)}</option>`).join("")})}
   if(!calLoaded){calLoaded=true;api("calendar_entities").then(r=>{$("#cals").innerHTML=(r.calendars||[]).map(x=>`<option value="${esc(x.entity_id)}">${esc(x.name)}</option>`).join("")})}
   if(!svcLoaded){svcLoaded=true;api("notify_services").then(r=>{$("#svc").innerHTML=(r.services||[]).map(x=>`<option value="${esc(x)}">`).join("")})}

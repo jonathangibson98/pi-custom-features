@@ -99,27 +99,44 @@ With MQTT it is also a second sensor, **`sensor.stuff_to_buy`**. Its state is a 
 
 Items you have ticked off are left out of the sensor. For an announcement use `{{ state_attr('sensor.stuff_to_buy', 'summary') }}`. Links are in the item lists rather than the spoken text, so they do not get read aloud.
 
-## Dashboard to-do lists
+## Dashboard to-do lists and card
 
-Duty Hub can keep Home Assistant **to-do lists** in step with your bills and your buy list. Put the stock **To-do list** card on any dashboard and you get real tick boxes.
+Duty Hub keeps up to three Home Assistant **to-do lists** in step with your bills and buy list, and comes with its own **dashboard card** that shows them with tick boxes.
 
-1. In Home Assistant go to **Settings → Devices & services → Add integration → Local To-do** and make up to three empty lists, for example *Bills*, *Need to buy* and *Want to buy*.
-2. In Duty Hub, **Settings → Dashboard to-do lists**, pick each list in the matching box (leave a box empty to skip it) and save.
-3. On your dashboard add a **To-do list** card for each list.
+**Set up the lists.** In Duty Hub open **Settings → Dashboard to-do lists** and tap **Create the lists for me**. It makes three Local To-do lists (*Duty Hub Bills*, *Duty Hub Need To Buy*, *Duty Hub Want To Buy*) if they do not exist yet, and fills the three boxes. You can also type the name of a list that does not exist (for example `todo.groceries`) and Duty Hub makes it for you. Or pick lists you already have. Leave a box empty to skip it. The status line under each box says how it went.
 
-What happens:
+**Add the card.** Duty Hub copies the card (`duty-hub-card.js`) into your Home Assistant `www` folder and adds it as a dashboard resource by itself when it starts. On a dashboard choose **Add card → Manual** and paste:
+
+```yaml
+type: custom:duty-hub-card
+```
+
+That is all it needs. It finds your lists from `sensor.duty_hub`. Optional settings:
+
+```yaml
+type: custom:duty-hub-card
+title: Home                  # heading (empty = none)
+show: [need, want, bills]    # which sections, in this order
+bills: todo.my_bills         # use another list for a section (also need: and want:)
+```
+
+If the card is not offered, refresh the page or tap **Install or repair the card** in Settings. Two cases need a hand: if your dashboards are in YAML mode, add `/local/duty-hub-card.js` as a JavaScript module resource yourself (Settings shows the exact line), and if there was no `www` folder before, restart Home Assistant once so it can serve the card.
+
+You can also use the stock **To-do list** card on any of the lists.
+
+**What the tick boxes do:**
 
 | On the dashboard | In Duty Hub |
 |---|---|
 | Tick a bill | It is marked paid (for the full amount), and a repeating bill moves to its next date. Money you owe or are owed is settled in full. |
 | Tick a need or want | It is marked **Got**. |
-| Type a new item into the need or want list (or say "add batteries to the need to buy list") | It is added to your buy list as a need or a want. Put a web link in the item's description and it becomes the item's link. |
+| Type a new item into the need or want box (or say "add batteries to the need to buy list") | It is added to your buy list as a need or a want. Put a web link in the item's description and it becomes the item's link. |
 | Delete a need or want item | It is deleted in Duty Hub too. |
 | Delete a bill from the list | The bill is not deleted. It comes back. |
 
 The bills list shows what is overdue, due today or due soon (your reminder days), with the due date set. Bills from your calendar are included. When the amount or date changes in Duty Hub, the list item changes with it. The need and want lists show the link and price in each item's description.
 
-Changes show up within about 15 seconds. Ticking in Home Assistant while Duty Hub is stopped is picked up when it starts again. Turning a list off leaves its items in Home Assistant, and Duty Hub never touches other lists.
+Changes show up within about 15 seconds. Ticking in Home Assistant while Duty Hub is stopped is picked up when it starts again. Turning a list off leaves its items in Home Assistant, and Duty Hub never touches other lists. Making a list needs Home Assistant's built-in **Local To-do** integration, which every Home Assistant has.
 
 ## Backups
 
