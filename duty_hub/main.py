@@ -22,7 +22,7 @@ try:
 except Exception:  # paho missing: MQTT is skipped, everything else still works
     paho = None
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 API = "http://supervisor/core/api"
 SUPERVISOR = "http://supervisor"
@@ -470,6 +470,25 @@ def api_pay(item_id):
     except ValueError as e:
         return err(str(e))
     return act(item_id, lambda it: engine.pay(it, body.get("amount"), on, body.get("note")))
+
+
+@app.post("/api/settle")
+def api_settle():
+    """Pay off everything still open with one person, for one direction (I owe / owed to me), in one tap."""
+    body = request.get_json(force=True, silent=True) or {}
+    kind, person = body.get("kind"), str(body.get("person") or "").strip().lower()
+    if kind not in ("i_owe", "owed_to_me") or not person:
+        return err("Pick who to settle up with")
+    n = 0
+    with lock:
+        for i, it in enumerate(data["items"]):
+            if it["kind"] == kind and it.get("status") != "done" and it["person"].strip().lower() == person and engine.remaining(it) > 0:
+                data["items"][i] = engine.pay(it, None, today(), "Settled up")
+                n += 1
+        if not n:
+            return err("Nothing is open with them", 404)
+        changed()
+    return jsonify({"ok": True, "count": n})
 
 
 @app.post("/api/items/<item_id>/skip")

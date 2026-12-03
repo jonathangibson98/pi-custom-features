@@ -767,7 +767,8 @@ window.__hbAddon = "duty_hub";
 
 <main>
  <h1>Duty Hub</h1>
- <p class="sub" id="sub">Everything you have to pay, collect or do.</p>
+ <p class="sub" id="sub"></p>
+ <div class="seg" id="secseg" role="tablist" aria-label="Section" style="margin:2px 0 12px"></div>
  <div id="stats" class="stats"></div>
  <section id="v-due" class="pg"></section>
  <section id="v-money" class="pg hid"></section>
@@ -777,7 +778,9 @@ window.__hbAddon = "duty_hub";
   <div class="chk" style="margin:0 0 10px"><input type="checkbox" id="showdone"><label for="showdone">Show finished</label></div>
   <div id="alllist" class="list"></div>
  </section>
- <section id="v-buy" class="pg hid"></section>
+ <section id="v-need" class="pg hid"></section>
+ <section id="v-want" class="pg hid"></section>
+ <section id="v-got" class="pg hid"></section>
  <section id="v-set" class="pg hid"></section>
 </main>
 <button class="p fab" id="fab" aria-label="Add">+</button>
@@ -791,8 +794,14 @@ window.__hbAddon = "duty_hub";
 "use strict";
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let S=null, view="due", kindFilter="", editing=null, svcLoaded=false, calLoaded=false, setDrawn=false, CALS=[];
-const TABS=[["due","📅","Due"],["money","💵","Money"],["buy","🛒","Buy"],["all","🗂️","All"],["set","⚙️","Settings"]];
+let S=null, sect="duties", view="due", kindFilter="", editing=null, svcLoaded=false, calLoaded=false, setDrawn=false, CALS=[];
+/* Two sections, each with its own bottom tabs. Settings is shared. */
+const SECTIONS={duties:["📅","Duties","Everything you have to pay, collect or do."],buy:["🛒","Buy list","Things you need and things you want to buy."]};
+const NAVS={duties:[["due","📅","Due"],["money","💵","Money"],["all","🗂️","All"],["set","⚙️","Settings"]],
+ buy:[["need","❗","Need"],["want","✨","Want"],["got","✅","Got"],["set","⚙️","Settings"]]};
+const LAST={duties:"due",buy:"need"};
+const ALLVIEWS=["due","money","all","need","want","got","set"];
+try{const sv=localStorage.getItem("dh-section");if(SECTIONS[sv]){sect=sv;view=NAVS[sv][0][0]}}catch(e){}
 const PRESETS={none:["Does not repeat",{unit:"none",every:1}],day1:["Every day",{unit:"day",every:1}],week1:["Every week",{unit:"week",every:1}],week2:["Every 2 weeks",{unit:"week",every:2}],month1:["Every month",{unit:"month",every:1}],month3:["Every 3 months",{unit:"month",every:3}],year1:["Every year",{unit:"year",every:1}],custom:["Custom…",null]};
 
 async function api(path,method,body){
@@ -824,16 +833,24 @@ async function load(){
   render();
 }
 function nav(){
-  $("#nav").innerHTML=TABS.map(([k,i,l])=>`<button data-view="${k}" class="${k===view?"on":""}" aria-label="${l}"><i>${i}</i>${l}</button>`).join("");
-  for(const [k] of TABS)$("#v-"+k).classList.toggle("hid",k!==view);
-  $("#fab").classList.toggle("hid",view==="set");
+  $("#secseg").innerHTML=Object.entries(SECTIONS).map(([k,v])=>`<button role="tab" data-section="${k}" aria-selected="${k===sect}" class="${k===sect?"on":""}">${v[0]} ${v[1]}</button>`).join("");
+  $("#sub").textContent=SECTIONS[sect][2];
+  $("#nav").innerHTML=NAVS[sect].map(([k,i,l])=>`<button data-view="${k}" class="${k===view?"on":""}" aria-label="${l}"><i>${i}</i>${l}</button>`).join("");
+  for(const k of ALLVIEWS)$("#v-"+k).classList.toggle("hid",k!==view);
+  $("#fab").classList.toggle("hid",view==="set"||view==="got");
 }
 function render(){
   if(!S)return;
   nav();stats();
-  if(view==="due")renderDue();else if(view==="money")renderMoney();else if(view==="all")renderAll();else if(view==="buy")renderBuy();else if(!setDrawn)renderSet();
+  if(view==="due")renderDue();else if(view==="money")renderMoney();else if(view==="all")renderAll();else if(view==="need"||view==="want"||view==="got")renderBuy(view);else if(!setDrawn)renderSet();
 }
 function stats(){
+  if(sect==="buy"){
+    const B=S.buy||[],o=B.filter(b=>!b.got),tot=l=>l.reduce((a,b)=>a+(b.price||0),0),n=o.filter(b=>b.want==="need"),w=o.filter(b=>b.want==="want");
+    $("#stats").innerHTML=[`<div class="stat ${n.length?"bad":""}"><b>${n.length}</b><small>Need</small></div>`,`<div class="stat"><b>${w.length}</b><small>Want</small></div>`,
+      `<div class="stat"><b>${money(tot(n))}</b><small>Need, priced</small></div>`,`<div class="stat"><b>${money(tot(w))}</b><small>Want, priced</small></div>`].join("");
+    return;
+  }
   const m=S.summary,t=[];
   t.push(`<div class="stat ${m.overdue_count?"bad":""}"><b>${m.overdue_count}</b><small>Overdue</small></div>`);
   t.push(`<div class="stat"><b>${money(m.due_7d_total)}</b><small>Going out, 7 days</small></div>`);
@@ -882,7 +899,7 @@ function renderMoney(){
     const by={};list.forEach(i=>(by[i.person]=by[i.person]||[]).push(i));
     return Object.keys(by).sort().map(p=>{
       const tot=by[p].reduce((a,i)=>a+i.remaining,0);
-      return `<div class="person"><span>${esc(p)}</span><span>${money(tot)}</span></div><div class="list">${by[p].sort(byDue).map(rowHtml).join("")}</div>`;
+      return `<div class="person"><span>${esc(p)}</span><span>${money(tot)} <button class="s" data-act="settle" data-person="${esc(p)}" data-dir="${kind}" style="min-height:32px;margin-left:8px">Settle up</button></span></div><div class="list">${by[p].sort(byDue).map(rowHtml).join("")}</div>`;
     }).join("");
   };
   const a=grp("owed_to_me"),b=grp("i_owe");
@@ -899,13 +916,28 @@ function buyRow(b){
   const lnk=b.link?`<a class="btn s" href="${esc(b.link)}" target="_blank" rel="noopener noreferrer" data-keep="1" aria-label="Open the link for ${esc(b.name)}">${esc(host)} ↗</a>`:"";
   return `<div class="row ${b.got?"done":""}" data-act="buyedit" data-id="${b.id}"><div class="mid"><b>${esc(b.name)}</b><small>${esc(sub||" ")}</small></div>${lnk}<button class="s ${b.got?"":"p"}" data-act="buygot" data-id="${b.id}" data-got="${b.got?0:1}">${b.got?"Put back":"Got it"}</button></div>`;
 }
-function renderBuy(){
-  const B=S.buy||[],open_=B.filter(b=>!b.got),got=B.filter(b=>b.got);
-  const tot=l=>l.reduce((a,b)=>a+(b.price||0),0);
-  const sec=(w,title)=>{const l=open_.filter(b=>b.want===w);return l.length?`<h2>${title}<em>${tot(l)?money(tot(l)):""}</em></h2><div class="list">${l.map(buyRow).join("")}</div>`:""};
-  let h=sec("need","Need")+sec("want","Want");
-  if(got.length)h+=`<h2>Got<em><a href="#" data-act="buyclear">Clear these</a></em></h2><div class="list">${got.map(buyRow).join("")}</div>`;
-  $("#v-buy").innerHTML=h||'<div class="empty">Nothing on the list.<br>Tap <b>+</b> to add something you need or want to buy.</div>';
+function buyText(){
+  const o=(S.buy||[]).filter(b=>!b.got),line=b=>"- "+b.name+(b.price?" ("+money(b.price)+")":"")+(b.link?" "+b.link:"");
+  return ["need","want"].map(w=>{const l=o.filter(b=>b.want===w);return l.length?(w==="need"?"Need:":"Want:")+"\n"+l.map(line).join("\n"):""}).filter(Boolean).join("\n\n");
+}
+async function copyText(t){
+  try{await navigator.clipboard.writeText(t);return true}catch(e){}
+  try{const a=document.createElement("textarea");a.value=t;a.style.cssText="position:fixed;opacity:0";document.body.appendChild(a);a.select();const ok=document.execCommand("copy");a.remove();return ok}catch(e){return false}
+}
+function renderBuy(which){
+  const B=S.buy||[],tot=l=>l.reduce((a,b)=>a+(b.price||0),0);
+  let h;
+  if(which==="got"){
+    const l=B.filter(b=>b.got);
+    h=l.length?`<h2>Got<em><a href="#" data-act="buyclear">Clear these</a></em></h2><div class="list">${l.map(buyRow).join("")}</div>`
+      :'<div class="empty">Nothing ticked off yet.<br>Tap <b>Got it</b> on something you have bought.</div>';
+  }else{
+    const l=B.filter(b=>!b.got&&b.want===which);
+    h=l.length?`<h2>${which==="need"?"Need":"Want"}<em>${tot(l)?money(tot(l)):""}</em></h2><div class="list">${l.map(buyRow).join("")}</div>`
+      :`<div class="empty">Nothing here.<br>Tap <b>+</b> to add something you ${which==="need"?"need":"want"} to buy.</div>`;
+    if(B.some(b=>!b.got))h+='<div style="text-align:center;margin:16px 0"><button data-act="buycopy">📋 Copy the whole list</button><div class="hint">Needs and wants as text, with links. Handy for a message.</div></div>';
+  }
+  $("#v-"+which).innerHTML=h;
 }
 function buySheet(b,which){
   const isNew=!b;
@@ -1070,12 +1102,19 @@ async function saveSettings(quiet){
 
 /* ---------- events ---------- */
 document.addEventListener("click",e=>{
+  const sc=e.target.closest("[data-section]");if(sc){
+    if(sc.dataset.section!==sect){if(view!=="set")LAST[sect]=view;sect=sc.dataset.section;view=LAST[sect];setDrawn=false;
+      try{localStorage.setItem("dh-section",sect)}catch(x){}render();window.scrollTo(0,0)}return}
   const v=e.target.closest("[data-view]");if(v){view=v.dataset.view;setDrawn=false;render();window.scrollTo(0,0);return}
   const kd=e.target.closest("[data-kind]");if(kd){kindFilter=kd.dataset.kind;renderAll();return}
   if(e.target.closest("[data-keep]"))return;
   const a=e.target.closest("[data-act]");if(!a||!S)return;
   if(a.dataset.act==="buyedit"){const b=(S.buy||[]).find(x=>x.id===a.dataset.id);if(b)buySheet(b);return}
   if(a.dataset.act==="buygot"){e.stopPropagation();api("buy/"+a.dataset.id+"/got","POST",{got:a.dataset.got==="1"}).then(r=>{toast(r.error||(a.dataset.got==="1"?"Ticked off ✓":"Put back"));load()});return}
+  if(a.dataset.act==="buycopy"){copyText(buyText()).then(ok=>toast(ok?"Copied ✓":"Could not copy"));return}
+  if(a.dataset.act==="settle"){
+    if(!a.dataset.sure){a.dataset.sure=1;a.textContent="Tap again to settle";setTimeout(()=>{if(a.isConnected){delete a.dataset.sure;a.textContent="Settle up"}},3500);return}
+    api("settle","POST",{person:a.dataset.person,kind:a.dataset.dir}).then(r=>{toast(r.error||"Settled with "+a.dataset.person+" ✓");load()});return}
   if(a.dataset.act==="buyclear"){e.preventDefault();api("buy/clear_got","POST").then(()=>{toast("Cleared");load()});return}
   const it=S.items.find(i=>i.id===a.dataset.id);
   if(a.dataset.act==="pay"){e.stopPropagation();if(it)paySheet(it)}
@@ -1084,7 +1123,7 @@ document.addEventListener("click",e=>{
   else if(a.dataset.act==="reopen"){e.stopPropagation();api("items/"+a.dataset.id+"/reopen","POST").then(r=>{toast(r.error||"Reopened");load()})}
   else if(a.dataset.act==="skip"){api("items/"+a.dataset.id+"/skip","POST").then(r=>{if(r.error)toast(r.error);else{closeSheet();toast("Skipped");load()}})}
 });
-$("#fab").onclick=()=>view==="buy"?buySheet(null,"need"):editSheet(null,view==="money"?"i_owe":"bill");
+$("#fab").onclick=()=>sect==="buy"?buySheet(null,view==="want"?"want":"need"):editSheet(null,view==="money"?"i_owe":"bill");
 $("#shade").onclick=closeSheet;
 $("#q").oninput=renderAll;$("#showdone").onchange=renderAll;
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet()});

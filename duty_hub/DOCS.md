@@ -18,7 +18,8 @@ Optional on any of them: a category, notes, and *remind me this many days ahead*
 - **Due**: everything that is waiting, grouped as Overdue, Today, Coming up, Later and No date.
 - **Money**: what you owe and what you are owed, grouped by person, with the totals and how much of each is paid.
 - **All**: search everything, filter by kind, and show finished items.
-- **Buy**: your shopping list, split into things you **need** and things you **want**. Each can have a link and a price.
+- **Duties and Buy list**: the switch under the title flips between the two. **Duties** has the Due, Money and All tabs. **Buy list** has Need, Want and Got. Settings is shared.
+- **Settle up**: on the Money tab, tap **Settle up** next to a person to mark everything open with them as paid in one go (tap twice to confirm).
 - **Settings**: reminders, calendars and the currency symbol.
 
 Tap a row to edit it. Delete asks you to tap twice.
@@ -79,11 +80,12 @@ The sensor updates when you change something and at midnight. Older versions mad
 
 ## Stuff to buy
 
-The **Buy** tab is a simple shopping list kept apart from your bills.
+The **Buy list** section is a simple shopping list kept apart from your bills.
 
 - Tap **+**, choose **Need** or **Want**, give it a name, and optionally paste a link and a price. The link shows as a button on the row that opens the page in a new tab.
 - Tap **Got it** when you have bought it. It moves to a Got section; **Clear these** removes everything you have ticked off.
 - Tap a row to change or delete it.
+- **Copy the whole list** (on the Need and Want tabs) puts your needs and wants on the clipboard as text with the links, ready to paste into a message.
 
 With MQTT it is also a second sensor, **`sensor.stuff_to_buy`**. Its state is a headline like `2 needs, 1 want` (or `Nothing to buy`), and the attributes keep needs and wants apart:
 

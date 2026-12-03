@@ -1,5 +1,5 @@
 name: Duty Hub
-version: "1.4.0"
+version: "1.5.0"
 slug: duty_hub
 image: "ghcr.io/jonathangibson98/{arch}-addon-duty_hub"
 description: "Your responsibilities in one place: bills with due dates and repeats, money you owe, money people owe you, with reminders and sensors"

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0 - 2026-12-02
+
+- **Two sections.** A switch under the title flips between **Duties** (Due, Money, All) and **Buy list** (Need, Want, Got). Each has its own bottom tabs, its own numbers at the top and its own add button. Settings is shared. The app remembers which section you were in.
+- **Need, Want and Got are separate tabs** instead of one long list.
+- **Settle up.** On the Money tab, tap Settle up next to a person to mark everything open with them as paid in one tap (it asks you to tap twice).
+- **Copy the whole list.** One tap copies your needs and wants as text, with links, to paste into a message.
+
 ## 1.4.0 - 2026-12-02
 
 - **Stuff to buy.** A new **Buy** tab for things you need and things you want. Add a name, an optional link (opens in a new tab) and an optional price. Tap **Got it** to tick one off, **Clear these** to tidy up.
