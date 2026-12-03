@@ -166,6 +166,7 @@
 #### Duty Hub
 
 - Bills with due dates and repeats (weekly, monthly, yearly or your own); paying one moves it to the next date
+- Add your bills calendar and its events show up as bills, amounts read from the title
 - Money you owe and money owed to you, by person, with partial payments
 - Other responsibilities share the same dates and repeats, so new kinds are easy to add
 - Daily reminder to your phone and MQTT sensors: next due, overdue, due soon, totals owed

@@ -3,11 +3,12 @@
 Flask web page through Home Assistant ingress, MQTT sensors, a daily reminder to a notify service and backups.
 The rules live in engine.py; the page is index.html.
 """
+import hashlib
 import json
 import os
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, time as dtime, timedelta
 from zoneinfo import ZoneInfo
 
 import requests
@@ -21,7 +22,7 @@ try:
 except Exception:  # paho missing: MQTT is skipped, everything else still works
     paho = None
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 API = "http://supervisor/core/api"
 SUPERVISOR = "http://supervisor"
@@ -46,7 +47,8 @@ INGRESS_OK = {"172.30.32.2", "127.0.0.1", "::1"}
 
 lock = threading.RLock()
 app = Flask(__name__)
-data = {"items": [], "settings": dict(engine.DEFAULT_SETTINGS)}
+data = {"items": [], "settings": dict(engine.DEFAULT_SETTINGS), "cal_done": {}, "cal_hidden": {}}
+cal = {"events": [], "t": 0.0, "error": "", "last": "", "busy": False}  # calendar events read from Home Assistant
 _tz = {"zone": None, "t": 0.0}
 mq = {"client": None, "ready": False, "last": None, "disc_cur": None}
 retry = {"at": 0.0}  # when a failed reminder may be tried again
@@ -68,12 +70,15 @@ def load():
     if isinstance(d.get("settings"), dict):
         s.update({k: v for k, v in d["settings"].items() if k in s})
     data["items"], data["settings"] = items, s
+    for k in ("cal_done", "cal_hidden"):
+        data[k] = d[k] if isinstance(d.get(k), dict) else {}
 
 
 def save():
     tmp = STORE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"version": 1, "items": data["items"], "settings": data["settings"]}, f, indent=1)
+        json.dump({"version": 1, "items": data["items"], "settings": data["settings"],
+                   "cal_done": data["cal_done"], "cal_hidden": data["cal_hidden"]}, f, indent=1)
     os.replace(tmp, STORE)
 
 
@@ -82,6 +87,130 @@ def find(item_id):
         if it["id"] == item_id:
             return i, it
     return None, None
+
+
+# ------------------------------------------------------------------ calendars
+# Events from the calendar entities picked in Settings are shown as bills (or other responsibilities). They are
+# read from Home Assistant, never changed there: paying one only marks it paid in Duty Hub.
+def event_key(entity, raw, due):
+    base = "|".join([entity, str(raw.get("uid") or ""), str(raw.get("recurrence_id") or ""), due, str(raw.get("summary") or "")])
+    return hashlib.sha1(base.encode("utf-8")).hexdigest()[:16]
+
+
+def parse_event(entity, name, raw, tzinfo):
+    """One calendar event from Home Assistant as {key, title, due, amount, notes, calendar_name}, or None."""
+    if not isinstance(raw, dict):
+        return None
+    st = raw.get("start")
+    st = st.get("dateTime") or st.get("date") if isinstance(st, dict) else st
+    if not st:
+        return None
+    try:
+        if len(str(st)) <= 10:
+            due = engine.parse_date(str(st)[:10])
+        else:
+            dt = datetime.fromisoformat(str(st).replace("Z", "+00:00"))
+            due = (dt.astimezone(tzinfo) if dt.tzinfo else dt).date()
+    except ValueError:
+        return None
+    title = str(raw.get("summary") or "").strip()[:120] or "(no title)"
+    notes = str(raw.get("description") or "").strip()[:1000]
+    return {"key": event_key(entity, raw, due.isoformat()), "title": title, "due": due.isoformat(), "notes": notes,
+            "amount": engine.parse_amount(title, notes), "calendar_name": name, "entity": entity}
+
+
+def fetch_calendar(entity, start, end):
+    r = requests.get("%s/calendars/%s" % (API, entity), headers=HEADERS, params={"start": start, "end": end}, timeout=20)
+    if r.status_code == 404:
+        raise RuntimeError("Home Assistant has no %s" % entity)
+    r.raise_for_status()
+    return r.json()
+
+
+def refresh_calendars():
+    """Read the picked calendars. Never raises; a problem is kept in cal["error"] and shown in Settings."""
+    if cal["busy"]:
+        return
+    cal["busy"] = True
+    try:
+        with lock:
+            s = dict(data["settings"])
+        zi = zone()
+        t = local_now().date()
+        start = datetime.combine(t - timedelta(days=s["cal_lookback"]), dtime.min, zi).isoformat()
+        end = datetime.combine(t + timedelta(days=s["cal_ahead"] + 1), dtime.min, zi).isoformat()
+        events, problems = [], []
+        for c in s["calendars"]:
+            try:
+                for raw in fetch_calendar(c["entity"], start, end):
+                    ev = parse_event(c["entity"], c["entity"].split(".", 1)[1].replace("_", " ").title(), raw, zi)
+                    if ev:
+                        ev["kind"] = c["kind"]
+                        events.append(ev)
+            except Exception as e:  # noqa: BLE001
+                problems.append("%s: %s" % (c["entity"], str(e)[:90]))
+        seen, uniq = set(), []
+        for ev in events:  # the same event can come twice (a multi-day entry, or one calendar listed twice)
+            if ev["key"] not in seen:
+                seen.add(ev["key"])
+                uniq.append(ev)
+        with lock:
+            cal["events"] = uniq
+            cal["error"] = "; ".join(problems)
+            cal["last"] = local_now().isoformat(timespec="seconds")
+            cal["t"] = time.time()
+            cutoff = (t - timedelta(days=s["cal_lookback"] + 120)).isoformat()  # forget old paid / hidden marks
+            for k in ("cal_done", "cal_hidden"):
+                data[k] = {key: v for key, v in data[k].items() if str(v.get("due", "9999") if isinstance(v, dict) else v) >= cutoff}
+            save()
+    finally:
+        cal["busy"] = False
+    publish_state()
+
+
+def calendar_items():
+    out = []
+    for ev in cal["events"]:
+        if ev["key"] in data["cal_hidden"]:
+            continue
+        out.append(engine.calendar_item(ev, ev["kind"], data["cal_done"].get(ev["key"])))
+    return out
+
+
+def all_items(t=None):
+    """Your own items plus the calendar ones."""
+    return data["items"] + calendar_items()
+
+
+def cal_event(item_id):
+    key = item_id[4:]
+    return next((e for e in cal["events"] if e["key"] == key), None)
+
+
+def cal_action(item_id, what, body=None):
+    """pay / reopen / hide for a calendar item."""
+    with lock:
+        ev = cal_event(item_id)
+        if ev is None:
+            return err("That event is no longer on the calendar", 404)
+        if what == "pay":
+            body = body or {}
+            amt = body.get("amount")
+            try:
+                on = engine.parse_date(body.get("date")) if body.get("date") else today()
+                amount = ev["amount"] if amt in (None, "") else engine.money(amt, "Payment")
+            except ValueError as e:
+                return err(str(e))
+            if item_id[4:] in data["cal_done"]:
+                return err("That one is already done")
+            data["cal_done"][item_id[4:]] = {"date": on.isoformat(), "amount": amount, "due": ev["due"]}
+        elif what == "reopen":
+            if data["cal_done"].pop(item_id[4:], None) is None:
+                return err("That one is not done")
+        elif what == "hide":
+            data["cal_hidden"][item_id[4:]] = ev["due"]
+        changed()
+    return jsonify({"ok": True})
 
 
 # ------------------------------------------------------------------ time
@@ -118,14 +247,16 @@ def soon_days():
 def build_state():
     t = today()
     with lock:
-        items = [engine.view(i, t, soon_days()) for i in data["items"]]
-        summ = engine.summary(data["items"], t, soon_days())
+        everything = all_items(t)
+        items = [engine.view(i, t, soon_days()) for i in everything]
+        summ = engine.summary(everything, t, soon_days())
         settings = dict(data["settings"])
+        calendar = {"count": len(cal["events"]), "error": cal["error"], "last": cal["last"], "hidden": len(data["cal_hidden"])}
     settings.pop("last_digest", None)
     kinds = {k: {"label": v["label"], "money": v["money"], "person": v["person"], "debt": v["debt"], "sign": v["sign"]}
              for k, v in engine.KINDS.items()}
     return {"items": items, "summary": summ, "settings": settings, "kinds": kinds, "today": t.isoformat(),
-            "version": VERSION, "mqtt": mq["ready"]}
+            "version": VERSION, "mqtt": mq["ready"], "calendar": calendar}
 
 
 def err(msg, code=400):
@@ -179,8 +310,13 @@ def api_add():
     return jsonify({"ok": True, "id": item["id"]})
 
 
+CAL_MSG = "That one comes from your calendar. Change it there."
+
+
 @app.put("/api/items/<item_id>")
 def api_edit(item_id):
+    if item_id.startswith("cal:"):
+        return err(CAL_MSG)
     raw = request.get_json(force=True, silent=True)
     with lock:
         i, old = find(item_id)
@@ -196,6 +332,8 @@ def api_edit(item_id):
 
 @app.delete("/api/items/<item_id>")
 def api_delete(item_id):
+    if item_id.startswith("cal:"):
+        return err("Remove it from your calendar, or hide it.")
     with lock:
         i, old = find(item_id)
         if old is None:
@@ -221,6 +359,8 @@ def act(item_id, fn):
 @app.post("/api/items/<item_id>/pay")
 def api_pay(item_id):
     body = request.get_json(force=True, silent=True) or {}
+    if item_id.startswith("cal:"):
+        return cal_action(item_id, "pay", body)
     try:
         on = engine.parse_date(body.get("date")) if body.get("date") else today()
     except ValueError as e:
@@ -230,12 +370,23 @@ def api_pay(item_id):
 
 @app.post("/api/items/<item_id>/skip")
 def api_skip(item_id):
+    if item_id.startswith("cal:"):
+        return err(CAL_MSG)
     return act(item_id, lambda it: engine.skip(it, today()))
 
 
 @app.post("/api/items/<item_id>/reopen")
 def api_reopen(item_id):
+    if item_id.startswith("cal:"):
+        return cal_action(item_id, "reopen")
     return act(item_id, engine.reopen)
+
+
+@app.post("/api/items/<item_id>/hide")
+def api_hide(item_id):
+    if not item_id.startswith("cal:"):
+        return err("Only calendar items can be hidden")
+    return cal_action(item_id, "hide")
 
 
 @app.post("/api/settings")
@@ -247,11 +398,38 @@ def api_settings():
         except ValueError as e:
             return err(str(e))
         cur_changed = new["currency"] != data["settings"]["currency"]
+        cal_changed = any(new[k] != data["settings"][k] for k in ("calendars", "cal_lookback", "cal_ahead"))
         data["settings"] = new
         save()
+    if cal_changed:
+        threading.Thread(target=refresh_calendars, daemon=True).start()
     if cur_changed:
         publish_discovery()
     publish_state(force=True)
+    return jsonify({"ok": True})
+
+
+@app.get("/api/calendar_entities")
+def api_calendar_entities():
+    try:
+        r = requests.get(API + "/calendars", headers=HEADERS, timeout=10)
+        r.raise_for_status()
+        return jsonify({"calendars": [{"entity_id": c["entity_id"], "name": c.get("name", "")} for c in r.json()]})
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"calendars": [], "error": "Could not ask Home Assistant (%s)" % str(e)[:80]})
+
+
+@app.post("/api/calendars/refresh")
+def api_calendars_refresh():
+    refresh_calendars()
+    return jsonify({"ok": not cal["error"], "count": len(cal["events"]), "error": cal["error"]})
+
+
+@app.post("/api/calendars/unhide")
+def api_calendars_unhide():
+    with lock:
+        data["cal_hidden"] = {}
+        changed()
     return jsonify({"ok": True})
 
 
@@ -306,7 +484,7 @@ def maybe_digest():
     if s["last_digest"] == day or now.strftime("%H:%M") < s["notify_time"]:
         return
     with lock:
-        rows = engine.digest(data["items"], now.date(), s)
+        rows = engine.digest(all_items(now.date()), now.date(), s)
     if not rows:
         return
     title, msg = engine.digest_text(rows, s["symbol"])
@@ -378,7 +556,7 @@ def publish_state(force=False):
     if not c or not mq["ready"]:
         return
     with lock:
-        payload = json.dumps(engine.summary(data["items"], today(), soon_days()), sort_keys=True)
+        payload = json.dumps(engine.summary(all_items(today()), today(), soon_days()), sort_keys=True)
     if payload != mq["last"] or force:
         c.publish(STATE_TOPIC, payload, qos=1, retain=True)
         mq["last"] = payload
@@ -432,6 +610,8 @@ def worker():
     """Every half minute: refresh the sensors (so they change at midnight too) and send the daily reminder."""
     while True:
         try:
+            if data["settings"]["calendars"] and time.time() - cal["t"] > 600:
+                refresh_calendars()
             publish_state()
             maybe_digest()
         except Exception as e:  # noqa: BLE001

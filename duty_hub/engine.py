@@ -37,7 +37,14 @@ DEFAULT_SETTINGS = {
     "notify_overdue": True,     # keep listing overdue items in each reminder
     "notify_owed": True,        # include money people owe you
     "last_digest": "",          # date the last reminder went out (so it is sent once a day)
+    "calendars": [],            # calendar entities whose events are shown as bills: [{"entity", "kind"}]
+    "cal_lookback": 7,          # unpaid calendar events this many days old still count as overdue
+    "cal_ahead": 90,            # how many days ahead to read from the calendars
 }
+CAL_KINDS = ("bill", "task")
+MAX_CALENDARS = 10
+CAL_RE = re.compile(r"calendar\.[a-z0-9_]+")
+AMOUNT_RE = re.compile(r"(?<![\w.])[$€£]\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?")
 
 
 # ------------------------------------------------------------------ dates
@@ -236,7 +243,52 @@ def clean_settings(raw, current):
     for k in ("notify_overdue", "notify_owed"):
         if k in raw:
             s[k] = bool(raw[k])
+    for k, lo, hi in (("cal_lookback", 0, 60), ("cal_ahead", 7, 365)):
+        if k in raw:
+            try:
+                n = int(raw[k])
+            except (TypeError, ValueError):
+                raise ValueError("Calendar days must be whole numbers") from None
+            if not lo <= n <= hi:
+                raise ValueError("Calendar days look back 0 to 60 and ahead 7 to 365")
+            s[k] = n
+    if "calendars" in raw:
+        cals, seen = raw["calendars"], set()
+        if not isinstance(cals, list) or len(cals) > MAX_CALENDARS:
+            raise ValueError("Up to %d calendars" % MAX_CALENDARS)
+        out = []
+        for c in cals:
+            ent = str(c.get("entity", "") if isinstance(c, dict) else "").strip()
+            kind = c.get("kind", "bill") if isinstance(c, dict) else "bill"
+            if not CAL_RE.fullmatch(ent):
+                raise ValueError("A calendar looks like calendar.bills")
+            if kind not in CAL_KINDS:
+                raise ValueError("Calendar events can be bills or other responsibilities")
+            if ent not in seen:
+                seen.add(ent)
+                out.append({"entity": ent, "kind": kind})
+        s["calendars"] = out
     return s
+
+
+# ------------------------------------------------------------------ calendar events
+def parse_amount(*texts):
+    """An amount written with a currency sign in an event's title or notes ("Electric $82.50"), else 0.
+    A bare number is ignored: "Bill #3" is not three dollars."""
+    for t in texts:
+        m = AMOUNT_RE.search(str(t or ""))
+        if m:
+            return round(float(m.group(1).replace(",", "") + (m.group(2) or "")), 2)
+    return 0.0
+
+
+def calendar_item(ev, kind, done=None):
+    """A calendar event as a read-only item. `done` is how it was paid ({"date", "amount"}) or None."""
+    return {"id": "cal:" + ev["key"], "kind": kind, "title": ev["title"], "source": "calendar",
+            "amount": ev["amount"] if kind == "bill" else 0.0, "person": "", "category": ev.get("calendar_name", ""),
+            "notes": ev.get("notes", ""), "status": "done" if done else "active", "paid": 0.0, "autopay": False,
+            "due": ev["due"], "repeat": {"every": 1, "unit": "none"}, "remind_days": None, "anchor": None, "created": "",
+            "history": [{"date": done["date"], "amount": float(done.get("amount") or 0), "note": ""}] if done else []}
 
 
 # ------------------------------------------------------------------ views and actions
