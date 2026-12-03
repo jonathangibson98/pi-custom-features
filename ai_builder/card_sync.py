@@ -81,6 +81,14 @@ def number(found, unit, sensor):
     return next((i for i, c in enumerate(same) if c is unit[2]), 0)
 
 
+def view_of(config, card):
+    """(number, name) of the view a card sits on."""
+    for i, view in enumerate((config or {}).get("views") or []):
+        if any(u[2] is card for u in units({"views": [view]})):
+            return i, str(view.get("title") or view.get("path") or "View %d" % (i + 1))
+    return 0, ""
+
+
 def key_of(link):
     return "%s|%s|%d" % (link.get("url", ""), link.get("sensor", ""), link.get("n", 0))
 
@@ -143,6 +151,7 @@ def reconcile(lib, boards, sources, ignored):
                     pass
             if same:
                 same["state"]["link"] = link
+                link["view_no"], link["view"] = view_of(config, unit[2])
                 continue
             made = sources[sensor]
             info = made.get("file") or {}
@@ -158,6 +167,14 @@ def reconcile(lib, boards, sources, ignored):
                 "toggle": toggle if toggle in text else "", "style": "any", "yaml": text, "notes": "", "needs": [],
                 "unknown": [], "source": {"kind": made.get("kind"), "id": made.get("id"), "name": made.get("name")},
                 "shape": info.get("shape") or "", "link": dict(link, auto=True)}}
+    for url, title, config in boards:  # note which view each linked card is on, for the grouped list
+        found = units(config)
+        for item in lib.values():
+            link = (item.get("state") or {}).get("link")
+            if link and link.get("url") == url:
+                unit = find(found, link)
+                if unit:
+                    link["view_no"], link["view"] = view_of(config, unit[2])
     return json.dumps(lib, sort_keys=True) != before
 
 
