@@ -17,7 +17,18 @@ It follows your theme (colours, rounded corners, glass effect) and only shows fo
    https://cdn.jsdelivr.net/gh/jonathangibson98/pi-custom-features@main/dashboard_cards/addon-launcher-card.js
    ```
 3. Refresh the page (pull down on the phone app, or reload the browser).
-4. Edit a dashboard, tap **Add card**, pick **Manual**, and paste the YAML below.
+4. Edit a dashboard, tap **Add card**, and search for **Add-on Launcher**. You do not need to write any YAML.
+
+## Setting it up without YAML
+
+The card has a visual editor, so everything below can be done with taps:
+
+- **How should the list be made?**
+  - *Show everything automatically* lists every add-on, panel and dashboard it finds. Use the switches under **Shortcuts** to hide the ones you do not want, and rename them or change their icons.
+  - *Let me pick what to show* starts with an empty list. Choose add-ons from the dropdown to add them, use the arrows to put them in order, and tap **Remove** to take one out. Stopped add-ons can be picked too.
+- **Extra links** adds your own buttons (a name, an icon and a path such as `/dashboard-cast`).
+
+The YAML below is only for people who prefer it.
 
 ## The simplest card
 
@@ -33,6 +44,9 @@ icon: mdi:cog
 type: custom:addon-launcher-card
 title: Settings              # text on the button
 icon: mdi:cog                # icon on the button
+auto: true                   # false = only show what is listed under pick
+pick:                        # (when auto is false) add-on slugs or panel paths, in the order to show
+  - e15fb2fe_ai_builder
 start_open: false            # true = the list is open when the page loads
 columns: 2                   # buttons per row in the list (1-6)
 show:                        # what to list automatically
