@@ -29,6 +29,7 @@ log = logging.getLogger("svg_maker.svg")
 DEFAULTS = {
     "svg_output_path": "/homeassistant/custom_icons",
     "svg_temp_path": "/homeassistant/www/svg_maker/temp_icons",
+    "svg_extra_save_paths": ["/homeassistant/www/icons", "/media/photo_hub/svg", "/share/svg"],
     "svg_auto_delete_temp": False, "svg_auto_delete_after_days": 7,
     "svg_filename_style": "original_timestamp", "svg_on_name_conflict": "rename",
     "svg_default_mode": "color", "svg_default_detail": 5, "svg_path_style": "spline",
@@ -198,6 +199,13 @@ class SvgMaker:
         self.opt.update({k: v for k, v in opts.items() if k in DEFAULTS})
         self.out = clean_path(self.opt["svg_output_path"], DEFAULTS["svg_output_path"], "SVG save folder")
         self.temp = clean_path(self.opt["svg_temp_path"], DEFAULTS["svg_temp_path"], "SVG temp folder")
+        # the main save folder first, then the other choices; only these can be saved to
+        self.folders = [self.out]
+        for p in self.opt["svg_extra_save_paths"] or []:
+            if str(p or "").strip():
+                folder = clean_path(p, self.out, "SVG extra save folder")
+                if folder not in self.folders:
+                    self.folders.append(folder)
         self.cache = OrderedDict()  # id -> {svg, temp, base}
         self.pool = ThreadPoolExecutor(max_workers=1)  # one trace at a time, kind to a Raspberry Pi
 
@@ -332,7 +340,7 @@ class SvgMaker:
             "available": IMPORT_ERROR is None, "error": IMPORT_ERROR,
             "default_mode": o["svg_default_mode"],
             "default_detail": int(o["svg_default_detail"]),
-            "output_path": self.out, "temp_path": self.temp,
+            "output_path": self.out, "temp_path": self.temp, "save_paths": self.folders,
             "max_upload_mb": int(o["svg_max_upload_mb"]),
             "crop_editor": bool(o["svg_crop_editor"]), "auto_crop": bool(o["svg_auto_crop"]),
             "crop_shape": o["svg_crop_shape"], "crop_padding": int(o["svg_crop_padding"]),
@@ -383,14 +391,17 @@ class SvgMaker:
         item = self.cache.get(data.get("id"))
         if not item:
             return web.Response(text="That conversion expired. Convert the photo again.", status=404)
-        if not ensure_dir(self.out):
-            return web.Response(text=f"Cannot write to save folder {self.out}. Check the svg_output_path option and the log.", status=500)
+        out = data.get("folder") or self.out
+        if out not in self.folders:
+            return web.Response(text="That folder is not on the list. Reload the page and pick again.", status=400)
+        if not ensure_dir(out):
+            return web.Response(text=f"Cannot write to save folder {out}. Check the folder options and the log.", status=500)
         name = clean_user_name(data.get("name"), item["base"])
         if self.opt["svg_icon_names"]:
             name = icon_name(name) or "icon"
-        dest = os.path.join(self.out, name + ".svg")
+        dest = os.path.join(out, name + ".svg")
         if os.path.exists(dest) and self.opt["svg_on_name_conflict"] == "rename":
-            dest = unique_path(self.out, name, ".svg")
+            dest = unique_path(out, name, ".svg")
         try:
             with open(dest, "w", encoding="utf-8") as o:
                 o.write(item["svg"])
@@ -404,4 +415,4 @@ class SvgMaker:
                 pass
         item["temp"] = None
         log.info("Saved %s", dest)
-        return web.json_response({"saved_path": dest, "file_name": os.path.basename(dest)})
+        return web.json_response({"saved_path": dest, "file_name": os.path.basename(dest), "url": self.temp_url(dest)})

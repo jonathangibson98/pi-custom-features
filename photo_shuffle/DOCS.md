@@ -151,7 +151,7 @@ Turn photos into scalable SVG vector files, or have AI draw a logo, from the add
 1. Pick a photo. A crop window appears with the suggested crop already in place.
 2. Drag the photo to move it, pinch or use the Zoom slider to resize. Choose **Circle**, **Rounded**, **Square** or **Full** (whole photo). **Auto-fit** re-runs the suggestion and **Reset** starts over.
 3. Choose **Color** or **Black & white**, set the detail, and tap **Convert to SVG**.
-4. Preview the result, type the file name you want, then tap **Save locally** (to your save folder), **Download** (to your device) or **Both**.
+4. Preview the result, type the file name you want, then pick a folder under **Save to**, then tap **Save locally** (to that folder), **Download** (to your device) or **Both**.
 
 **Auto-crop** finds whatever stands out most and centers the crop on it. It is not face detection, so check it and nudge if needed. **Auto-enhance** boosts contrast, smooths texture and simplifies colors so photos trace into clean shapes and smaller files. The crop is made in your browser, so phone photos in formats like HEIC also work if your browser can open them.
 
@@ -189,6 +189,7 @@ The add-on can see `/homeassistant`, `/share` and `/media`. SVG Maker only write
 | Option | Default | What it does |
 |---|---|---|
 | `svg_output_path` | `/homeassistant/custom_icons` | Where Save locally and Both put files. The default is the folder the Custom Icons integration reads. Created automatically |
+| `svg_extra_save_paths` | `www/icons`, `media/photo_hub/svg`, `share/svg` | Other folders offered in the **Save to** list |
 | `svg_temp_path` | `/homeassistant/www/svg_maker/temp_icons` | Auto-save location for results you did not save |
 | `svg_auto_delete_temp` | `false` | Delete old files the tool made from the temp folder. Never touches the save folder |
 | `svg_auto_delete_after_days` | `7` | Age limit when auto-delete is on |
@@ -263,6 +264,7 @@ Every option on the add-on's **Configuration** tab, with its default. Change the
 | `edit_output_path` | `/media/photo_hub/edited` | text | **Photo Editor folder.** Where the Photo Editor saves edited pictures. It is added to your photo paths automatically, so edits can be shuffled or used as the wallpaper. |
 | `svg_output_path` | `/homeassistant/custom_icons` | text | **SVG save folder.** Where SVG Maker puts files when you press Save locally or Both. Default /homeassistant/custom_icons is the folder the Custom Icons integration reads. Any folder this add-on can see works (/homeassistant, /share, /media). Created if missing. |
 | `svg_temp_path` | `/homeassistant/www/svg_maker/temp_icons` | text | **SVG temp folder (auto-saves).** Every conversion is auto-saved here until you save it yourself. Default /homeassistant/www/svg_maker/temp_icons, which Home Assistant serves at /local/svg_maker/temp_icons/. |
+| `svg_extra_save_paths` | `/homeassistant/www/icons`, `/media/photo_hub/svg`, `/share/svg` | list of text | **More SVG save folders.** Other choices in the Save to list on the SVG Maker page. |
 | `svg_auto_delete_temp` | `false` | true / false | **SVG auto-delete temp files.** Turn on to automatically delete old files from the SVG temp folder. Never touches your save folder. |
 | `svg_auto_delete_after_days` | `7` | whole number (1–365) | **SVG delete temp files older than (days).** Only used when SVG auto-delete temp files is on. |
 | `svg_filename_style` | `original_timestamp` | one of: `original`, `timestamp`, `original_timestamp` | **SVG temp file naming.** How auto-saved temp files are named. original = photo name, timestamp = unix time, original_timestamp = both. You choose the name for saved files on the page. |

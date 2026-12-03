@@ -11,6 +11,9 @@ configuration:
   svg_output_path:
     name: SVG save folder
     description: Where SVG Maker puts files when you press Save locally or Both. Default /homeassistant/custom_icons is the folder the Custom Icons integration reads. Any folder this add-on can see works (/homeassistant, /share, /media). Created if missing.
+  svg_extra_save_paths:
+    name: More SVG save folders
+    description: Other choices in the Save to list on the SVG Maker page, next to the SVG save folder. Folders under /homeassistant, /share or /media. Created when first used.
   svg_temp_path:
     name: SVG temp folder (auto-saves)
     description: Every conversion is auto-saved here until you save it yourself. Default /homeassistant/www/svg_maker/temp_icons, which Home Assistant serves at /local/svg_maker/temp_icons/.

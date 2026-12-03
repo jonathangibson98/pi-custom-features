@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.2.0 - 2026-12-03
+
+- **SVG Maker: choose where to save.** A **Save to** list next to the file name offers your save folder plus `/homeassistant/www/icons`, `/media/photo_hub/svg` and `/share/svg`. It remembers your last pick. Change the extra folders in the add-on options (**More SVG save folders**).
+
 ## 5.1.2 - 2026-11-23
 
 - **Fixed: "The AI answered, but not in a form I could read".** Some AI Tasks (especially "thinking" models) wrap the answer in extra text, use curly quotes or trailing commas, or skip the JSON and just describe the photo. Photo Hub now digs the answer out of all of those. If the AI only replies in plain sentences, that sentence becomes the caption and the file name is made from it. If it really can't be read (for example the AI refused), the message now shows what the AI said, and the Activity log has the start of the reply.

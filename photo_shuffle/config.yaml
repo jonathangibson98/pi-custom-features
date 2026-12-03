@@ -1,5 +1,5 @@
 name: Photo Hub
-version: "5.1.2"
+version: "5.2.0"
 slug: photo_shuffle
 image: "ghcr.io/jonathangibson98/{arch}-addon-photo_shuffle"
 description: Photo shuffles, Unsplash collections, the shared add-on wallpaper, a Photo Editor with AI tools, SVG Maker, and photo upload with AI analysis in one place
@@ -43,6 +43,10 @@ options:
   edit_output_path: /media/photo_hub/edited
   svg_output_path: /homeassistant/custom_icons
   svg_temp_path: /homeassistant/www/svg_maker/temp_icons
+  svg_extra_save_paths:
+    - /homeassistant/www/icons
+    - /media/photo_hub/svg
+    - /share/svg
   svg_auto_delete_temp: false
   svg_auto_delete_after_days: 7
   svg_filename_style: original_timestamp
@@ -88,6 +92,8 @@ schema:
   photo_ai_data_entity: str?
   svg_output_path: str
   svg_temp_path: str
+  svg_extra_save_paths:
+    - str
   svg_auto_delete_temp: bool
   svg_auto_delete_after_days: int(1,365)
   svg_filename_style: list(original|timestamp|original_timestamp)
