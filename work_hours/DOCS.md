@@ -108,6 +108,7 @@ The hours sensor has these attributes:
 | --- | --- |
 | `period_label`, `period_start`, `period_end` | The current pay period |
 | `days_left` | Days left in the period, counting today |
+| `next_payday`, `payday_weekday`, `days_until_payday` | The next payday, if one was entered under the person's pay period (**A day you get paid**) |
 | `today_hours`, `week_hours` | Hours today and this Monday-to-Sunday week |
 | `last_period_hours` | Total for the previous pay period |
 | `clocked_in`, `current_zone`, `clocked_in_since` | Live status |

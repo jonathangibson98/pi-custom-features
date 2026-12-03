@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.0 - 2026-12-03
+
+- **Payday.** Each person's pay period now has **A day you get paid**. The page shows the next payday and how many days away it is, and the person's sensor gets `next_payday`, `payday_weekday` and `days_until_payday`. It repeats as often as the pay period.
+
 ## 1.14.0 - 2026-11-26
 
 - **Days off are now set for each person.** Under Days off, every tracked person has their own section with their own checklist of common holidays and their own other days off (vacation, sick days, a birthday). Ticking Christmas Day for Jon no longer gives it to MJ.
