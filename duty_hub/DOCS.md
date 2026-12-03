@@ -18,7 +18,7 @@ Optional on any of them: a category, notes, and *remind me this many days ahead*
 - **Due**: everything that is waiting, grouped as Overdue, Today, Coming up, Later and No date.
 - **Money**: what you owe and what you are owed, grouped by person, with the totals and how much of each is paid.
 - **All**: search everything, filter by kind, and show finished items.
-- **Settings**: reminders, currency and the sensor names.
+- **Settings**: reminders, calendars and the currency symbol.
 
 Tap a row to edit it. Delete asks you to tap twice.
 
@@ -43,7 +43,7 @@ If your bills are already on a Home Assistant calendar (Google, CalDAV, Local Ca
 - Tap one to see its notes, mark it **Paid**, or **Hide this one**. Hidden ones come back with *Show hidden* in Settings. Events are never changed on the calendar; change them there.
 - **Overdue for (days)**: an unpaid event stays overdue for this long after its date (default 7), then drops off the lists. **Read ahead (days)** is how far ahead it looks (default 90).
 - Duty Hub reads the calendars every 10 minutes and when you save changes. **Check now** reads them immediately, and says if a calendar could not be read.
-- Calendar items are included in the reminders and the sensors like any other bill.
+- Calendar items are included in the reminders and the sensor like any other bill.
 - Paid marks are kept in Duty Hub (and its backups) for about four months, then forgotten once the events are long past.
 
 ## Reminders
@@ -52,22 +52,29 @@ In Settings choose a notify service (the list is filled from Home Assistant, or 
 
 **Send a test reminder** checks that it reaches you. If sending fails the add-on tries again after five minutes.
 
-## Sensors
+## Sensor
 
-With an MQTT broker, Duty Hub makes a **Duty Hub** device:
+With an MQTT broker, Duty Hub makes one entity, **`sensor.duty_hub`**, on a **Duty Hub** device. Its state is a short headline such as `1 overdue, 2 coming up` (or `All clear`). Everything else is in its attributes, written in plain words so it reads well out loud:
 
-| Entity | What it shows |
+| Attribute | Example |
 |---|---|
-| `sensor.duty_hub_next_due` | The earliest due date (a date; the item is in its attributes). |
-| `sensor.duty_hub_due_soon` | How many items are due today or within their reminder window. The items are in the `items` attribute. |
-| `sensor.duty_hub_overdue` | How many are overdue, with `items` and `total`. |
-| `sensor.duty_hub_due_in_7_days` | Total money going out in the next 7 days. |
-| `sensor.duty_hub_i_owe` | What you still owe people. |
-| `sensor.duty_hub_owed_to_me` | What people still owe you. |
-| `sensor.duty_hub_net_owed_to_me` | Owed to you minus what you owe. |
-| `binary_sensor.duty_hub_has_overdue` | On when anything is overdue. |
+| `summary` | `Overdue: Rent $1,000.00, 2 days overdue. Coming up: Water $30.00, tomorrow. You owe $80.00 in total: Sam $80.00 (Lunch, Concert).` The whole picture in a few sentences. |
+| `overdue` | `Phone $45.00 (autopay), 3 days overdue; Rent $1,000.00, 2 days overdue` |
+| `due_today` | `Change filter, today` |
+| `coming_up` | `Water $30.00, tomorrow; Electric $82.50 (autopay), in 3 days (Sat, Dec 5)` (items inside their reminder window) |
+| `next_due` | `Water $30.00, tomorrow` |
+| `you_owe` | `Sam $80.00 (Lunch, Concert)`, or `Nobody` |
+| `owed_to_you` | `Alex $60.00 (Dinner)`, or `Nobody` |
 
-The money sensors use the currency code from Settings (default USD). The sensors update when you change something and at midnight. Use them in dashboards and automations, for example a card that lists `sensor.duty_hub_overdue` `items`.
+For templates and automations there are also numbers (`overdue_count`, `due_today_count`, `coming_up_count`, `you_owe_total`, `owed_to_you_total`, `net_owed_to_you`, `going_out_next_7_days`, `next_due_date`) and lists of items (`overdue_items`, `due_today_items`, `coming_up_items`), each item with `name`, `amount`, `person`, `due` and `when`.
+
+For an AI announcement, hand it the summary:
+
+```yaml
+{{ state_attr('sensor.duty_hub', 'summary') }}
+```
+
+The sensor updates when you change something and at midnight. Older versions made eight separate entities; they are removed automatically when the add-on starts, so delete any dashboard cards or automations that used them.
 
 ## Backups
 
