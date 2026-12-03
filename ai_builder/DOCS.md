@@ -394,6 +394,10 @@ MQTT topic prefix, the sensor that reads your fact file (so the AI can avoid rep
 
 An AI dashboard card creator. It sits beside Facts and uses the same AI Task as Announcements.
 
+### Cards synced with your dashboards
+
+Cards on your dashboards that read a fact or announcement sensor are listed in **Cards** automatically and marked **Synced**. Dashboard changes arrive within about a minute, or when you open the tab. Pressing **Save** on a synced card replaces only that card on the dashboard, and keeps the previous version. If the card changed on the dashboard while you had it open, nothing is sent. A synced card has to stay a single card (not a stack). Deleting it in Cards leaves the dashboard alone. YAML-mode and automatic dashboards are not read.
+
 ## Making a card
 
 1. **New card**, then give it a name.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.16.0 - 2026-12-03
+
+- **Your dashboard cards show up in Cards by themselves.** Any card on a dashboard that reads a sensor written by one of your facts or announcements is listed, marked **Synced**.
+- **They stay in step.** Change or remove a card on the dashboard and Cards follows within about a minute. Change a synced card in Cards and press **Save**, and that one card is updated on the dashboard. The previous dashboard version is kept (Dashboards tab).
+- Deleting a card in Cards never removes it from your dashboard, and it is not brought back.
+- Dashboards set up in YAML files, and automatic dashboards, are not read.
+
 ## 3.15.1 - 2026-12-03
 
 - **Dashboards: building and AI edits no longer hang or time out.** They now run in the background and the page shows how many seconds it has been working, instead of waiting on one long request that Home Assistant could drop. If the connection blips, the page keeps checking.
