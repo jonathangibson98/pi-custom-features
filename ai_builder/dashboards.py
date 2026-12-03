@@ -82,6 +82,14 @@ class Dashboards:
             msg["url_path"] = url
         await self.ws(app, msg)
 
+    async def put_preview(self, app, config):
+        """Show a draft on the hidden preview dashboard, making it first if needed."""
+        boards = await self.ws(app, {"type": "lovelace/dashboards/list"}) or []
+        if not any(x.get("url_path") == PREVIEW for x in boards):
+            await self.ws(app, {"type": "lovelace/dashboards/create", "url_path": PREVIEW, "title": "Creator preview",
+                                "icon": "mdi:eye-outline", "show_in_sidebar": False, "require_admin": True, "mode": "storage"})
+        await self.save_config(app, PREVIEW, config)
+
     def keep_version(self, url, config, note):
         d = self.hist / (url or "_default")
         d.mkdir(parents=True, exist_ok=True)
@@ -561,11 +569,7 @@ class Dashboards:
         except (ValueError, yaml.YAMLError) as e:
             return web.json_response({"ok": False, "error": str(e)})
         try:
-            boards = await self.ws(app, {"type": "lovelace/dashboards/list"}) or []
-            if not any(x.get("url_path") == PREVIEW for x in boards):
-                await self.ws(app, {"type": "lovelace/dashboards/create", "url_path": PREVIEW, "title": "Creator preview",
-                                    "icon": "mdi:eye-outline", "show_in_sidebar": False, "require_admin": True, "mode": "storage"})
-            await self.save_config(app, PREVIEW, cfg)
+            await self.put_preview(app, cfg)
         except Exception as e:  # noqa: BLE001
             return web.json_response({"ok": False, "error": "Couldn't make the preview: %s" % e})
         return web.json_response({"ok": True, "url": "/" + PREVIEW})

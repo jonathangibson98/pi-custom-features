@@ -3077,6 +3077,62 @@ async def cards_preview(request):
     return web.json_response({"ok": True, "items": out, "note": note})
 
 
+async def cards_design(request):
+    """Write the clicked size and style choices into the card."""
+    b = await ann_body(request)
+    cfg, err = cards_check(str(b.get("yaml") or ""))
+    if err:
+        return web.json_response({"ok": False, "error": err})
+    try:
+        new = card_design.apply(cfg, b.get("design"), b.get("title"))
+    except ValueError as e:
+        return web.json_response({"ok": False, "error": str(e)})
+    return web.json_response({"ok": True, "yaml": card_sync.dump(new), "needs": cards_needs(new, "")})
+
+
+async def cards_views(request):
+    """Every dashboard view a card can be previewed on."""
+    out = []
+    try:
+        for b in await DASH.list_all(request.app):
+            url = b.get("url_path") or ""
+            try:
+                config = await DASH.get_config(request.app, url)
+            except RuntimeError:
+                continue
+            for i, v in enumerate((config or {}).get("views") or []):
+                out.append({"url": url, "view": i, "label": "%s: %s" % (b.get("title") or url, v.get("title") or v.get("path") or "view %d" % (i + 1))})
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": str(e)[:300], "views": []})
+    return web.json_response({"ok": True, "views": out})
+
+
+async def cards_dash_preview(request):
+    """Put the card, as it is in the editor, on a hidden copy of a dashboard view."""
+    app = request.app
+    b = await ann_body(request)
+    cfg, err = cards_check(str(b.get("yaml") or ""))
+    if err:
+        return web.json_response({"ok": False, "error": err})
+    link = (cards_library().get(str(b.get("id") or ""), {}).get("state") or {}).get("link")
+    where = b.get("where") if isinstance(b.get("where"), dict) else None
+    try:
+        view = int(where["view"]) if where else 0
+        if where:
+            url = str(where.get("url") or "")
+            link = link if link and link.get("url") == url else None
+        else:
+            url = link["url"] if link else None
+        config = None if url is None or url == dashboards.PREVIEW else await DASH.get_config(app, url)
+        if b.get("alone"):
+            config = None
+        preview = card_design.preview_config(cfg, config, link, view)
+        await DASH.put_preview(app, preview)
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": "Couldn't make the preview: %s" % str(e)[:300]})
+    return web.json_response({"ok": True, "url": "/%s/%s" % (dashboards.PREVIEW, preview["views"][0].get("path") or 0)})
+
+
 async def cards_library_list(request):
     try:
         await asyncio.wait_for(CARD_SYNC.sync(request.app), 15)
@@ -4253,6 +4309,7 @@ def listen_stdin(on_backup, log_info, log_error):
     threading.Thread(target=run, daemon=True).start()
 
 
+import card_design  # noqa: E402
 import card_sync  # noqa: E402
 import dashboards  # noqa: E402
 import files_hub  # noqa: E402
@@ -4674,6 +4731,7 @@ def main():
         web.get("/polish.js", asset("polish.js", "application/javascript")),
         web.get("/facts.js", asset("facts.js", "application/javascript")),
         web.get("/cards.js", asset("cards.js", "application/javascript")),
+        web.get("/card-design.js", asset("card-design.js", "application/javascript")),
         web.get("/autoform.js", asset("autoform.js", "application/javascript")),
         web.get("/schedule.js", asset("schedule.js", "application/javascript")),
         web.get("/js-yaml.min.js", asset("js-yaml.min.js", "application/javascript")),
@@ -4733,6 +4791,9 @@ def main():
         web.post("/api/cards/generate", cards_generate),
         web.post("/api/cards/check", cards_check_route),
         web.post("/api/cards/preview", cards_preview),
+        web.post("/api/cards/design", cards_design),
+        web.get("/api/cards/views", cards_views),
+        web.post("/api/cards/dash_preview", cards_dash_preview),
         # backup / import
         web.get("/api/backup", backup_info),
         web.post("/api/backup/save", backup_save),

@@ -11,6 +11,13 @@
   textarea#request{min-height:130px}
   textarea#yaml{min-height:360px;white-space:pre;overflow:auto}
   iframe.prev{width:100%;height:380px;border:1px solid var(--line);border-radius:var(--r-sm);background:#111}
+  .chips{flex-wrap:wrap;gap:6px}
+  .chips .btn.on{background:var(--accent);color:#fff}
+  .dctl{margin:12px 0}
+  .dctl .top{display:flex;justify-content:space-between;gap:8px}
+  .dctl input[type=range]{width:100%}
+  #dframe .box{margin-top:12px;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-sm);position:relative}
+  #dframe iframe{border:0;transform-origin:0 0;display:block}
   .prevhead{display:flex;align-items:center;gap:8px;margin:12px 0 6px}
 </style>
 <!-- ha-mobile v1.0.0: copied from .shared/ha-mobile.css, edit it there -->
@@ -769,6 +776,35 @@ window.__hbAddon = "ai_builder";
 
         <div class="row" style="margin-top:14px"><button class="btn primary" id="build">Build the card</button></div>
         <div id="bres"></div>
+
+        <label class="l" style="margin-top:18px">Or start without AI</label>
+        <div class="row chips" id="starters"></div>
+        <p class="help">Uses the first entity you picked above. Then change it with the buttons below.</p>
+      </section>
+
+      <section class="card" id="designsec" hidden>
+        <div class="ch"><h2>🎛️ Size &amp; look</h2><p>Tap and slide. "As is" leaves that setting the way the card already has it. Needs card_mod from HACS.</p></div>
+        <div id="dcontrols"></div>
+        <div class="msg" id="dmsg" role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="card" id="dashsec" hidden>
+        <div class="ch"><h2>📺 Preview on my dashboard</h2><p>Shows the card in a hidden copy of your dashboard. Your real one is not changed.</p></div>
+        <label class="l" for="dwhere">Where</label>
+        <select id="dwhere"></select>
+        <label class="l" for="dscreen">Screen</label>
+        <select id="dscreen" style="max-width:260px">
+          <option value="390x844">Phone</option>
+          <option value="1180x820">Tablet</option>
+          <option value="1920x1080">TV (1080p)</option>
+          <option value="1280x720">TV (720p)</option>
+        </select>
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary" id="dprev">Preview</button>
+          <button class="btn" id="dfull">Open full screen</button>
+        </div>
+        <div class="msg" id="pvmsg" role="status" aria-live="polite"></div>
+        <div id="dframe"></div>
       </section>
 
       <section class="card" id="cardsec" hidden>
@@ -787,7 +823,7 @@ window.__hbAddon = "ai_builder";
       </section>
 
       <section class="card" id="prevsec" hidden data-fold="closed">
-        <div class="ch"><h2><span class="n">4</span>Preview with live data</h2><p>Home Assistant renders the card's template with your real entities. Your dashboard theme and card height can look a little different.</p></div>
+        <div class="ch"><h2><span class="n">4</span>Check the data</h2><p>Home Assistant renders the card's template with your real entities. Your dashboard theme and card height can look a little different.</p></div>
         <div class="row"><button class="btn" id="preview">Preview it</button></div>
         <div id="pres" style="margin-top:12px"></div>
       </section>
@@ -804,6 +840,8 @@ window.__hbAddon = "ai_builder";
 <script src="sources.js"></script>
 <script src="fold.js"></script>
 <script src="ask-ai.js"></script>
+<script src="js-yaml.min.js"></script>
 <script src="cards.js"></script>
+<script src="card-design.js"></script>
 </body>
 </html>

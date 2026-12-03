@@ -394,6 +394,12 @@ MQTT topic prefix, the sensor that reads your fact file (so the AI can avoid rep
 
 An AI dashboard card creator. It sits beside Facts and uses the same AI Task as Announcements.
 
+### Size, look and dashboard preview
+
+**Size & look** changes the card with buttons and sliders instead of the AI. The choices are written into the card's `card_mod` style (card_mod from HACS is needed), and "As is" leaves a setting alone. Width applies to grid-layout and sections views. Parts of a card with their own fixed height do not grow with the card.
+
+**Preview on my dashboard** copies the chosen view to the hidden *Creator preview* dashboard with your card in it. Show / hide cards are previewed as if switched on. If the preview box stays blank, use **Open full screen**.
+
 ### Cards synced with your dashboards
 
 Cards on your dashboards that read a fact or announcement sensor are listed in **Cards** automatically and marked **Synced**. Dashboard changes arrive within about a minute, or when you open the tab. Pressing **Save** on a synced card replaces only that card on the dashboard, and keeps the previous version. If the card changed on the dashboard while you had it open, nothing is sent. A synced card has to stay a single card (not a stack). Deleting it in Cards leaves the dashboard alone. YAML-mode and automatic dashboards are not read.
