@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from concurrent.futures import ThreadPoolExecutor
 
 import checks
+import launcher_card
 
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 API = "http://supervisor"
@@ -1312,7 +1313,18 @@ class H(BaseHTTPRequestHandler):
         pass
 
 
+def install_launcher_card():
+    """Puts the Add-on Launcher dashboard card in place (once, at start, in the background)."""
+    if MODE != "supervisor" or not options().get("launcher_card", True):
+        return
+    try:
+        print("[launcher card]", launcher_card.install(TOKEN), flush=True)
+    except Exception as e:  # noqa: BLE001
+        print("[launcher card] could not be installed:", e, flush=True)
+
+
 if __name__ == "__main__":
+    threading.Thread(target=install_launcher_card, daemon=True).start()
     cache["cleanup"] = load_clean()
     cache["cleanup_running"] = False
     threading.Thread(target=sampler, daemon=True).start()

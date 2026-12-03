@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0 - 2026-12-03
+
+- **The Add-on Launcher dashboard card now comes with this add-on.** At start it copies the card into your `www` folder and adds it to your dashboard resources, so you no longer set it up by hand. After the first start, refresh the page and look for **Add-on Launcher** under **Add card**. Updating the add-on updates the card.
+- New option **Install the Add-on Launcher dashboard card** (on by default). Turn it off if you do not want it. The add-on's log says what happened.
+
 ## 1.6.0 - 2026-12-02
 
 - **Download Home Assistant Core updates ahead of time.** A new card on the page downloads the newest Core image now, with a progress bar, so installing the update later takes much less time. It only downloads; you still press Update yourself.

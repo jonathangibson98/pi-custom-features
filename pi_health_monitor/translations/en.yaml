@@ -12,3 +12,6 @@ configuration:
   predownload_core:
     name: Download Core updates ahead of time
     description: When a Home Assistant Core update comes out, download it in the background so installing it later is quick. Needs Protection mode off and about 2.5 GB free. You can also press Download update now on the page.
+  launcher_card:
+    name: Install the Add-on Launcher dashboard card
+    description: Puts the "Add-on Launcher" card in your dashboards' card list (one button that opens a list of your add-ons, panels and dashboards). It is added for you at start and updated with this add-on. Turn off if you do not want it.

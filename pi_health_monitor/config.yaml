@@ -1,5 +1,5 @@
 name: "Pi Health Monitor"
-version: "1.6.0"
+version: "1.7.0"
 slug: pi_health_monitor
 image: "ghcr.io/jonathangibson98/{arch}-addon-pi_health_monitor"
 description: "Lightweight health check for your Pi: CPU, memory, temp, power, storage wear, updates, backups, repairs, log errors, unavailable entities and what fills the database, with AI fix tips"
@@ -21,9 +21,11 @@ options:
   wallpaper: ""
   database_scan: true
   predownload_core: false
+  launcher_card: true
   ai_task_entity: ""
 schema:
   wallpaper: str?
   database_scan: bool
   predownload_core: bool
+  launcher_card: bool
   ai_task_entity: str?

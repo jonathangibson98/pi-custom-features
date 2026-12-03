@@ -10,14 +10,15 @@ It follows your theme (colours, rounded corners, glass effect) and only shows fo
 
 ## Install
 
-1. In Home Assistant open **Settings > Dashboards**, tap the **three dots** (top right) and choose **Resources**. If you don't see Resources, turn on **Advanced mode** in your user profile first.
-2. Tap **Add resource**, paste this address, set the type to **JavaScript module**, and save:
+It comes with the **Pi Health Monitor** add-on, so there is nothing to set up by hand:
 
-   ```
-   https://cdn.jsdelivr.net/gh/jonathangibson98/pi-custom-features@main/dashboard_cards/addon-launcher-card.js
-   ```
-3. Refresh the page (pull down on the phone app, or reload the browser).
-4. Edit a dashboard, tap **Add card**, and search for **Add-on Launcher**. You do not need to write any YAML.
+1. Install or update **Pi Health Monitor** (version 1.7.0 or newer) and start it. It adds the card to your dashboards for you.
+2. Refresh the page (pull down on the phone app, or reload the browser).
+3. Edit a dashboard, tap **Add card**, and search for **Add-on Launcher**. You do not need to write any YAML.
+
+The add-on's log says "Launcher card installed" when it is done. To turn this off, untick **Install the Add-on Launcher dashboard card** in the add-on's Configuration tab. Updating the add-on updates the card.
+
+If your dashboards are set up in YAML (not the normal editor), Home Assistant won't let the add-on add resources. Then add `/local/addon-launcher-card/addon-launcher-card.js` as a JavaScript module under `resources:` yourself.
 
 ## Setting it up without YAML
 

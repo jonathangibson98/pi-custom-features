@@ -9,7 +9,7 @@
 
 | | |
 |---|---|
-| Version | `1.6.0` |
+| Version | `1.7.0` |
 | Slug | `pi_health_monitor` |
 | Architectures | `aarch64`, `amd64` |
 | Opens from | the sidebar (**Pi Health**, ingress) |
@@ -35,6 +35,7 @@
 - [Permissions](#permissions)
 - [Running without Home Assistant](#running-without-home-assistant)
 - [Junk cleanup](#junk-cleanup)
+- [Add-on Launcher card](#add-on-launcher-card)
 - [Core update download](#core-update-download)
 - [Configuration reference](#configuration-reference)
 - [Help and feedback](#help-and-feedback)
@@ -112,6 +113,10 @@ actions:
   - action: tts.clear_cache
 ```
 
+## Add-on Launcher card
+
+This add-on also installs a dashboard card, **Add-on Launcher**: one button that opens a list of your add-ons, panels and dashboards, which builds itself. At start the add-on copies the card into `/config/www/addon-launcher-card/` and adds it to your dashboard resources, then you refresh the page and find it under **Add card**. It has a visual editor, so no YAML is needed. Turn it off with the **Install the Add-on Launcher dashboard card** option.
+
 ## Core update download
 
 Home Assistant installs a Core update by downloading its Docker image, and that download is most of the wait. **Download update now** (on the page, under Junk cleanup) fetches the newest Core image ahead of time. Later, when you press Update in Settings > Updates, the image is already on the Pi, so it only has to unpack and restart.
@@ -141,6 +146,7 @@ Every option on the add-on's **Configuration** tab, with its default. Change the
 | `wallpaper` | *(empty)* | text, optional | **Wallpaper.** Background image for this add-on's web UI. Leave empty to use your Home Assistant theme's wallpaper, "none" for no wallpaper, or an image: put it in /config/www and enter its file name (pic.jpg) or /local/pic.jpg, or a full https:// link. |
 | `database_scan` | `true` | true / false | **Scan the database twice a day.** Looks at which entities fill Home Assistant's recorder database. Read only, and stops after 2 minutes. Turn off on a very slow SD card; Scan now still works. |
 | `predownload_core` | `false` | true / false | **Download Core updates ahead of time.** When a Home Assistant Core update comes out, download it in the background so installing it later is quick. Needs Protection mode off and about 2.5 GB free. You can also press Download update now on the page. |
+| `launcher_card` | `true` | true / false | **Install the Add-on Launcher dashboard card.** Puts the "Add-on Launcher" card in your dashboards' card list (one button that opens a list of your add-ons, panels and dashboards). It is added for you at start and updated with this add-on. Turn off if you do not want it. |
 | `ai_task_entity` | *(empty)* | text, optional | **AI for fix tips (optional).** The AI Task entity used by "Ask AI what to fix". Leave empty to use the first one Home Assistant has. |
 <!-- /docs:config -->
 
