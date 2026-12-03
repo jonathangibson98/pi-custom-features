@@ -159,7 +159,11 @@ def clean_period(per, today):
     except (TypeError, ValueError):
         hist = 26
     anchor = snap_anchor(per.get("anchor"), DAY_NAMES.index(day), today)
-    return {"start_day": day, "weeks": weeks, "anchor": anchor, "history": hist}
+    try:
+        payday = date.fromisoformat(str(per.get("payday") or "")).isoformat()
+    except ValueError:
+        payday = ""
+    return {"start_day": day, "weeks": weeks, "anchor": anchor, "history": hist, "payday": payday}
 
 
 def load_settings():
@@ -287,6 +291,21 @@ def period_bounds(per, today, back=0):
     idx = (today - a).days // length
     start = a + timedelta(days=(idx - back) * length)
     return start, start + timedelta(days=length - 1)
+
+
+def next_payday(per, today):
+    """The first payday on or after today. Pay repeats as often as the pay period. None if no payday was entered."""
+    if not per.get("payday"):
+        return None
+    paid = date.fromisoformat(per["payday"])
+    return today + timedelta(days=(paid - today).days % (7 * per["weeks"]))
+
+
+def payday_info(per, today):
+    d = next_payday(per, today)
+    return {"next_payday": d.isoformat() if d else None,
+            "payday_weekday": d.strftime("%A") if d else None,
+            "days_until_payday": (d - today).days if d else None}
 
 
 def summarize(per, rows, sess, t):
@@ -586,6 +605,7 @@ def person_stats(rows, sm, last_hours, per, today, off, hist):
         "next_day_off": off["next_date"] or None, "next_day_off_name": off["next_name"] or None,
         "days_until_next_day_off": off["days_until"],
         "previous_periods": [{"start": h["start"], "end": h["end"], "hours": h["hours"]} for h in (hist or [])[:8]],
+        **payday_info(per, today),
     }
     return out
 
@@ -621,6 +641,8 @@ def stats_line(name, st):
     bits += ["clocked in at %s" % st["current_zone"] if st["clocked_in"] else "not clocked in",
             "%.1f h today" % st["today_hours"], "%.1f h this week" % st["week_hours"],
             "%.1f h this pay period (%d days left)" % (st["period_hours"], st["period_days_left"])]
+    if st.get("next_payday"):
+        bits.append("payday today" if st["days_until_payday"] == 0 else "next payday %s %s" % (st["payday_weekday"], st["next_payday"]))
     if st["week_overtime_hours"]:
         bits.append("%.1f h overtime this week" % st["week_overtime_hours"])
     if st["day_off_today"]:
@@ -894,6 +916,7 @@ def api_state():
             "week": round(sm["week"], 2),
             "period": round(sm["period"], 2),
             "period_label": sm["period_label"],
+            **payday_info(p["period"], t.date()),
             "live": live,
             "file": file_path(p["file"]),
             "recent": rows[-8:][::-1],

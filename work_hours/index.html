@@ -812,8 +812,13 @@ function periodEditor(p) {
   grid.appendChild(field('Length', weeks));
   grid.appendChild(field('A pay period started on', anchor));
   grid.appendChild(field('Periods of history to keep', hist));
+
+  const paid = el('input'); paid.type = 'date'; paid.value = per.payday || '';
+  paid.onchange = () => { per.payday = paid.value; };
+  grid.appendChild(field('A day you get paid', paid));
   box.appendChild(grid);
   box.appendChild(el('div', 'muted', 'The date only matters for 2+ week periods: pick any day one of their pay periods began so the add-on knows which weeks to group.'));
+  box.appendChild(el('div', 'muted', 'For payday, pick any day you get paid. It repeats as often as the pay period length. Leave it empty to hide it.'));
   return box;
 }
 
@@ -906,6 +911,11 @@ function renderStatus(d) {
       row.appendChild(x);
     });
     c.appendChild(row);
+    if (p.next_payday) {
+      const d = new Date(p.next_payday + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+      const n = p.days_until_payday;
+      c.appendChild(el('div', null, '💵 ' + (n === 0 ? 'Payday is today!' : 'Next payday: ' + d + ' (' + (n === 1 ? 'tomorrow' : 'in ' + n + ' days') + ')')));
+    }
     c.appendChild(el('div', 'muted', 'File: ' + p.file));
     if (p.recent.length) {
       const t = el('table');
