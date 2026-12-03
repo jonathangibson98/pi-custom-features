@@ -4,6 +4,7 @@ Reads and writes dashboards over Home Assistant's websocket (lovelace/*). Every 
 can be undone. Unsaved drafts are previewed on a hidden "Creator preview" dashboard, so you see the real thing at the
 real screen size (a TV for a cast dashboard, a tablet, a phone) before anything you use changes.
 """
+import asyncio
 import copy
 import json
 import logging
@@ -46,6 +47,7 @@ class Dashboards:
         self.hist = Path(data_dir) / "dash_history"
         self.my_file = Path(data_dir) / "my_screens.json"
         self.ws_call, self.ask_ai, self.ha, self.extract_json = ws_call, ask_ai, ha, extract_json
+        self.jobs = {}
 
     # ---------------------------------------------------------------- helpers
     async def ws(self, app, msg):
@@ -388,6 +390,20 @@ class Dashboards:
             return None, "the reply wasn't a JSON object"
         return out, ""
 
+    @staticmethod
+    def explain(err):
+        """Turn the raw failure from the AI Task into something a person can act on. Returns (message, worth_retrying)."""
+        e = str(err)
+        low = e.lower()
+        if "hit your" in low and "limit" in low or "usage limit" in low or "rate limit" in low or "429" in low:
+            m = re.search(r"resets[^'\"}]*", e)
+            return ("the AI account is out of usage right now%s. Wait for it to reset, or pick a different AI Task in Settings" % (" (it " + m.group(0).strip() + ")" if m else ""), False)
+        if "timed out" in low or "no answer within" in low or "timeout" in low:
+            return ("the AI took too long to answer. Try a shorter request, or build a simple dashboard first and add to it", False)
+        if "not found" in low and "ai task" in low:
+            return ("the AI Task entity is missing in Home Assistant. Pick one in Settings", False)
+        return ("the AI call failed: %s" % e[:300], True)
+
     async def ask_json(self, app, prompt):
         """Ask the AI, and ask once more if the reply can't be read. Returns (dict, "") or (None, why)."""
         why = ""
@@ -395,8 +411,10 @@ class Dashboards:
             try:
                 raw = await self.ask_ai(app, prompt if attempt == 1 else prompt + self.RETRY_NOTE)
             except Exception as e:  # noqa: BLE001
-                why = "the AI call failed: %s" % e
+                why, retry = self.explain(e)
                 log.warning("dashboard AI call failed (try %d): %s", attempt, e)
+                if not retry:
+                    return None, why
                 continue
             out, why = self.read_reply(raw)
             if out is not None:
@@ -438,14 +456,12 @@ class Dashboards:
             return merged
         return new
 
-    async def r_ai(self, request):
-        """AI edit: the whole dashboard or one view, for a chosen screen."""
-        b = await request.json()
-        app = request.app
+    async def run_ai(self, app, b):
+        """AI edit: the whole dashboard or one view, for a chosen screen. Returns the answer as a dict."""
         try:
             cfg = self.parse(b)
         except (ValueError, yaml.YAMLError) as e:
-            return web.json_response({"ok": False, "error": "The YAML has a problem: %s" % e})
+            return ({"ok": False, "error": "The YAML has a problem: %s" % e})
         view = b.get("view")
         st, states = await self.ha(app, "GET", "/states")
         states = states if isinstance(states, list) else []
@@ -467,38 +483,74 @@ class Dashboards:
                              self.pick_entities(states, target, b.get("request")), res, scope, "; ".join(problems))
         out, why = await self.ask_json(app, prompt)
         if out is None:
-            return web.json_response({"ok": False, "error": "The AI didn't send back a dashboard: %s. I tried twice." % why
+            return ({"ok": False, "error": "The AI didn't send back a dashboard: %s." % why
                                       + ("" if target is not cfg or len(views) < 2 else " Tip: pick one view instead of the whole dashboard.")})
         new = self.apply_reply(out, cfg, view if target is not cfg else None)
         if new is None:
             log.warning("dashboard AI answer wasn't a dashboard: keys %s", list(out)[:10])
-            return web.json_response({"ok": False, "error": "The AI's answer wasn't a dashboard. Try again or reword it."})
-        return web.json_response({"ok": True, "config": new, "summary": out.get("summary") or "",
+            return ({"ok": False, "error": "The AI's answer wasn't a dashboard. Try again or reword it."})
+        return ({"ok": True, "config": new, "summary": out.get("summary") or "",
                                   "changes": out.get("changes") or [],
                                   "yaml": yaml.safe_dump(new, sort_keys=False, allow_unicode=True, width=120),
                                   "check": self.check(new, states, res)})
 
-    async def r_build(self, request):
-        """A brand-new dashboard from a description."""
-        b = await request.json()
-        app = request.app
+    async def run_build(self, app, b):
+        """A brand-new dashboard from a description. Returns the answer as a dict."""
         st, states = await self.ha(app, "GET", "/states")
         states = states if isinstance(states, list) else []
         res = await self.resources(app)
         req = (b.get("request") or "").strip()
         if not req:
-            return web.json_response({"ok": False, "error": "Describe the dashboard first."})
+            return ({"ok": False, "error": "Describe the dashboard first."})
         prompt = self.prompt("Build a NEW dashboard from scratch: " + req, {"views": []}, b.get("screen") or {"id": "desktop"},
-                             self.pick_entities(states, {}, req, 300), res, "", "", mode="build")
+                             self.pick_entities(states, {}, req, 150), res, "", "", mode="build")
         out, why = await self.ask_json(app, prompt)
         if out is None:
-            return web.json_response({"ok": False, "error": "The AI didn't send back a dashboard: %s. I tried twice." % why})
+            return ({"ok": False, "error": "The AI didn't send back a dashboard: %s." % why})
         new = out.get("config") if isinstance(out, dict) else None
         if not isinstance(new, dict) or not isinstance(new.get("views"), list):
-            return web.json_response({"ok": False, "error": "The AI's answer wasn't a dashboard. Try again."})
-        return web.json_response({"ok": True, "config": new, "summary": out.get("summary") or "", "changes": out.get("changes") or [],
+            return ({"ok": False, "error": "The AI's answer wasn't a dashboard. Try again."})
+        return ({"ok": True, "config": new, "summary": out.get("summary") or "", "changes": out.get("changes") or [],
                                   "yaml": yaml.safe_dump(new, sort_keys=False, allow_unicode=True, width=120),
                                   "check": self.check(new, states, res)})
+
+    # ------------------------------------------------------------ background jobs
+    # The AI can take a minute or two. Asking for it inside one web request meant the page just hung (or the connection
+    # through Home Assistant gave up first). Instead the page starts a job, then asks every couple of seconds how it is going.
+    def start_job(self, app, coro):
+        now = time.time()
+        for k in [k for k, j in self.jobs.items() if now - j["t"] > 1800]:
+            self.jobs.pop(k, None)
+        jid = "%x" % int(now * 1000)
+        job = {"t": now, "done": False, "result": None}
+        self.jobs[jid] = job
+
+        async def go():
+            try:
+                job["result"] = await coro
+            except Exception as e:  # noqa: BLE001
+                log.exception("dashboard job failed")
+                job["result"] = {"ok": False, "error": "Something went wrong inside the add-on: %s" % e}
+            job["done"] = True
+            job["t"] = time.time()
+
+        job["task"] = asyncio.ensure_future(go())
+        return web.json_response({"ok": True, "job": jid})
+
+    async def r_ai(self, request):
+        return self.start_job(request.app, self.run_ai(request.app, await request.json()))
+
+    async def r_build(self, request):
+        return self.start_job(request.app, self.run_build(request.app, await request.json()))
+
+    async def r_job(self, request):
+        job = self.jobs.get(request.query.get("id", ""))
+        if job is None:
+            return web.json_response({"ok": False, "error": "I lost track of that request (the add-on may have restarted). Please try again."})
+        if not job["done"]:
+            return web.json_response({"ok": True, "done": False, "elapsed": int(time.time() - float(int(request.query["id"], 16)) / 1000)})
+        return web.json_response(dict(job["result"], done=True))
+
 
     async def r_preview(self, request):
         """Put a draft on the hidden preview dashboard."""
@@ -572,6 +624,7 @@ class Dashboards:
             web.get("/api/dash/get", self.r_get),
             web.get("/api/dash/version", self.r_version),
             web.post("/api/dash/check", self.r_check),
+            web.get("/api/dash/job", self.r_job),
             web.post("/api/dash/ai", self.r_ai),
             web.post("/api/dash/build", self.r_build),
             web.post("/api/dash/preview", self.r_preview),
