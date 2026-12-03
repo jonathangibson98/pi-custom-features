@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0 - 2026-12-03
+
+- **One sensor for everything.** The shopping list now lives on `sensor.duty_hub` instead of a second sensor. The headline ends with your counts (like `1 overdue, 2 needs, 1 want`), and the attributes `shopping`, `needs`, `wants`, `need_count`, `want_count`, `need_total`, `want_total`, `need_items` and `want_items` carry the list.
+- **`summary_all`** reads bills and shopping together, ready for an announcement. `summary` is still bills only.
+- `sensor.stuff_to_buy` is removed automatically when the add-on starts. If a card or automation used it, point it at `sensor.duty_hub` (same attribute names).
+
 ## 1.7.0 - 2026-12-02
 
 - **Duty Hub makes the to-do lists for you.** Tap *Create the lists for me* in Settings, or type the name of a list that does not exist yet, and Duty Hub creates it with Home Assistant's Local To-do integration. If it cannot, the status line under the box says why.

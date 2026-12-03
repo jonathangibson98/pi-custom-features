@@ -87,17 +87,20 @@ The **Buy list** section is a simple shopping list kept apart from your bills.
 - Tap a row to change or delete it.
 - **Copy the whole list** (on the Need and Want tabs) puts your needs and wants on the clipboard as text with the links, ready to paste into a message.
 
-With MQTT it is also a second sensor, **`sensor.stuff_to_buy`**. Its state is a headline like `2 needs, 1 want` (or `Nothing to buy`), and the attributes keep needs and wants apart:
+With MQTT the buy list is part of the one sensor, **`sensor.duty_hub`**, next to your bills. The headline ends with the counts (for example `1 overdue, 2 needs, 1 want`) and these attributes keep needs and wants apart:
 
 | Attribute | Example |
 |---|---|
-| `summary` | `You need to buy: Air filters ($24.99), Dog food. You want to buy: Headphones ($199.00).` |
+| `shopping` | `You need to buy: Air filters ($24.99), Dog food. You want to buy: Headphones ($199.00).` (or `Nothing to buy.`) |
 | `needs` | `Air filters ($24.99), Dog food` (or `Nothing`) |
 | `wants` | `Headphones ($199.00)` (or `Nothing`) |
 | `need_count`, `want_count`, `need_total`, `want_total` | numbers |
 | `need_items`, `want_items` | lists of `name`, `price`, `link` and `notes` for dashboards and templates |
+| `summary_all` | bills first, then shopping, in one block of plain sentences |
 
-Items you have ticked off are left out of the sensor. For an announcement use `{{ state_attr('sensor.stuff_to_buy', 'summary') }}`. Links are in the item lists rather than the spoken text, so they do not get read aloud.
+`summary` is still bills only, so existing announcements do not change. For one announcement that covers everything use `{{ state_attr('sensor.duty_hub', 'summary_all') }}`. Items you have ticked off are left out. Links are in the item lists rather than the spoken text, so they do not get read aloud.
+
+If you used `sensor.stuff_to_buy` before 1.8.0, it is removed automatically. Point any card or automation at `sensor.duty_hub` and the same attribute names (`needs`, `wants`, `need_items` and so on).
 
 ## Dashboard to-do lists and card
 

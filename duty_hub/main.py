@@ -42,7 +42,6 @@ BACKUP = addon_backup.Backup("duty_hub", "Duty Hub", VERSION, [("data", DATA_DIR
 
 AVAIL = "duty_hub/status"
 STATE_TOPIC = "duty_hub/state"
-BUY_TOPIC = "duty_hub/buy"
 DEVICE = {"identifiers": ["duty_hub"], "name": "Duty Hub", "manufacturer": "jonathangibson98",
           "model": "Responsibilities", "sw_version": VERSION}
 INGRESS_OK = {"172.30.32.2", "127.0.0.1", "::1"}
@@ -52,7 +51,7 @@ app = Flask(__name__)
 data = {"items": [], "buy": [], "todo": {}, "settings": dict(engine.DEFAULT_SETTINGS), "cal_done": {}, "cal_hidden": {}, "cal_amounts": {}}
 cal = {"events": [], "t": 0.0, "error": "", "last": "", "busy": False}  # calendar events read from Home Assistant
 _tz = {"zone": None, "t": 0.0}
-mq = {"client": None, "ready": False, "last": None, "last_buy": None}
+mq = {"client": None, "ready": False, "last": None}
 todo_st = {"bills": "", "need": "", "want": ""}  # what the last to-do sync said, shown in Settings
 todo_tried = set()  # lists we already tried to create this run
 card_st = {"file": False, "resource": "", "error": "", "restart": False}
@@ -673,7 +672,7 @@ def maybe_digest():
 # ------------------------------------------------------------------ MQTT sensors
 # One entity does it all: its state is a short headline and its attributes carry everything else in plain words
 # (see engine.friendly). These were separate entities before 1.3.0; their discovery messages are cleared on connect.
-OLD_ENTITIES = [("sensor", k) for k in ("next_due", "due_soon", "overdue", "due_7d", "i_owe", "owed_to_me", "net_owed")] + [
+OLD_ENTITIES = [("sensor", k) for k in ("next_due", "due_soon", "overdue", "due_7d", "i_owe", "owed_to_me", "net_owed", "stuff_to_buy")] + [
     ("binary_sensor", "has_overdue")]
 
 
@@ -698,11 +697,6 @@ def publish_discovery():
            "json_attributes_topic": STATE_TOPIC, "json_attributes_template": "{{ value_json.attributes | tojson }}",
            "availability_topic": AVAIL, "device": DEVICE}
     c.publish("homeassistant/sensor/duty_hub/overview/config", json.dumps(cfg), qos=1, retain=True)
-    buy = {"name": "Stuff to buy", "unique_id": "duty_hub_stuff_to_buy", "default_entity_id": "sensor.stuff_to_buy",
-           "icon": "mdi:cart-outline", "state_topic": BUY_TOPIC, "value_template": "{{ value_json.state }}",
-           "json_attributes_topic": BUY_TOPIC, "json_attributes_template": "{{ value_json.attributes | tojson }}",
-           "availability_topic": AVAIL, "device": DEVICE}
-    c.publish("homeassistant/sensor/duty_hub/stuff_to_buy/config", json.dumps(buy), qos=1, retain=True)
     for comp, key in OLD_ENTITIES:  # an empty retained message removes an entity Home Assistant already has
         c.publish("homeassistant/%s/duty_hub/%s/config" % (comp, key), "", qos=1, retain=True)
 
@@ -712,14 +706,10 @@ def publish_state(force=False):
     if not c or not mq["ready"]:
         return
     with lock:
-        payload = json.dumps(engine.friendly(all_items(today()), today(), data["settings"]), sort_keys=True)
-        buy_payload = json.dumps(engine.buy_sensor(data["buy"], data["settings"]), sort_keys=True)
+        payload = json.dumps(engine.friendly(all_items(today()), today(), data["settings"], data["buy"]), sort_keys=True)
     if payload != mq["last"] or force:
         c.publish(STATE_TOPIC, payload, qos=1, retain=True)
         mq["last"] = payload
-    if buy_payload != mq["last_buy"] or force:
-        c.publish(BUY_TOPIC, buy_payload, qos=1, retain=True)
-        mq["last_buy"] = buy_payload
 
 
 def _on_connect(client, userdata, flags, rc, props=None):
