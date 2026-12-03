@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0 - 2026-12-02
+
+- **Download Home Assistant Core updates ahead of time.** A new card on the page downloads the newest Core image now, with a progress bar, so installing the update later takes much less time. It only downloads; you still press Update yourself.
+  - Optional: turn on *Download Core updates ahead of time* and it does this by itself whenever a new Core version comes out.
+  - Needs Protection mode off (same as Junk cleanup) and about 2.5 GB free.
+  - From automations: `hassio.addon_stdin` with input `predownload`.
+
 ## 1.5.2 - 2026-11-17
 
 - **Better on phones** (built around the Home Assistant iPhone app): text fields no longer make iOS zoom in, buttons and switches are finger-sized, rows of tabs swipe sideways instead of getting cut off, and wide content or long error text no longer pushes the page sideways.

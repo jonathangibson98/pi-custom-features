@@ -9,7 +9,7 @@
 
 | | |
 |---|---|
-| Version | `1.5.2` |
+| Version | `1.6.0` |
 | Slug | `pi_health_monitor` |
 | Architectures | `aarch64`, `amd64` |
 | Opens from | the sidebar (**Pi Health**, ingress) |
@@ -35,6 +35,7 @@
 - [Permissions](#permissions)
 - [Running without Home Assistant](#running-without-home-assistant)
 - [Junk cleanup](#junk-cleanup)
+- [Core update download](#core-update-download)
 - [Configuration reference](#configuration-reference)
 - [Help and feedback](#help-and-feedback)
 <!-- /docs:header -->
@@ -111,6 +112,25 @@ actions:
   - action: tts.clear_cache
 ```
 
+## Core update download
+
+Home Assistant installs a Core update by downloading its Docker image, and that download is most of the wait. **Download update now** (on the page, under Junk cleanup) fetches the newest Core image ahead of time. Later, when you press Update in Settings > Updates, the image is already on the Pi, so it only has to unpack and restart.
+
+- The card shows your Core version and whether the newest one is already downloaded. The button only works when an update is waiting, and a progress bar shows while it downloads.
+- It needs about 2.5 GB free. If there is less, it says so and does nothing. Run Junk cleanup first.
+- Turn off **Protection mode** on this add-on's Info tab (Home Assistant only gives Docker access then). It is the same switch Junk cleanup uses.
+- It only downloads. It never installs the update, and nothing restarts.
+- To do it by itself, turn on **Download Core updates ahead of time** on the Configuration tab. Each time a new Core version comes out it downloads in the background (checked every 10 minutes). If a download fails it does not retry that version, but it tries the next one.
+- Or start it from an automation:
+
+```yaml
+actions:
+  - action: hassio.addon_stdin
+    data:
+      addon: <your Pi Health Monitor add-on slug>
+      input: predownload
+```
+
 <!-- docs:config (generated from config.yaml) -->
 ## Configuration reference
 
@@ -120,6 +140,7 @@ Every option on the add-on's **Configuration** tab, with its default. Change the
 |---|---|---|---|
 | `wallpaper` | *(empty)* | text, optional | **Wallpaper.** Background image for this add-on's web UI. Leave empty to use your Home Assistant theme's wallpaper, "none" for no wallpaper, or an image: put it in /config/www and enter its file name (pic.jpg) or /local/pic.jpg, or a full https:// link. |
 | `database_scan` | `true` | true / false | **Scan the database twice a day.** Looks at which entities fill Home Assistant's recorder database. Read only, and stops after 2 minutes. Turn off on a very slow SD card; Scan now still works. |
+| `predownload_core` | `false` | true / false | **Download Core updates ahead of time.** When a Home Assistant Core update comes out, download it in the background so installing it later is quick. Needs Protection mode off and about 2.5 GB free. You can also press Download update now on the page. |
 | `ai_task_entity` | *(empty)* | text, optional | **AI for fix tips (optional).** The AI Task entity used by "Ask AI what to fix". Leave empty to use the first one Home Assistant has. |
 <!-- /docs:config -->
 
