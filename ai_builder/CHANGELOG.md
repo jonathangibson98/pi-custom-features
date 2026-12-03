@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.15.1 - 2026-12-03
+
+- **Dashboards: building and AI edits no longer hang or time out.** They now run in the background and the page shows how many seconds it has been working, instead of waiting on one long request that Home Assistant could drop. If the connection blips, the page keeps checking.
+- **Clear reasons when it fails.** If the AI account is out of usage (with when it resets), the AI took too long, or the AI Task is missing, it says exactly that instead of "Timed out waiting for Home Assistant". It also no longer retries in those cases, which used to double the wait.
+- Building a brand-new dashboard sends the AI a smaller list of entities, so the request is lighter and faster.
+
 ## 3.15.0 - 2026-12-02
 
 - **Speech time.** Announcements can now record how long the speaker spends *speaking*, instead of you watching the media player's playing state (which also counts music). In **Settings → Speech time**, tap **Create them for me** (or pick your own number helpers). Every announcement then saves the seconds it spoke to **Speech time last**, and adds them to **Speech time total**. Push your announcements again to start counting; ones already in Home Assistant keep working the old way until you do.

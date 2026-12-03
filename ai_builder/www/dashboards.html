@@ -946,12 +946,26 @@ function drawVersions(vs) {
   $("#versions").replaceChildren(...(vs.length ? vs.slice(0, 10).map(v => el("div", {class: "li row"}, el("span", {class: "grow small"}, v.time + " · " + (v.note || "")),
     el("button", {class: "btn sm", onclick: async () => { const r = await api("dash/version?url=" + encodeURIComponent(url) + "&id=" + v.id); if (r.ok) { setDraft(r.config, true); msg("#savemsg", "Loaded that version as the draft. Save to bring it back.", "ok"); } }}, "Load"))) : [el("div", {class: "dim small"}, "None yet. Every save from here keeps the version before it.")]));
 }
+/* The AI can take a minute or two, so it runs as a job on the add-on and this page checks on it every 2 seconds. */
+async function runJob(path, body, status) {
+  const st = await api(path, body);
+  if (!st.ok || !st.job) return st.ok ? {ok: false, error: "The add-on didn't start the request."} : st;
+  let fails = 0;
+  for (;;) {
+    await new Promise(r => setTimeout(r, 2000));
+    const r = await api("dash/job?id=" + st.job);
+    if (r.ok === false && /Couldn't reach the add-on/.test(r.error || "")) { if (++fails > 15) return r; status("Lost the connection for a moment, still trying…"); continue; }
+    fails = 0;
+    if (r.done === false) { status("The AI is working on it… " + r.elapsed + " seconds so far. Big dashboards can take a couple of minutes."); continue; }
+    return r;
+  }
+}
 /* ---------- AI ---------- */
 $("#quick").replaceChildren(...QUICK.map(q => el("button", {class: "chip", onclick: () => { $("#req").value = q[1]; $("#req").focus(); }}, q[0])));
 async function runAi(extra) {
   const body = Object.assign({config: draft, request: $("#req").value, screen: screen(), view: $("#scope").value === "" ? null : +$("#scope").value}, extra || {});
   $("#go").disabled = true; $("#spin").hidden = false; msg("#aimsg", "The AI is working on it… big dashboards can take a minute.");
-  const r = await api("dash/ai", body);
+  const r = await runJob("dash/ai", body, t => msg("#aimsg", t));
   $("#go").disabled = false; $("#spin").hidden = true;
   if (!r.ok) { msg("#aimsg", r.error, "bad"); return; }
   setDraft(r.config, true);
@@ -997,7 +1011,7 @@ $("#ngo").onclick = async () => {
   let cfg = $("#newov").dataset.mode === "copy" ? draft : {views: [{title: "Home", cards: []}]};
   if ($("#nreq").value.trim()) {
     msg("#nmsg", "The AI is building it…");
-    const b = await api("dash/build", {request: $("#nreq").value, screen: screen()});
+    const b = await runJob("dash/build", {request: $("#nreq").value, screen: screen()}, t => msg("#nmsg", t));
     if (!b.ok) { msg("#nmsg", b.error, "bad"); $("#ngo").disabled = false; return; }
     cfg = b.config;
   }
