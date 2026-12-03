@@ -1014,19 +1014,65 @@ def sync_todo():
     return changes
 
 
+# How often the background loop looks at things. Most ticks do nothing: the heavy work only runs when something changed.
+TICK = 20  # seconds between looks
+SYNC_EVERY = 300  # a full to-do sync at least this often, to catch edits that do not change the list's item count
+SENSOR_EVERY = 60  # re-check the sensor at least this often (it changes at midnight too); edits republish it straight away
+CAL_EVERY = 1200  # read the calendars this often (the Refresh button does it on demand)
+loop_st = {"sync": 0.0, "sensor": 0.0, "day": "", "probe": {}}
+
+
+def todo_probe(entity):
+    """One tiny request: the to-do list's state (its open item count). None if Home Assistant can't say."""
+    try:
+        r = requests.get("%s/states/%s" % (API, entity), headers=HEADERS, timeout=8)
+        return r.json().get("state") if r.status_code == 200 else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def todo_entities():
+    with lock:
+        return [data["settings"].get(k, "") for _, k in TODO_TARGETS if data["settings"].get(k, "")]
+
+
+def sync_todo_if_needed(woke):
+    """The full to-do sync reads every list item from Home Assistant, so only run it when it can matter:
+    you changed something here, a list's open count changed (ticked, added or deleted there), the day rolled over,
+    something failed last time, or it has been a few minutes."""
+    ents = todo_entities()
+    if not ents:
+        sync_todo()  # clears the status lines
+        loop_st["probe"] = {}
+        return
+    now = time.time()
+    probes = {e: todo_probe(e) for e in ents}
+    failed = any(v.startswith("Could not") for v in todo_st.values())
+    due = (woke or probes != loop_st["probe"] or loop_st["day"] != today().isoformat()
+           or now - loop_st["sync"] >= (60 if failed else SYNC_EVERY))
+    if not due:
+        return
+    sync_todo()
+    loop_st.update(sync=time.time(), day=today().isoformat(), probe={e: todo_probe(e) for e in ents})  # after, so our own changes don't count
+
+
 def worker():
-    """Every half minute: refresh the sensors (so they change at midnight too) and send the daily reminder."""
+    """Every few seconds: look cheaply, and only do the heavy work (reading calendars and to-do lists, rebuilding the
+    sensor) when something changed or it is due. Edits made here wake it at once."""
     while True:
+        woke = wake.is_set()
+        wake.clear()
         try:
-            if data["settings"]["calendars"] and time.time() - cal["t"] > 600:
+            if data["settings"]["calendars"] and time.time() - cal["t"] > CAL_EVERY:
                 refresh_calendars()
-            publish_state()
+            if woke or time.time() - loop_st["sensor"] >= SENSOR_EVERY:
+                publish_state()
+                loop_st["sensor"] = time.time()
             maybe_digest()
-            sync_todo()
+            sync_todo_if_needed(woke)
         except Exception as e:  # noqa: BLE001
             log("Background job failed: %s" % e)
-        wake.wait(15)
-        wake.clear()
+        wake.wait(TICK)
 
 
 # ------------------------------------------------------------------ backups (shared module, see addon_backup.py)

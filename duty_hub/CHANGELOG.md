@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.0 - 2026-12-03
+
+- **Much lighter on the Pi.** Duty Hub used to read every to-do list from Home Assistant every 15 seconds, all day and night. Now it takes a quick look every 20 seconds (one tiny request per list) and only does the full sync when something changed:
+  - you edited something in Duty Hub,
+  - a list's open count changed in Home Assistant (a box ticked, an item added or deleted),
+  - the day rolled over, or the last sync failed (retried after a minute),
+  - or it has been 5 minutes (this catches a rename made in Home Assistant).
+- The sensor is rebuilt right after an edit and otherwise once a minute (so it still changes at midnight). Calendars are read every 20 minutes instead of 10; the Refresh button still does it on demand.
+- Nothing else changes: same sensor, lists and settings.
+
 ## 1.8.0 - 2026-12-03
 
 - **One sensor for everything.** The shopping list now lives on `sensor.duty_hub` instead of a second sensor. The headline ends with your counts (like `1 overdue, 2 needs, 1 want`), and the attributes `shopping`, `needs`, `wants`, `need_count`, `want_count`, `need_total`, `want_total`, `need_items` and `want_items` carry the list.
