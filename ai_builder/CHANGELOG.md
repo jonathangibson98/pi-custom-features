@@ -3,6 +3,7 @@
 ## 3.18.0 - 2026-12-03
 
 - **Cards are grouped by where they are:** one folding section for each dashboard and view, then **Not on a dashboard**.
+- Resizing an HTML template card no longer risks restyling the other cards on the same view.
 
 ## 3.17.2 - 2026-12-03
 
