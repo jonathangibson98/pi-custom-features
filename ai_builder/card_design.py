@@ -7,11 +7,13 @@ of their own content (their card_mod styling is not reliably applied); every oth
 import copy
 import json
 import re
+import uuid
 
 import card_sync
 
 BLOCK = re.compile(r"\n?/\* aib-design:start .*?/\* aib-design:end \*/\n?", re.S)
-INLINE = re.compile(r"<style>/\* aib-design:start .*?/\* aib-design:end \*/</style>", re.S)
+INLINE = re.compile(r'(?:<i class="aib-[0-9a-f]+" hidden></i>)?<style>/\* aib-design:start .*?/\* aib-design:end \*/</style>', re.S)
+MARKER = re.compile(r'<i class="(aib-[0-9a-f]+)" hidden></i><style>/\* aib-design:start')
 SECONDS = re.compile(r"(\{%-?\s*set\s+seconds_per_\w+\s*=\s*)(\d+)")
 SEL = "ha-card:not(#aib1):not(#aib2)"  # strong enough to win over the card's own !important styles
 NUMBERS = {"height": (40, 2000), "padding": (0, 80), "margin": (0, 60), "radius": (0, 60), "zoom": (50, 250),
@@ -42,7 +44,7 @@ def rgba(hex_, percent):
     return "rgba(%d, %d, %d, %s)" % (int(hex_[1:3], 16), int(hex_[3:5], 16), int(hex_[5:7], 16), round(percent / 100, 2))
 
 
-def css(d):
+def css(d, sel=SEL):
     rules = []
 
     def add(prop, value):
@@ -70,12 +72,12 @@ def css(d):
         add("display", "flex")
         add("flex-direction", "column")
         add("justify-content", "center")
-    out = ["%s {\n%s\n}" % (SEL, "\n".join(rules))] if rules else []
+    out = ["%s {\n%s\n}" % (sel, "\n".join(rules))] if rules else []
     inside = ["  %s: %s !important;" % (p, d[k]) for k, p in (("align", "text-align"), ("text", "color")) if k in d]
     if inside:
-        out.append("%s,\n%s *:not(style) {\n%s\n}" % (SEL, SEL, "\n".join(inside)))
+        out.append("%s,\n%s *:not(style) {\n%s\n}" % (sel, sel, "\n".join(inside)))
     if "zoom" in d:
-        out.append("%s > *:not(style) {\n  zoom: %s;\n}" % (SEL, d["zoom"] / 100))
+        out.append("%s > *:not(style) {\n  zoom: %s;\n}" % (sel, d["zoom"] / 100))
     return "\n".join(out)
 
 
@@ -87,13 +89,13 @@ def stored(style):
         return {}
 
 
-def inner_boxes(content, height):
+def inner_boxes(content, height, sel):
     """Cards made here hold their text in a fixed-height "...wrap" box; grow or shrink it with the card."""
     tall = re.findall(r"ha-card\s*\{[^{}]*?(?<![\w-])height:\s*(\d+)px", content)
     out = []
     for name, inner in re.findall(r"\.([\w-]*wrap)\s*\{[^{}]*?(?<![\w-])height:\s*(\d+)px", content):
         gap = int(tall[-1]) - int(inner) if tall else 60
-        out.append(".%s:not(#aib1) {\n  height: %dpx !important;\n}" % (name, max(height - gap, 20)))
+        out.append("%s .%s:not(#aib1) {\n  height: %dpx !important;\n}" % (sel, name, max(height - gap, 20)))
     return "\n".join(out)
 
 
@@ -118,13 +120,17 @@ def apply(card, design, title=None, seconds=None):
     rest = BLOCK.sub("\n", style).strip("\n") if stored(style) else style.strip("\n")
     mark = "/* aib-design:start %s */" % json.dumps(d, sort_keys=True)
     if inline:
+        # An HTML template card has no style walls: a plain ha-card rule would restyle every card on the view.
+        found = MARKER.search(content)
+        marker = found.group(1) if found else "aib-" + uuid.uuid4().hex[:8]
+        sel = "ha-card:has(.%s):not(#aib1):not(#aib2)" % marker
         content = INLINE.sub("", content)
         if seconds is not None:
             content = SECONDS.sub(lambda m: m.group(1) + str(int(min(max(int(seconds), 2), 120))), content)
         if d:
-            rules = css(d) + ("\n" + inner_boxes(content, d["height"]) if "height" in d else "")
+            rules = css(d, sel) + ("\n" + inner_boxes(content, d["height"], sel) if "height" in d else "")
             # one line: without ignore_line_breaks the card turns new lines into <br>, which would break the CSS
-            content += "<style>%s %s /* aib-design:end */</style>" % (mark, " ".join(rules.split("\n")))
+            content += '<i class="%s" hidden></i><style>%s %s /* aib-design:end */</style>' % (marker, mark, " ".join(rules.split("\n")))
         target["content"] = content
     elif d:
         rest = (rest + "\n" if rest else "") + "%s\n%s\n/* aib-design:end */" % (mark, css(d))
