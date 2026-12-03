@@ -22,7 +22,7 @@ try:
 except Exception:  # paho missing: MQTT is skipped, everything else still works
     paho = None
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 API = "http://supervisor/core/api"
 SUPERVISOR = "http://supervisor"
@@ -50,7 +50,7 @@ app = Flask(__name__)
 data = {"items": [], "settings": dict(engine.DEFAULT_SETTINGS), "cal_done": {}, "cal_hidden": {}, "cal_amounts": {}}
 cal = {"events": [], "t": 0.0, "error": "", "last": "", "busy": False}  # calendar events read from Home Assistant
 _tz = {"zone": None, "t": 0.0}
-mq = {"client": None, "ready": False, "last": None, "disc_cur": None}
+mq = {"client": None, "ready": False, "last": None}
 retry = {"at": 0.0}  # when a failed reminder may be tried again
 
 
@@ -434,14 +434,11 @@ def api_settings():
             new = engine.clean_settings(raw, data["settings"])
         except ValueError as e:
             return err(str(e))
-        cur_changed = new["currency"] != data["settings"]["currency"]
         cal_changed = any(new[k] != data["settings"][k] for k in ("calendars", "cal_lookback", "cal_ahead"))
         data["settings"] = new
         save()
     if cal_changed:
         threading.Thread(target=refresh_calendars, daemon=True).start()
-    if cur_changed:
-        publish_discovery()
     publish_state(force=True)
     return jsonify({"ok": True})
 
@@ -537,25 +534,10 @@ def maybe_digest():
 
 
 # ------------------------------------------------------------------ MQTT sensors
-SENSORS = [
-    # key, component, name, extras, value template, attributes template (or None)
-    ("next_due", "sensor", "Next due", {"device_class": "date", "icon": "mdi:calendar-clock"},
-     "{{ value_json.next_due }}", "{{ {'item': value_json.next} | tojson }}"),
-    ("due_soon", "sensor", "Due soon", {"icon": "mdi:calendar-alert", "state_class": "measurement"},
-     "{{ value_json.due_soon_count }}", "{{ {'items': value_json.due_soon} | tojson }}"),
-    ("overdue", "sensor", "Overdue", {"icon": "mdi:calendar-remove", "state_class": "measurement"},
-     "{{ value_json.overdue_count }}", "{{ {'items': value_json.overdue, 'total': value_json.overdue_total} | tojson }}"),
-    ("due_7d", "sensor", "Due in 7 days", {"device_class": "monetary", "icon": "mdi:cash-clock"},
-     "{{ value_json.due_7d_total }}", None),
-    ("i_owe", "sensor", "I owe", {"device_class": "monetary", "icon": "mdi:cash-minus"},
-     "{{ value_json.i_owe_total }}", None),
-    ("owed_to_me", "sensor", "Owed to me", {"device_class": "monetary", "icon": "mdi:cash-plus"},
-     "{{ value_json.owed_to_me_total }}", None),
-    ("net_owed", "sensor", "Net owed to me", {"device_class": "monetary", "icon": "mdi:scale-balance"},
-     "{{ value_json.net_owed }}", None),
-    ("has_overdue", "binary_sensor", "Has overdue", {"device_class": "problem", "payload_on": "ON", "payload_off": "OFF"},
-     "{{ 'ON' if value_json.overdue_count > 0 else 'OFF' }}", None),
-]
+# One entity does it all: its state is a short headline and its attributes carry everything else in plain words
+# (see engine.friendly). These were separate entities before 1.3.0; their discovery messages are cleared on connect.
+OLD_ENTITIES = [("sensor", k) for k in ("next_due", "due_soon", "overdue", "due_7d", "i_owe", "owed_to_me", "net_owed")] + [
+    ("binary_sensor", "has_overdue")]
 
 
 def mqtt_creds():
@@ -574,18 +556,13 @@ def publish_discovery():
     c = mq["client"]
     if not c or not mq["ready"]:
         return
-    cur = data["settings"]["currency"]
-    for key, comp, name, extra, vt, at in SENSORS:
-        cfg = {"name": name, "unique_id": "duty_hub_" + key, "default_entity_id": "%s.duty_hub_%s" % (comp, key),
-               "state_topic": STATE_TOPIC, "value_template": vt, "availability_topic": AVAIL, "device": DEVICE}
-        cfg.update(extra)
-        if extra.get("device_class") == "monetary":
-            cfg["unit_of_measurement"] = cur
-        if at:
-            cfg["json_attributes_topic"] = STATE_TOPIC
-            cfg["json_attributes_template"] = at
-        c.publish("homeassistant/%s/duty_hub/%s/config" % (comp, key), json.dumps(cfg), qos=1, retain=True)
-    mq["disc_cur"] = cur
+    cfg = {"name": None, "unique_id": "duty_hub_overview", "default_entity_id": "sensor.duty_hub", "icon": "mdi:clipboard-check-outline",
+           "state_topic": STATE_TOPIC, "value_template": "{{ value_json.state }}",
+           "json_attributes_topic": STATE_TOPIC, "json_attributes_template": "{{ value_json.attributes | tojson }}",
+           "availability_topic": AVAIL, "device": DEVICE}
+    c.publish("homeassistant/sensor/duty_hub/overview/config", json.dumps(cfg), qos=1, retain=True)
+    for comp, key in OLD_ENTITIES:  # an empty retained message removes an entity Home Assistant already has
+        c.publish("homeassistant/%s/duty_hub/%s/config" % (comp, key), "", qos=1, retain=True)
 
 
 def publish_state(force=False):
@@ -593,7 +570,7 @@ def publish_state(force=False):
     if not c or not mq["ready"]:
         return
     with lock:
-        payload = json.dumps(engine.summary(all_items(today()), today(), soon_days()), sort_keys=True)
+        payload = json.dumps(engine.friendly(all_items(today()), today(), data["settings"]), sort_keys=True)
     if payload != mq["last"] or force:
         c.publish(STATE_TOPIC, payload, qos=1, retain=True)
         mq["last"] = payload

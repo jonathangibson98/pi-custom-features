@@ -1001,11 +1001,10 @@ function renderSet(){
    <div class="two"><div><label for="s-back">Overdue for (days)</label><input id="s-back" type="number" min="0" max="60" inputmode="numeric" value="${esc(s.cal_lookback)}"></div><div><label for="s-ahead">Read ahead (days)</label><input id="s-ahead" type="number" min="7" max="365" inputmode="numeric" value="${esc(s.cal_ahead)}"></div></div>
    <div class="hint">Unpaid events stay overdue this long after their date, then drop off.</div><div id="castat" class="hint"></div>
    <div class="acts" style="margin-top:8px"><button type="button" id="s-calref" class="s">Check now</button>${S.calendar.hidden?`<button type="button" id="s-calun" class="s">Show ${S.calendar.hidden} hidden</button>`:""}</div></div>
-   <h2>Money</h2><div class="card"><div class="two"><div><label for="s-sym" style="margin-top:0">Symbol</label><input id="s-sym" maxlength="4" value="${esc(s.symbol)}"></div><div><label for="s-cur" style="margin-top:0">Currency code</label><input id="s-cur" maxlength="3" autocapitalize="characters" value="${esc(s.currency)}"></div></div>
-   <div class="hint">The code is used by the Home Assistant sensors, for example USD.</div></div>
+   <h2>Money</h2><div class="card"><label for="s-sym" style="margin-top:0">Currency symbol</label><input id="s-sym" maxlength="4" value="${esc(s.symbol)}" style="max-width:120px"><div class="hint">Shown in the app, in reminders and in the Home Assistant sensor.</div></div>
    <div class="msg" id="smsg"></div>
    <div class="acts"><button class="p" id="s-save">Save settings</button><button id="s-test">Send a test reminder</button></div>
-   <h2>Home Assistant sensors</h2><div class="card hint" style="margin:0 0 10px">${S.mqtt?"Connected over MQTT. ":"Not connected to MQTT yet. "}Entities: <b>sensor.duty_hub_next_due</b>, <b>due_soon</b>, <b>overdue</b>, <b>due_in_7_days</b>, <b>i_owe</b>, <b>owed_to_me</b>, <b>net_owed_to_me</b> and <b>binary_sensor.duty_hub_has_overdue</b>. The due soon and overdue sensors list the items in their attributes.</div>
+   <h2>Home Assistant sensor</h2><div class="card hint" style="margin:0 0 10px">${S.mqtt?"Connected over MQTT. ":"Not connected to MQTT yet. "}One entity, <b>sensor.duty_hub</b>. Its state is a short headline like “1 overdue, 2 coming up”, and its attributes hold the details in plain words (<b>summary</b>, <b>overdue</b>, <b>due_today</b>, <b>coming_up</b>, <b>next_due</b>, <b>you_owe</b>, <b>owed_to_you</b>) plus numbers and item lists. Read <b>summary</b> in an announcement.</div>
    <div style="text-align:center;margin:20px 0"><a class="btn" href="backups">💾 Backups</a></div>
    <div class="hint" style="text-align:center">Duty Hub ${esc(S.version)}</div>`;
   setDrawn=true;CALS=JSON.parse(JSON.stringify(s.calendars||[]));drawCals();
@@ -1025,7 +1024,7 @@ function drawCals(){
   $$("[data-cr]").forEach(b=>b.onclick=()=>{CALS.splice(+b.dataset.cr,1);drawCals()});
 }
 async function saveSettings(quiet){
-  const body={notify_service:$("#s-svc").value,notify_time:$("#s-time").value,remind_days:$("#s-days").value,notify_overdue:$("#s-od").checked,notify_owed:$("#s-ow").checked,symbol:$("#s-sym").value,currency:$("#s-cur").value,calendars:CALS,cal_lookback:$("#s-back").value,cal_ahead:$("#s-ahead").value};
+  const body={notify_service:$("#s-svc").value,notify_time:$("#s-time").value,remind_days:$("#s-days").value,notify_overdue:$("#s-od").checked,notify_owed:$("#s-ow").checked,symbol:$("#s-sym").value,calendars:CALS,cal_lookback:$("#s-back").value,cal_ahead:$("#s-ahead").value};
   const r=await api("settings","POST",body);
   if(r.error){$("#smsg").textContent=r.error;return false}
   $("#smsg").textContent="";if(quiet!==true)toast("Settings saved");setDrawn=false;await load();return true;

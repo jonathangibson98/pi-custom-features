@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 - 2026-12-02
+
+- **One sensor instead of eight.** Everything now lives on `sensor.duty_hub`: the state is a short headline (`1 overdue, 2 coming up`, or `All clear`) and the attributes hold the details.
+  - The attributes are written in plain words: `summary` is a few ready-to-read sentences, and `overdue`, `due_today`, `coming_up`, `next_due`, `you_owe` and `owed_to_you` each say one thing. Good for AI announcements.
+  - Numbers (counts, totals, net, going out in 7 days) and item lists are there too, for templates.
+  - The eight old entities are removed automatically. Update any cards or automations that used them.
+  - The Currency code setting is gone, since the sensor no longer has a money unit. The symbol setting stays.
+
 ## 1.2.0 - 2026-12-02
 
 - **Set the amount of a calendar bill in Duty Hub.** Tap a bill that came from a calendar and type its Amount, so your calendar doesn't need the amounts in the titles.

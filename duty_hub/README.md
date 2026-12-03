@@ -13,14 +13,14 @@ Everything you have to pay, collect or do, in one place: bills with due dates an
 - **Your bills calendar**: add any Home Assistant calendar and its events show up as bills. Set each bill's amount in Duty Hub (once per name), or put it in the title (`Electric $82.50`).
 - **Other responsibilities** (renew a registration, change a filter) use the same dates and repeats. More kinds can be added later without changing the rest.
 - **Daily reminder** to your phone through any notify service: what is overdue, due today and coming up.
-- **Home Assistant sensors** over MQTT: next due, due soon, overdue, bills going out in 7 days, total you owe, total owed to you, and an overdue flag for automations.
+- **One Home Assistant sensor** over MQTT (`sensor.duty_hub`): a short headline, with everything else in plain-words attributes (`summary`, `overdue`, `coming_up`, `you_owe`...) that an AI announcement can read as is.
 - Built for a phone: big tap targets, bottom tabs, sheets for adding and paying.
 - Backups page with scheduled backups, shared with the other add-ons here.
 
 ## What you need
 
 - Home Assistant OS or Supervised (add-ons need the Supervisor)
-- MQTT (Mosquitto add-on or your own broker) for the sensors; the app and reminders work without it
+- MQTT (Mosquitto add-on or your own broker) for the sensor; the app and reminders work without it
 - A `notify` service for reminders, for example your phone's `notify.mobile_app_...`
 
 ## Install

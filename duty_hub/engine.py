@@ -422,24 +422,122 @@ def fmt_money(n, symbol):
     return "%s%s" % (symbol, format(n, ",.2f"))
 
 
+def describe(v, symbol):
+    """One item in plain words: "Electric $82.50 (autopay)", "Pay Sam $20.00 (Lunch)", "Alex owes you $60.00 (Dinner)"."""
+    if v["kind"] == "owed_to_me":
+        what = "%s owes you %s" % (v["person"], fmt_money(v["remaining"], symbol))
+        return what + (" (%s)" % v["title"] if v["title"] else "")
+    if v["kind"] == "i_owe":
+        return "Pay %s %s (%s)" % (v["person"], fmt_money(v["remaining"], symbol), v["title"])
+    if v["kind"] == "bill":
+        amt = " " + fmt_money(v["amount"], symbol) if v["amount"] else ""  # a calendar bill may have no amount yet
+        return "%s%s%s" % (v["title"], amt, " (autopay)" if v.get("autopay") else "")
+    return v["title"]
+
+
 def digest_text(rows, symbol):
     """(title, message) for a notification."""
     lines = []
     for grp, v in rows:
-        if v["kind"] == "owed_to_me":
-            what = "%s owes you %s" % (v["person"], fmt_money(v["remaining"], symbol))
-            if v["title"]:
-                what += " (%s)" % v["title"]
-        elif v["kind"] == "i_owe":
-            what = "Pay %s %s (%s)" % (v["person"], fmt_money(v["remaining"], symbol), v["title"])
-        elif v["kind"] == "bill":
-            what = "%s %s%s" % (v["title"], fmt_money(v["amount"], symbol), " (autopay)" if v.get("autopay") else "")
-        else:
-            what = v["title"]
         d = v["days"]
         when = "%d day%s overdue" % (-d, "" if d == -1 else "s") if grp == "overdue" else (
             "due today" if grp == "today" else "in %d day%s" % (d, "" if d == 1 else "s"))
-        lines.append("%s: %s" % (when, what))
+        lines.append("%s: %s" % (when, describe(v, symbol)))
     n = len(rows)
     title = "Duty Hub: %d thing%s need%s attention" % (n, "" if n == 1 else "s", "s" if n == 1 else "")
     return title, "\n".join(lines)
+
+
+# ------------------------------------------------------------------ the one Home Assistant sensor
+def days_phrase(days, due=None):
+    """"2 days overdue", "today", "tomorrow", "in 3 days (Fri, Dec 5)"."""
+    if days is None:
+        return "no date"
+    if days < 0:
+        return "%d day%s overdue" % (-days, "" if days == -1 else "s")
+    if days == 0:
+        return "today"
+    if days == 1:
+        return "tomorrow"
+    stamp = " (%s, %s %d)" % (due.strftime("%a"), due.strftime("%b"), due.day) if due else ""
+    return "in %d days%s" % (days, stamp)
+
+
+def friendly(items, today, settings):
+    """Everything the Home Assistant sensor says, as {"state": short text, "attributes": {...}}.
+
+    Written to be read aloud or dropped into an AI prompt: sentences and plain lists first (`summary`, `overdue`,
+    `due_today`, `coming_up`, `next_due`, `you_owe`, `owed_to_you`), then the same things as numbers and lists of
+    items for templates and automations."""
+    sym = settings.get("symbol", "$")
+    views = [view(i, today, int(settings.get("remind_days", 3))) for i in items if i.get("status") != "done"]
+    dated = sorted((v for v in views if v["due"]), key=lambda v: v["due"])
+
+    def phrase(v):
+        return days_phrase(v["days"], parse_date(v["due"]) if v["due"] else None)
+
+    def line(v):
+        return "%s, %s" % (describe(v, sym), phrase(v))
+
+    def entry(v):
+        amt = v["remaining"] if KINDS[v["kind"]]["debt"] else v["amount"]
+        return {"name": v["title"], "amount": fmt_money(amt, sym) if amt else None, "person": v["person"] or None,
+                "due": v["due"], "when": phrase(v)}
+
+    def text(vs):
+        return "; ".join(line(v) for v in vs) if vs else "None"
+
+    over = [v for v in dated if v["state"] == "overdue"]
+    tod = [v for v in dated if v["state"] == "today"]
+    soon = [v for v in dated if v["state"] == "soon"]
+    owe = sorted((v for v in views if v["kind"] == "i_owe"), key=lambda v: (v["person"].lower(), v["due"] or "9999"))
+    owed = sorted((v for v in views if v["kind"] == "owed_to_me"), key=lambda v: (v["person"].lower(), v["due"] or "9999"))
+
+    def owe_text(vs, empty):
+        by = {}
+        for v in vs:
+            by.setdefault(v["person"], []).append(v)
+        if not by:
+            return empty
+        return "; ".join("%s %s (%s)" % (p, fmt_money(sum(x["remaining"] for x in g), sym), ", ".join(x["title"] for x in g))
+                         for p, g in by.items())
+
+    owe_total = round(sum(v["remaining"] for v in owe), 2)
+    owed_total = round(sum(v["remaining"] for v in owed), 2)
+    out_week = round(sum(v["remaining"] for v in dated if KINDS[v["kind"]]["sign"] < 0 and v["days"] is not None
+                         and 0 <= v["days"] <= 7), 2)
+    nxt = next((v for v in dated if v["state"] not in ("overdue",)), None) or (dated[0] if dated else None)
+
+    parts = []
+    if over:
+        parts.append("Overdue: %s." % text(over))
+    if tod:
+        parts.append("Due today: %s." % text(tod))
+    if soon:
+        parts.append("Coming up: %s." % text(soon))
+    if not (over or tod or soon):
+        parts.append("Nothing is overdue, due today or coming up soon." + (
+            " Next is %s." % line(nxt) if nxt else ""))
+    if owe_total:
+        parts.append("You owe %s in total: %s." % (fmt_money(owe_total, sym), owe_text(owe, "")))
+    if owed_total:
+        parts.append("People owe you %s in total: %s." % (fmt_money(owed_total, sym), owe_text(owed, "")))
+
+    bits = []
+    for n, word in ((len(over), "overdue"), (len(tod), "due today"), (len(soon), "coming up")):
+        if n:
+            bits.append("%d %s" % (n, word))
+    state = ", ".join(bits) if bits else "All clear"
+    attrs = {
+        "summary": " ".join(parts),
+        "overdue": text(over), "due_today": text(tod), "coming_up": text(soon),
+        "next_due": line(nxt) if nxt else "Nothing scheduled",
+        "you_owe": owe_text(owe, "Nobody"), "owed_to_you": owe_text(owed, "Nobody"),
+        "overdue_count": len(over), "due_today_count": len(tod), "coming_up_count": len(soon),
+        "you_owe_total": owe_total, "owed_to_you_total": owed_total,
+        "net_owed_to_you": round(owed_total - owe_total, 2), "going_out_next_7_days": out_week,
+        "next_due_date": nxt["due"] if nxt else None,
+        "overdue_items": [entry(v) for v in over][:25], "due_today_items": [entry(v) for v in tod][:25],
+        "coming_up_items": [entry(v) for v in soon][:25],
+    }
+    return {"state": state[:250], "attributes": attrs}
