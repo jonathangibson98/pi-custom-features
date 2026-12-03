@@ -142,12 +142,126 @@ def run_cleanup(source="page"):
     return out
 
 
+# ---------------------------------------------------------------- Core update pre-download
+# Home Assistant installs a Core update by pulling its Docker image, which is the slow part. This pulls the new image
+# ahead of time, any time you like (or automatically, with the predownload_core option), so pressing Update later only
+# has to unpack and restart. From Home Assistant:  action: hassio.addon_stdin  data: {addon: <this add-on>, input: predownload}
+core_lock = threading.Lock()
+MIN_FREE = 2.5e9  # a Core image is about 0.6 GB to download and 1.5 GB unpacked
+
+
+def docker_ok():
+    u = urlparse(DOCKER_HOST)
+    return os.path.exists(u.path) if u.scheme == "unix" else True
+
+
+def docker_stream_post(path, timeout=3600):
+    """POST that streams JSON lines back (an image pull). Yields each line, decoded."""
+    u = urlparse(DOCKER_HOST)
+    conn = UnixHTTPConnection(u.path, timeout) if u.scheme == "unix" else \
+        http.client.HTTPConnection(u.hostname, u.port or 2375, timeout=timeout)
+    try:
+        conn.request("POST", path)
+        r = conn.getresponse()
+        if r.status != 200:
+            raise RuntimeError(f"docker API {path} -> HTTP {r.status}: {r.read()[:200]!r}")
+        for raw in r:
+            raw = raw.strip()
+            if raw:
+                try:
+                    yield json.loads(raw)
+                except ValueError:
+                    continue
+    finally:
+        conn.close()
+
+
+def pull_percent(layers):
+    """Overall download progress, 0 to 100, from {layer id: [bytes so far, bytes total]}."""
+    tot = sum(t for _, t in layers.values())
+    return int(100 * sum(min(c, t) for c, t in layers.values()) / tot) if tot else 0
+
+
+def core_status():
+    """What the page needs: the installed and the newest Core version, and whether the newest image is already here."""
+    i = sup("/core/info")
+    image, latest = i.get("image") or "", i.get("version_latest") or ""
+    present = False
+    if image and latest and docker_ok():
+        try:
+            docker_get(f"/images/{image}:{latest}/json")
+            present = True
+        except Exception:  # noqa: BLE001
+            present = False
+    return {"image": image, "current": i.get("version"), "latest": latest, "update_available": bool(i.get("update_available")),
+            "present": present}
+
+
+def run_core_download(source="page"):
+    if not core_lock.acquire(blocking=False):
+        return
+    st = cache.setdefault("core_dl", {})
+    try:
+        st.update(state="running", pct=0, msg="Checking…", source=source, t=time.time(), docker=docker_ok())
+        info = core_status()
+        st.update({k: info[k] for k in ("current", "latest", "update_available", "present")})
+        if not info["update_available"]:
+            return st.update(state="idle", msg=f"Home Assistant Core is up to date ({info['current']}).")
+        if info["present"]:
+            return st.update(state="done", pct=100, msg=f"{info['latest']} is already downloaded. Update from Settings > Updates.")
+        if not docker_ok():
+            return st.update(state="error", msg="No access to Docker. Turn off Protection mode for this add-on, then try again.")
+        free = shutil.disk_usage(DISK_PATH).free
+        if free < MIN_FREE:
+            return st.update(state="error", msg=f"Only {gb(free)} free. A Core update needs about {gb(MIN_FREE)}. Run Junk cleanup first.")
+        layers = {}
+        q = "fromImage=%s&tag=%s" % (info["image"], info["latest"])
+        st.update(msg=f"Downloading {info['latest']}…")
+        for ev in docker_stream_post("/images/create?" + q):
+            if ev.get("error"):
+                raise RuntimeError(ev["error"])
+            lid, det, status = ev.get("id"), ev.get("progressDetail") or {}, ev.get("status") or ""
+            if lid and det.get("total"):
+                layers[lid] = [det.get("current") or 0, det["total"]]
+            elif lid and layers.get(lid) and status in ("Download complete", "Pull complete", "Extracting"):
+                layers[lid][0] = layers[lid][1]
+            if status.startswith("Extracting") and layers and pull_percent(layers) >= 99:
+                st["msg"] = f"Unpacking {info['latest']}…"
+            st["pct"] = min(99, pull_percent(layers))
+        info = core_status()
+        if info["present"]:
+            st.update(state="done", pct=100, present=True, msg=f"{info['latest']} is downloaded. Update from Settings > Updates and it will be quick.")
+        else:
+            raise RuntimeError("the download finished but the image is not there")
+    except Exception as e:  # noqa: BLE001
+        st.update(state="error", msg=f"Download failed: {e}", failed_for=st.get("latest"))
+    finally:
+        core_lock.release()
+        print(f"[core download] {source}: {st.get('state')} | {st.get('msg')}", flush=True)
+
+
+def core_check():
+    """Every 10 minutes: refresh what the page shows, and start the download by itself if the option is on."""
+    if core_lock.locked():
+        return
+    st = cache.setdefault("core_dl", {"state": "idle", "pct": 0, "msg": ""})
+    info = core_status()
+    st.update({k: info[k] for k in ("current", "latest", "update_available", "present")}, docker=docker_ok())
+    if st.get("state") == "done" and not info["update_available"]:
+        st.update(state="idle", pct=0, msg="")
+    if (options().get("predownload_core") and info["update_available"] and not info["present"] and docker_ok()
+            and st.get("failed_for") != info["latest"]):
+        threading.Thread(target=run_core_download, args=("automatic",), daemon=True).start()
+
+
 def stdin_listener():
     import sys
     for line in sys.stdin:
         cmd = line.strip().strip('"').lower()
         if cmd in ("cleanup", "clean", "junk"):
             threading.Thread(target=run_cleanup, args=("Home Assistant",), daemon=True).start()
+        elif cmd in ("predownload", "download", "core"):
+            threading.Thread(target=run_core_download, args=("Home Assistant",), daemon=True).start()
 
 
 def docker_row(c):
@@ -311,6 +425,10 @@ def slow_checks():
             if time.time() - last_db > checks.DB_SCAN_EVERY * 2 and options().get("database_scan", True):
                 last_db = time.time()
                 threading.Thread(target=checks.db_scan, daemon=True).start()
+            try:
+                core_check()
+            except Exception as e:  # noqa: BLE001
+                print("Core update check failed:", e, flush=True)
         time.sleep(600)
 
 
@@ -1057,6 +1175,8 @@ window.__hbAddon = "pi_health_monitor";
 <h2>Throttling / power</h2><div class="card" id="thr"></div>
 <h2>Junk cleanup</h2><div class="card" id="junk"><div class="sub">Clears Docker build leftovers, old add-on images and Alexa voice clips older than 30 days. Runs monthly from Home Assistant; this is the same thing now.</div>
 <div id="jlast" class="sub" style="margin:8px 0"></div><button id="jbtn" type="button">Clean now</button></div>
+<div id="cdlwrap" style="display:none"><h2>Core update download</h2><div class="card" id="cdl"><div class="sub" style="margin:0 0 8px">Downloads the next Home Assistant Core version now, so installing it later is quick. Needs Protection mode off, like Junk cleanup.</div>
+<div id="cmsg" style="margin:8px 0"></div><progress id="cprog" max="100" value="0" style="width:100%;display:none"></progress><button id="cbtn" type="button">Download update now</button></div></div>
 <h2 id="rt">Add-ons &amp; system (sorted by CPU)</h2>
 <div class="card wrap"><table><thead><tr><th>Name</th><th class="r">CPU</th><th class="r">RAM</th><th class="r">RAM %</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
@@ -1082,11 +1202,21 @@ function render(d){
  document.getElementById('rows').innerHTML=(d.addons.length?'':'<tr><td colspan="4" class="sub">'+(d.docker_error?'Docker API unavailable: '+d.docker_error:'No running containers')+'</td></tr>')+d.addons.map(a=>`<tr><td>${a.name}</td><td class="r" style="color:${col(a.cpu)}">${a.cpu}%</td><td class="r">${mb(a.mem)}</td><td class="r">${a.mem_pct}%</td></tr>`).join('');
  document.getElementById('st').textContent='updated '+new Date(d.ts*1000).toLocaleTimeString();
 }
-async function tick(){try{const d=await (await fetch('api/stats')).json();render(d);junk(d)}catch(e){document.getElementById('st').textContent='offline'}}
+async function tick(){try{const d=await (await fetch('api/stats')).json();render(d);junk(d);coredl(d)}catch(e){document.getElementById('st').textContent='offline'}}
 function junk(d){const c=d.cleanup||{},el=document.getElementById('jlast'),b=document.getElementById('jbtn');
  b.disabled=!!d.cleanup_running;b.textContent=d.cleanup_running?'Cleaning…':'Clean now';
  el.innerHTML=c.t?('Last run '+new Date(c.t*1000).toLocaleString()+' ('+(c.source||'')+'): freed <b>'+c.freed_text+'</b><br>'+(c.steps||[]).map(x=>'· '+x.replace(/</g,'&lt;')).join('<br>')):'Not run yet.';}
 document.getElementById('jbtn').onclick=async()=>{const b=document.getElementById('jbtn');b.disabled=true;b.textContent='Cleaning…';try{await fetch('api/cleanup',{method:'POST'})}catch(e){}setTimeout(tick,1500)};
+function coredl(d){const c=d.core_dl,w=document.getElementById('cdlwrap');if(!c||!c.latest&&!c.msg){w.style.display='none';return}w.style.display='';
+ const b=document.getElementById('cbtn'),p=document.getElementById('cprog'),m=document.getElementById('cmsg'),run=c.state==='running';
+ let t;if(run)t=c.msg||'Downloading…';else if(c.state==='error'||c.state==='done'||(c.state==='idle'&&c.msg))t=c.msg;
+ else if(!c.update_available)t='Home Assistant Core is up to date'+(c.current?' ('+c.current+')':'')+'.';
+ else if(c.present)t='<b>'+c.latest+'</b> is already downloaded. Update from Settings &gt; Updates.';
+ else t='Core <b>'+c.current+'</b> → <b>'+c.latest+'</b> is waiting. Not downloaded yet.';
+ m.innerHTML=(c.state==='error'?'<span style="color:#ff4d6d">':'')+(/<b>|&gt;/.test(t)?t:t.replace(/</g,'&lt;'))+(c.state==='error'?'</span>':'');
+ p.style.display=run?'':'none';p.value=c.pct||0;if(run)m.innerHTML+=' '+(c.pct||0)+'%';
+ b.disabled=run||!c.update_available||!!c.present;b.textContent=run?'Downloading…':(c.present?'Downloaded ✓':'Download update now');}
+document.getElementById('cbtn').onclick=async()=>{const b=document.getElementById('cbtn');b.disabled=true;try{await fetch('api/coredownload',{method:'POST'})}catch(e){}setTimeout(tick,1200)};
 const LV={ok:'#2ec4b6',warn:'#ffb703',bad:'#ff4d6d',unknown:'#888'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function spark(id,pts,i,fmt){const el=document.getElementById('sp-'+id),v=pts.map(p=>p[i]).filter(x=>x!=null);if(v.length<2){el.innerHTML='';document.getElementById('sl-'+id).textContent='collecting…';return}
@@ -1147,6 +1277,12 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True, "text": checks.ask_ai(str(options().get("ai_task_entity") or "").strip(), q)})
             except Exception as e:  # noqa: BLE001
                 return self.send_json({"ok": False, "error": str(e)})
+        if path.endswith("api/coredownload"):
+            if MODE != "supervisor":
+                return self.send_json({"error": "Only works as a Home Assistant add-on"}, 400)
+            threading.Thread(target=run_core_download, daemon=True).start()
+            time.sleep(0.3)
+            return self.send_json({"started": True})
         if self.path.split("?")[0].endswith("api/cleanup"):
             threading.Thread(target=run_cleanup, daemon=True).start()
             time.sleep(0.3)

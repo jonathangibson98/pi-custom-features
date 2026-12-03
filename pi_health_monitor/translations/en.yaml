@@ -9,3 +9,6 @@ configuration:
   ai_task_entity:
     name: AI for fix tips (optional)
     description: The AI Task entity used by "Ask AI what to fix". Leave empty to use the first one Home Assistant has.
+  predownload_core:
+    name: Download Core updates ahead of time
+    description: When a Home Assistant Core update comes out, download it in the background so installing it later is quick. Needs Protection mode off and about 2.5 GB free. You can also press Download update now on the page.
