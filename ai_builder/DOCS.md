@@ -400,6 +400,10 @@ An AI dashboard card creator. It sits beside Facts and uses the same AI Task as 
 
 **Live preview** shows the real card, drawn by Home Assistant, and follows your changes. If it says to open a dashboard first, do that once and come back. **See it on my dashboard** opens the hidden *Creator preview* copy of a view with your card in it. Show / hide cards are previewed as if switched on.
 
+### Adding other cards
+
+**Add from a dashboard** lists the cards on a view so you can add any of them. A rotating card whose items pile up on each other shares an animation name with another card on that view: open it and tap **Fix overlapping text**, then Save.
+
 ### Cards synced with your dashboards
 
 Cards on your dashboards that read a fact or announcement sensor are listed in **Cards** automatically and marked **Synced**. Dashboard changes arrive within about a minute, or when you open the tab. Pressing **Save** on a synced card replaces only that card on the dashboard, and keeps the previous version. If the card changed on the dashboard while you had it open, nothing is sent. A synced card has to stay a single card (not a stack). Deleting it in Cards leaves the dashboard alone. YAML-mode and automatic dashboards are not read.

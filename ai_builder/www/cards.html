@@ -726,9 +726,15 @@ window.__hbAddon = "ai_builder";
   <div id="v-lib" class="stack">
     <div class="row">
       <div class="grow"><h2>Your cards</h2><p class="dim small" id="libsub"></p></div>
+      <button class="btn" id="addfrom">Add from a dashboard</button>
       <button class="btn primary" id="newcard">New card</button>
     </div>
     <div id="libmsg" class="msg"></div>
+    <section class="card" id="addbox" hidden>
+      <label class="l" for="addview">Which dashboard and view?</label>
+      <select id="addview"></select>
+      <div id="addlist" class="stack" style="margin-top:10px"></div>
+    </section>
     <div id="cards"></div>
   </div>
 
