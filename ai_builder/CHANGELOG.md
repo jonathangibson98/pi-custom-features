@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.17.0 - 2026-12-03
+
+- **Size & look buttons in Cards.** Height, width, inside cushion, outside gap, corner roundness, content size, text alignment, colours, background strength and blur, border, shadow, scroll or cut off, and the title. Quick presets and Reset all. Needs card_mod (HACS).
+- **Preview on my dashboard.** See the card, with your theme and custom cards, on a hidden copy of the dashboard view you pick, sized for phone, tablet or TV. Your real dashboard is not changed.
+- **Start without AI** with a text, big value, entity list or tile card.
+
 ## 3.16.0 - 2026-12-03
 
 - **Your dashboard cards show up in Cards by themselves.** Any card on a dashboard that reads a sensor written by one of your facts or announcements is listed, marked **Synced**.

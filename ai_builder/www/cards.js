@@ -108,6 +108,7 @@ function drawCardSec() {
   $("#cardsec").hidden = !has; $("#prevsec").hidden = !has;
   $("#build").textContent = has ? "Build it again from scratch" : "Build the card";
   drawNotes();
+  if (window.designDraw) designDraw();
 }
 function openEditor(state, c) {
   cur = Object.assign({id: null, saved: false}, c);
@@ -204,6 +205,7 @@ $("#back").onclick = () => {
 
 const stateOut = () => ({name: E.name, request: E.request, entities: E.entities, toggle: E.toggle, style: E.style, yaml: $("#yaml").value, notes: E.notes, needs: E.needs, unknown: E.unknown, source: E.source, shape: E.shape, link: E.link});
 $("#save").onclick = async () => {
+  if (window.designFlush) await designFlush();
   E.name = $("#name").value.trim() || "My card"; E.yaml = $("#yaml").value;
   const b = $("#save"); b.disabled = true; say("Saving...");
   const r = await cd("library/save", {id: cur.id, name: E.name, state: stateOut()});
@@ -295,6 +297,7 @@ $("#preview").onclick = async () => {
 /* ---------- start ---------- */
 Promise.all([api("ann/options"), api("ann/entities").then(r => Array.isArray(r) ? r : []), loadMade()]).then(async ([o, e]) => {
   if (o && !o.error) S = o; ENT = e; setupNote(); await loadLib(); showView("lib");
+  if (window.restoreDraft) restoreDraft();
   await takeHandoff();
 });
 
