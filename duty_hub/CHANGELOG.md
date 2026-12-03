@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 - 2026-12-02
+
+- **Stuff to buy.** A new **Buy** tab for things you need and things you want. Add a name, an optional link (opens in a new tab) and an optional price. Tap **Got it** to tick one off, **Clear these** to tidy up.
+- **`sensor.stuff_to_buy`.** A second sensor whose state is a headline like `2 needs, 1 want`. The attributes keep them apart: `summary`, `needs`, `wants`, counts, totals, and `need_items` / `want_items` with the links. Ticked-off items are left out.
+- Links must be web addresses (`https://`). Anything else, like `javascript:`, is refused.
+
 ## 1.3.0 - 2026-12-02
 
 - **One sensor instead of eight.** Everything now lives on `sensor.duty_hub`: the state is a short headline (`1 overdue, 2 coming up`, or `All clear`) and the attributes hold the details.

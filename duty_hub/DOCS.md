@@ -18,6 +18,7 @@ Optional on any of them: a category, notes, and *remind me this many days ahead*
 - **Due**: everything that is waiting, grouped as Overdue, Today, Coming up, Later and No date.
 - **Money**: what you owe and what you are owed, grouped by person, with the totals and how much of each is paid.
 - **All**: search everything, filter by kind, and show finished items.
+- **Buy**: your shopping list, split into things you **need** and things you **want**. Each can have a link and a price.
 - **Settings**: reminders, calendars and the currency symbol.
 
 Tap a row to edit it. Delete asks you to tap twice.
@@ -75,6 +76,26 @@ For an AI announcement, hand it the summary:
 ```
 
 The sensor updates when you change something and at midnight. Older versions made eight separate entities; they are removed automatically when the add-on starts, so delete any dashboard cards or automations that used them.
+
+## Stuff to buy
+
+The **Buy** tab is a simple shopping list kept apart from your bills.
+
+- Tap **+**, choose **Need** or **Want**, give it a name, and optionally paste a link and a price. The link shows as a button on the row that opens the page in a new tab.
+- Tap **Got it** when you have bought it. It moves to a Got section; **Clear these** removes everything you have ticked off.
+- Tap a row to change or delete it.
+
+With MQTT it is also a second sensor, **`sensor.stuff_to_buy`**. Its state is a headline like `2 needs, 1 want` (or `Nothing to buy`), and the attributes keep needs and wants apart:
+
+| Attribute | Example |
+|---|---|
+| `summary` | `You need to buy: Air filters ($24.99), Dog food. You want to buy: Headphones ($199.00).` |
+| `needs` | `Air filters ($24.99), Dog food` (or `Nothing`) |
+| `wants` | `Headphones ($199.00)` (or `Nothing`) |
+| `need_count`, `want_count`, `need_total`, `want_total` | numbers |
+| `need_items`, `want_items` | lists of `name`, `price`, `link` and `notes` for dashboards and templates |
+
+Items you have ticked off are left out of the sensor. For an announcement use `{{ state_attr('sensor.stuff_to_buy', 'summary') }}`. Links are in the item lists rather than the spoken text, so they do not get read aloud.
 
 ## Backups
 
