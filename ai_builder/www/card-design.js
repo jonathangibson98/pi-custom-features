@@ -34,7 +34,7 @@
     if ($("#yaml").value !== before) return;
     if (!r.ok) { m.className = "msg bad"; m.textContent = r.error; return; }
     $("#yaml").value = E.yaml = r.yaml; E.needs = r.needs || [];
-    m.className = "msg ok"; m.textContent = "Applied. Press Preview to see it, Save to keep it.";
+    m.className = "msg ok"; m.textContent = "Applied. Save to keep it.";
     drawNotes(); markDirty();
   }
   function changed() {
@@ -95,11 +95,10 @@
       ...(r.views || []).map(v => el("option", {value: JSON.stringify({url: v.url, view: v.view})}, v.label)));
     if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
   }
-  let shown = null;
   window.designDraw = () => {
     const has = !!($("#yaml").value || "").trim();
     $("#designsec").hidden = !has; $("#dashsec").hidden = !has;
-    $("#dmsg").textContent = ""; $("#pvmsg").textContent = ""; $("#dframe").replaceChildren(); shown = null;
+    $("#dmsg").textContent = ""; $("#pvmsg").textContent = "";
     clearTimeout(timer); timer = null;
     if (has) { drawControls(); loadViews(); }
   };
@@ -111,19 +110,9 @@
     m.className = "msg"; m.textContent = "Putting it on the preview dashboard...";
     const r = await api("cards/dash_preview", {yaml: $("#yaml").value, id: cur.id, alone: w === "alone", where: w && w !== "alone" ? JSON.parse(w) : null});
     if (!r.ok) { m.className = "msg bad"; m.textContent = r.error; return null; }
-    m.className = "msg ok"; m.textContent = "Showing it below. If the box stays blank or asks you to log in, use Open full screen.";
+    m.textContent = "";
     return r.url;
   }
-  function frame(url) {
-    const [w, h] = $("#dscreen").value.split("x").map(Number), box = $("#dframe");
-    const wrap = el("div", {class: "box"}), f = el("iframe", {src: location.origin + url, title: "Dashboard preview"});
-    box.replaceChildren(wrap); wrap.append(f);
-    const scale = Math.min(1, wrap.clientWidth / w);
-    f.style.width = w + "px"; f.style.height = h + "px"; f.style.transform = "scale(" + scale + ")"; wrap.style.height = Math.round(h * scale) + "px";
-  }
-  $("#dprev").onclick = async () => { const url = await makePreview(); if (url) { shown = url; frame(url); } };
-  $("#dscreen").onchange = () => { if (shown) frame(shown); };
-  $("#dwhere").onchange = () => { if (shown) $("#dprev").click(); };
 
   /* Full screen moves Home Assistant to the preview, which closes this page, so the work in progress is parked first. */
   const KEY = "aib_card_draft";

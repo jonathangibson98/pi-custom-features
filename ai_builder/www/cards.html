@@ -16,8 +16,9 @@
   .dctl{margin:12px 0}
   .dctl .top{display:flex;justify-content:space-between;gap:8px}
   .dctl input[type=range]{width:100%}
-  #dframe .box{margin-top:12px;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-sm);position:relative}
-  #dframe iframe{border:0;transform-origin:0 0;display:block}
+  #livebox{position:sticky;top:60px;z-index:4;background:var(--bg,#111);padding:6px 0}
+  #lsize{max-width:170px}
+  #lstage{height:0;margin-top:6px;border:1px solid var(--line);border-radius:10px;box-sizing:content-box}
   .prevhead{display:flex;align-items:center;gap:8px;margin:12px 0 6px}
 </style>
 <!-- ha-mobile v1.0.0: copied from .shared/ha-mobile.css, edit it there -->
@@ -782,6 +783,18 @@ window.__hbAddon = "ai_builder";
         <p class="help">Uses the first entity you picked above. Then change it with the buttons below.</p>
       </section>
 
+      <div id="livebox" hidden>
+        <div class="row"><b class="grow">👀 Live preview</b>
+          <select id="lsize" aria-label="Preview width">
+            <option value="390">Phone width</option>
+            <option value="640">TV column</option>
+            <option value="1280">Full TV width</option>
+          </select>
+        </div>
+        <div id="lstage"></div>
+        <div class="msg" id="lmsg" role="status" aria-live="polite"></div>
+      </div>
+
       <section class="card" id="designsec" hidden>
         <div class="ch"><h2>🎛️ Size &amp; look</h2><p>Tap and slide. "As is" leaves that setting the way the card already has it. Needs card_mod from HACS.</p></div>
         <div id="dcontrols"></div>
@@ -789,22 +802,11 @@ window.__hbAddon = "ai_builder";
       </section>
 
       <section class="card" id="dashsec" hidden>
-        <div class="ch"><h2>📺 Preview on my dashboard</h2><p>Shows the card in a hidden copy of your dashboard. Your real one is not changed.</p></div>
+        <div class="ch"><h2>📺 See it on my dashboard</h2><p>Opens a hidden copy of your dashboard with this card in it. Your real one is not changed. Go back to keep editing.</p></div>
         <label class="l" for="dwhere">Where</label>
         <select id="dwhere"></select>
-        <label class="l" for="dscreen">Screen</label>
-        <select id="dscreen" style="max-width:260px">
-          <option value="390x844">Phone</option>
-          <option value="1180x820">Tablet</option>
-          <option value="1920x1080">TV (1080p)</option>
-          <option value="1280x720">TV (720p)</option>
-        </select>
-        <div class="row" style="margin-top:10px">
-          <button class="btn primary" id="dprev">Preview</button>
-          <button class="btn" id="dfull">Open full screen</button>
-        </div>
+        <div class="row" style="margin-top:10px"><button class="btn primary" id="dfull">Open full screen</button></div>
         <div class="msg" id="pvmsg" role="status" aria-live="polite"></div>
-        <div id="dframe"></div>
       </section>
 
       <section class="card" id="cardsec" hidden>
@@ -843,5 +845,6 @@ window.__hbAddon = "ai_builder";
 <script src="js-yaml.min.js"></script>
 <script src="cards.js"></script>
 <script src="card-design.js"></script>
+<script src="card-live.js"></script>
 </body>
 </html>
