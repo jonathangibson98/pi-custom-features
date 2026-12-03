@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.15.0 - 2026-12-02
+
+- **Speech time.** Announcements can now record how long the speaker spends *speaking*, instead of you watching the media player's playing state (which also counts music). In **Settings → Speech time**, tap **Create them for me** (or pick your own number helpers). Every announcement then saves the seconds it spoke to **Speech time last**, and adds them to **Speech time total**. Push your announcements again to start counting; ones already in Home Assistant keep working the old way until you do.
+- It times the speaker's text-to-speech audio only, so music on the same speaker is not counted. If a speaker does not report what it is playing, it falls back to its playing state while the announcement speaks.
+- The announcement now moves on as soon as the speech ends, instead of always waiting at least 15 seconds first. Alexa and phone outputs are not timed.
+
 ## 3.14.0 - 2026-12-02
 
 - **New Settings menu.** Everything that was tucked into the Settings tab of Announcements and Facts now has its own place at the end of the top menu: **General** (AI Task, speakers, phones, personalities, defaults, move settings), **Data sources** and **Facts** (where facts are saved, who is home, default rules). The Settings tab is gone from Announcements and Facts; changes made in Settings show up in the other pages by themselves.

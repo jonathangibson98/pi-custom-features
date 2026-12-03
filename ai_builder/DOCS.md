@@ -298,6 +298,13 @@ Each announcement has an optional **Run it automatically** section (step 6, or s
 **Save and push** then makes a second Home Assistant automation, `<script id>_auto`, that calls the announcement's script. The script is not changed, so your own automations that call it keep working.
 
 - If the announcement is still talking when the next trigger comes, the new trigger is skipped.
+
+### Speech time
+
+Settings → **Speech time** keeps two number helpers: **Speech time last** (how many seconds the most recent announcement spent speaking) and **Speech time total** (a running total). Tap **Create them for me**, or pick helpers you already have in the speaker settings. Push your announcements again so they start recording.
+
+It times the speaker's text-to-speech audio, not the media player's playing state, so music on the same speaker is not counted. If your speaker does not say what it is playing, it falls back to the playing state while the announcement speaks, which is still accurate when your music is paused for the announcement. Alexa and phone outputs are not timed. To see it on a dashboard or in history, use those two entities like any other number.
+
 - Untick **Run on a schedule** and push to remove the automation. Only automations this add-on made are ever removed.
 - **Show schedule YAML** beside the script shows what will be pushed.
 - Deleting an announcement also removes its schedule. **Duplicate** copies the settings with the schedule off.

@@ -527,6 +527,7 @@ function makeYaml(s0, o) {
   if (sp_on) y += `  - delay:\n      seconds: 3\n  - action: media_player.volume_set\n    target:\n      entity_id: ${A}\n    data:\n      volume_level: ${s.vol}\n`;
   if (tx) y += "  - alias: Save announcement " + (F ? "fields" : "text") + "\n    action: mqtt.publish\n    data:\n      topic: " + JSON.stringify(txtTopicOf(tx, s0.name || "Announcement")) + "\n      payload: '" + (F ? "{{ ann_fields | tojson }}" : "{{ speech }}") + "'\n";
   if (cardOn && s.cardWhen !== "start") y += cardStep("Show dashboard card");
+  if (sp_on) y += "  - variables:\n      deliver_t: \"{{ now().timestamp() }}\"\n";
   y += "  - alias: Deliver\n    parallel:\n";
   if (sp_on) y += `      - action: tts.speak\n        target:\n          entity_id: ${O.tts_entity}\n        data:\n          message: '{{ speech }}'\n          media_player_entity_id: ${A}\n`;
   if (al.length) y += "      - action: notify.alexa_media\n        data:\n          target:\n" + al.map(a => "            - " + a).join("\n") + "\n          message: '{{ speech }}'\n          data:\n            type: tts\n";
@@ -535,7 +536,18 @@ function makeYaml(s0, o) {
   if (ne.length) y += "      - action: notify.send_message\n        target:\n          entity_id:\n" + ne.map(a => "            - " + a).join("\n") + "\n        data:\n" + msg;
   ns.forEach(a => { y += "      - action: " + a + "\n        data:\n" + msg });
   if (!sp_on && !al.length && !nt.length) y += "      - delay:\n          seconds: 1\n";
-  if (sp_on) y += `  - delay:\n      seconds: 15\n  - wait_for_trigger:\n      - trigger: state\n        entity_id: ${A}\n        to:\n          - paused\n          - idle\n    timeout:\n      seconds: 120\n    continue_on_timeout: true\n  - delay:\n      seconds: 5\n`;
+  if (sp_on) {
+    /* Time only the speech. The speaker is "speaking" while it plays the text-to-speech audio (its media is a tts_proxy address), so music on the same speaker is not counted.
+       A player that does not report what it is playing falls back to its playing state. */
+    const SP = `is_state('${A}', 'playing') and 'tts' in (state_attr('${A}', 'media_content_id') | string)`, tm = !!O.speech_secs || !!O.speech_total;
+    y += `  - alias: Wait for the speech to start\n    wait_template: "{{ ${SP} }}"\n    timeout:\n      seconds: 20\n    continue_on_timeout: true\n`
+      + `  - variables:\n      speech_seen: "{{ wait.completed }}"\n      speech_t0: "{{ now().timestamp() if wait.completed else deliver_t }}"\n`
+      + `  - alias: Wait for the speech to finish\n    wait_template: "{{ not (${SP}) if speech_seen else not is_state('${A}', 'playing') }}"\n    timeout:\n      seconds: 120\n    continue_on_timeout: true\n`;
+    if (tm) y += `  - variables:\n      speech_secs: "{{ [now().timestamp() - speech_t0, 3600] | min | round(1) }}"\n`
+      + (O.speech_secs ? `  - alias: Save how long it spoke\n    action: input_number.set_value\n    target:\n      entity_id: ${O.speech_secs}\n    data:\n      value: "{{ speech_secs }}"\n` : "")
+      + (O.speech_total ? `  - alias: Add to total speaking time\n    action: input_number.set_value\n    target:\n      entity_id: ${O.speech_total}\n    data:\n      value: "{{ (states('${O.speech_total}') | float(0) + speech_secs) | round(1) }}"\n` : "");
+    y += `  - delay:\n      seconds: 5\n`;
+  }
   else if (al.length) y += "  - delay:\n      seconds: 40\n";
   if (speak && flag) y += `  - action: input_boolean.turn_off\n    target:\n      entity_id: ${flag}\n`;
   if (speak && s.pause && players.length) y += "  - if:\n      - condition: state\n        entity_id: " + players[0] + "\n        state: paused\n    then:\n      - action: media_player.media_play\n        target:\n          entity_id: " + players[0] + "\n";
@@ -912,7 +924,7 @@ function drawHelper() {
 /* ---------- settings ---------- */
 const FIELDS = {
   core: [["ai_task_entity", "AI Task", ["ai_task"], 0, "Writes the announcement text"], ["tts_entity", "Text-to-speech engine", ["tts"], 0, "Turns the text into speech"], ["speaker", "Main speaker", ["media_player"], 0, "Where speech plays"]],
-  more: [["alexa_targets", "Extra Alexa speakers", ["media_player"], 1, "Spoken through the alexa_media integration"], ["music_players", "Music players to pause", ["media_player"], 1, "Paused while it talks, resumed after"], ["talking_flag", "Talking flag", ["input_boolean"], 0, "Optional. Turned on while it talks"], ["personality_select", "Personality dropdown", ["input_select"], 0, "Optional. The dropdown that picks the personality. Use the buttons under Personalities below to create or update it"]],
+  more: [["alexa_targets", "Extra Alexa speakers", ["media_player"], 1, "Spoken through the alexa_media integration"], ["music_players", "Music players to pause", ["media_player"], 1, "Paused while it talks, resumed after"], ["talking_flag", "Talking flag", ["input_boolean"], 0, "Optional. Turned on while it talks"], ["speech_secs", "Last speech time", ["input_number"], 0, "Optional. Set to how many seconds the last announcement spent speaking (not music)"], ["speech_total", "Total speech time", ["input_number"], 0, "Optional. Running total of seconds spent speaking"], ["personality_select", "Personality dropdown", ["input_select"], 0, "Optional. The dropdown that picks the personality. Use the buttons under Personalities below to create or update it"]],
   phones: [["notify_targets", "Phone notifications", ["notify"], 1, 'Type or pick. Phones show as "service"']]
 };
 let PERS_OLD = [], SYNC_NOTE = "";  /* the personalities as last saved, and what the last automatic update said */
@@ -1017,6 +1029,15 @@ function drawSettings() {
     if (h) c.append(el("p", {class: "help"}, h));
   });
   fields(card("Voice and speakers", "The AI Task, text-to-speech engine and main speaker are required. The rest is optional."), [...FIELDS.core, ...FIELDS.more]);
+  const spc = card("Speech time", "Counts only the time the speaker spends speaking an announcement, not whether the media player is playing. Pick two number helpers above, or let this make them.");
+  const sm = el("p", {class: "help"}, S.speech_secs ? "Using " + S.speech_secs + (S.speech_total ? " and " + S.speech_total : "") + ". Push your announcements again to start counting." : "Not set up yet.");
+  spc.append(sm, el("div", {class: "row", style: "margin-top:8px"}, el("button", {class: "btn good", onclick: async ev => {
+    const b = ev.target; b.disabled = true; sm.textContent = "Making them...";
+    const r = await ann("speech_helpers", {}); b.disabled = false;
+    if (r.made) { Object.assign(S, r.made); }
+    sm.className = "help" + (r.ok ? "" : " bad"); sm.textContent = r.ok ? "Made " + r.made.speech_secs + " and " + r.made.speech_total + " and picked them. Push your announcements again to start counting." : (r.error || "Could not make them.");
+    if (r.ok) drawSettings();
+  }}, S.speech_secs ? "Make any that are missing" : "Create them for me")));
   fields(card("Phones"), FIELDS.phones);
 
   const sp = card("Personalities", "Each one is a voice an announcement can use. Add your own, edit the wording, or remove the ones you don't want. Default has no special personality and always stays.");

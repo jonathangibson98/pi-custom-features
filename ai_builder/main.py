@@ -1180,7 +1180,7 @@ async def delete_template(request):
 # Ported from the standalone Announcement Maker add-on. Everything lives under /api/ann/.
 ANN_DEFAULTS = {
     "ai_task_entity": "", "helper_ai_task_entity": "", "tts_entity": "", "speaker": "", "alexa_targets": [],
-    "notify_targets": [], "music_players": [], "talking_flag": "", "personality_select": "", "household_context": "",
+    "notify_targets": [], "music_players": [], "talking_flag": "", "speech_secs": "", "speech_total": "", "personality_select": "", "household_context": "",
     "combined_info_entity": "", "combined_info_attribute": "", "locations_entity": "", "weather_entity": "",
     "inside_temp_entity": "", "news_entity": "", "calendar_entities": [], "todo_entity": "", "trash_entity": "",
     "custom_sources": [], "sources": None, "default_volume": 70, "default_length": 1000,
@@ -1513,6 +1513,32 @@ async def ann_card_switch(request):
         return web.json_response({"ok": True, "entity": ent, "message": "Made %s and picked it. Point your dashboard card at it." % ent})
     except Exception as e:  # noqa: BLE001 - report anything that goes wrong talking to Home Assistant
         return web.json_response({"ok": False, "error": "Could not reach Home Assistant: %s" % e})
+
+
+async def ann_speech_helpers(request):
+    """Make the two number helpers that hold speaking time: the last announcement's seconds and a running total."""
+    app = request.app
+    made, errs = {}, []
+    for key, name, mx in (("speech_secs", "Speech time last", 3600), ("speech_total", "Speech time total", 100000000)):
+        ent = "input_number." + slug(name)
+        try:
+            st, state = await ha(app, "GET", "/states/" + ent)
+            if st == 200 and isinstance(state, dict):
+                made[key] = ent
+                continue
+            r = await ws_call(app, {"type": "input_number/create", "name": name, "icon": "mdi:account-voice", "min": 0, "max": mx,
+                                    "step": 0.1, "mode": "box", "unit_of_measurement": "s", "initial": 0})
+            if not r.get("success"):
+                errs.append((r.get("error") or {}).get("message", "Home Assistant would not create %s." % name))
+                continue
+            made[key] = await ann_registry_entity(app, (r.get("result") or {}).get("id") or slug(name), "input_number")
+        except Exception as e:  # noqa: BLE001 - report anything that goes wrong talking to Home Assistant
+            errs.append("Could not reach Home Assistant: %s" % e)
+    if made:
+        saved = load_json(ANN_SETTINGS, {})
+        saved.update(made)
+        save_json(ANN_SETTINGS, saved)
+    return web.json_response({"ok": len(made) == 2 and not errs, "made": made, "error": "; ".join(errs)})
 
 
 async def ann_test_status(request):
@@ -4667,6 +4693,7 @@ def main():
         web.post("/api/ann/push", ann_push),
         web.post("/api/ann/run", ann_run),
         web.post("/api/ann/card_switch", ann_card_switch),
+        web.post("/api/ann/speech_helpers", ann_speech_helpers),
         # facts
         web.get("/api/facts/options", fact_options),
         web.get("/api/facts/test", fact_test_status),
