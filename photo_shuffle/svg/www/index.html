@@ -805,6 +805,8 @@ window.__hbAddon = "photo_shuffle";
   <div id="prevbox"><img id="prev"></div>
   <label>File name</label>
   <input type="text" id="fname" placeholder="my_icon" autocapitalize="off" autocorrect="off">
+  <label for="folder">Save to</label>
+  <select id="folder"></select>
   <div class="row">
     <button id="bSave">Save locally</button>
     <button id="bDl" class="alt">Download</button>
@@ -841,7 +843,12 @@ fetch('./api/svg/settings').then(r=>r.json()).then(c=>{
   shape=c.crop_shape==='none'?'full':c.crop_shape;
   $('mode').value=c.default_mode;$('detail').value=c.default_detail;$('dv').textContent=c.default_detail;
   $('enh').checked=c.auto_enhance;markShape();
-  $('saveinfo').innerHTML='Save locally puts files in <b>'+c.output_path+'</b>. Anything you do not save is auto-kept in <b>'+c.temp_path+'</b>.';
+  const sel=$('folder'),list=c.save_paths||[c.output_path];
+  sel.replaceChildren(...list.map(p=>new Option(p,p)));
+  let last='';try{last=localStorage.getItem('svg_save_folder')||''}catch(e){}
+  if(list.includes(last))sel.value=last;
+  sel.onchange=()=>{try{localStorage.setItem('svg_save_folder',sel.value)}catch(e){}};
+  $('saveinfo').innerHTML='Save locally puts files in the folder picked under <b>Save to</b>. Anything you do not save is auto-kept in <b>'+c.temp_path+'</b>.';
 }).catch(()=>{});
 
 /* ---------- crop editor ---------- */
@@ -1045,12 +1052,12 @@ async function act(kind){
   try{
     let saved=null;
     if(kind!=='dl'){
-      const r=await fetch('./api/svg/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:cur.id,name})});
+      const r=await fetch('./api/svg/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:cur.id,name,folder:$('folder').value})});
       if(!r.ok){$('rmsg').textContent='Save failed: '+await r.text();return}
       saved=await r.json();
     }
     if(kind!=='save')download(saved?saved.file_name.replace(/\.svg$/i,''):name);
-    $('rmsg').textContent=kind==='dl'?'Downloaded. The auto-saved temp copy stays in the temp folder.':kind==='save'?('Saved to '+saved.saved_path):('Saved to '+saved.saved_path+' and downloaded.');
+    $('rmsg').textContent=kind==='dl'?'Downloaded. The auto-saved temp copy stays in the temp folder.':kind==='save'?('Saved to '+saved.saved_path+(saved.url?' (Home Assistant URL: '+saved.url+')':'')):('Saved to '+saved.saved_path+' and downloaded.');
   }catch(e){$('rmsg').textContent='Error: '+e}
   finally{['bSave','bDl','bBoth'].forEach(i=>$(i).disabled=false)}
 }
