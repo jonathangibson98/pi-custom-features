@@ -22,7 +22,7 @@ try:
 except Exception:  # paho missing: MQTT is skipped, everything else still works
     paho = None
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 API = "http://supervisor/core/api"
 SUPERVISOR = "http://supervisor"
@@ -47,7 +47,7 @@ INGRESS_OK = {"172.30.32.2", "127.0.0.1", "::1"}
 
 lock = threading.RLock()
 app = Flask(__name__)
-data = {"items": [], "settings": dict(engine.DEFAULT_SETTINGS), "cal_done": {}, "cal_hidden": {}}
+data = {"items": [], "settings": dict(engine.DEFAULT_SETTINGS), "cal_done": {}, "cal_hidden": {}, "cal_amounts": {}}
 cal = {"events": [], "t": 0.0, "error": "", "last": "", "busy": False}  # calendar events read from Home Assistant
 _tz = {"zone": None, "t": 0.0}
 mq = {"client": None, "ready": False, "last": None, "disc_cur": None}
@@ -70,7 +70,7 @@ def load():
     if isinstance(d.get("settings"), dict):
         s.update({k: v for k, v in d["settings"].items() if k in s})
     data["items"], data["settings"] = items, s
-    for k in ("cal_done", "cal_hidden"):
+    for k in ("cal_done", "cal_hidden", "cal_amounts"):
         data[k] = d[k] if isinstance(d.get(k), dict) else {}
 
 
@@ -78,7 +78,8 @@ def save():
     tmp = STORE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"version": 1, "items": data["items"], "settings": data["settings"],
-                   "cal_done": data["cal_done"], "cal_hidden": data["cal_hidden"]}, f, indent=1)
+                   "cal_done": data["cal_done"], "cal_hidden": data["cal_hidden"],
+                   "cal_amounts": data["cal_amounts"]}, f, indent=1)
     os.replace(tmp, STORE)
 
 
@@ -160,7 +161,7 @@ def refresh_calendars():
             cal["last"] = local_now().isoformat(timespec="seconds")
             cal["t"] = time.time()
             cutoff = (t - timedelta(days=s["cal_lookback"] + 120)).isoformat()  # forget old paid / hidden marks
-            for k in ("cal_done", "cal_hidden"):
+            for k in ("cal_done", "cal_hidden", "cal_amounts"):
                 data[k] = {key: v for key, v in data[k].items() if str(v.get("due", "9999") if isinstance(v, dict) else v) >= cutoff}
             save()
     finally:
@@ -168,12 +169,25 @@ def refresh_calendars():
     publish_state()
 
 
+def series_key(ev):
+    return "s|%s|%s" % (ev["entity"], ev["title"].strip().lower())
+
+
+def eff_amount(ev):
+    """The amount to use for an event: set for just that date, else set for every event with its title on that
+    calendar, else the one written in the event."""
+    for k in ("e|" + ev["key"], series_key(ev)):
+        if k in data["cal_amounts"]:
+            return float(data["cal_amounts"][k]["amount"])
+    return ev["amount"]
+
+
 def calendar_items():
     out = []
     for ev in cal["events"]:
         if ev["key"] in data["cal_hidden"]:
             continue
-        out.append(engine.calendar_item(ev, ev["kind"], data["cal_done"].get(ev["key"])))
+        out.append(engine.calendar_item(dict(ev, amount=eff_amount(ev)), ev["kind"], data["cal_done"].get(ev["key"])))
     return out
 
 
@@ -198,7 +212,7 @@ def cal_action(item_id, what, body=None):
             amt = body.get("amount")
             try:
                 on = engine.parse_date(body.get("date")) if body.get("date") else today()
-                amount = ev["amount"] if amt in (None, "") else engine.money(amt, "Payment")
+                amount = eff_amount(ev) if amt in (None, "") else engine.money(amt, "Payment")
             except ValueError as e:
                 return err(str(e))
             if item_id[4:] in data["cal_done"]:
@@ -209,6 +223,22 @@ def cal_action(item_id, what, body=None):
                 return err("That one is not done")
         elif what == "hide":
             data["cal_hidden"][item_id[4:]] = ev["due"]
+        elif what == "amount":
+            body = body or {}
+            if ev["kind"] != "bill":
+                return err("Only bills have an amount")
+            key = ("e|" + ev["key"]) if body.get("only_this") else series_key(ev)
+            raw = body.get("amount")
+            if raw in (None, ""):
+                data["cal_amounts"].pop(key, None)
+            else:
+                try:
+                    amount = engine.money(raw, "Amount")
+                except ValueError as e:
+                    return err(str(e))
+                if key not in data["cal_amounts"] and len(data["cal_amounts"]) >= 500:
+                    return err("That is the most amounts this add-on keeps (500)")
+                data["cal_amounts"][key] = {"amount": amount, "due": ev["due"]} if body.get("only_this") else {"amount": amount}
         changed()
     return jsonify({"ok": True})
 
@@ -380,6 +410,13 @@ def api_reopen(item_id):
     if item_id.startswith("cal:"):
         return cal_action(item_id, "reopen")
     return act(item_id, engine.reopen)
+
+
+@app.post("/api/items/<item_id>/amount")
+def api_cal_amount(item_id):
+    if not item_id.startswith("cal:"):
+        return err("Edit this one with its Edit button")
+    return cal_action(item_id, "amount", request.get_json(force=True, silent=True))
 
 
 @app.post("/api/items/<item_id>/hide")

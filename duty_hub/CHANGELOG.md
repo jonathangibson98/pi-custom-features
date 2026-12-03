@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 - 2026-12-02
+
+- **Set the amount of a calendar bill in Duty Hub.** Tap a bill that came from a calendar and type its Amount, so your calendar doesn't need the amounts in the titles.
+  - It applies to every event with that name on that calendar, so set "Electric" once and every month's Electric bill has it.
+  - Tick *Only for this date* to change just one. Clear the box to go back to the amount in the title (if any).
+  - Marking a bill paid uses this amount unless you type a different one, so a bill that changes each month can be paid for what it really cost.
+
 ## 1.1.0 - 2026-12-02
 
 - **Add your bills calendar.** In Settings, under Calendars, pick any Home Assistant calendar entity (the list is filled in for you). Its events show up as bills in Due and All, count in the reminders and the sensors, and can be marked paid.

@@ -936,11 +936,17 @@ function calSheet(it){
   editing={id:it.id};
   const k=S.kinds[it.kind];
   openSheet(`<h3>${esc(it.title)}</h3><div class="sub">From the calendar ${esc(it.category)} · ${esc(dstr(it.due))} · ${esc(when(it))}</div>
-   ${it.amount?`<div class="card"><b>${money(it.amount)}</b></div>`:""}${it.notes?`<div class="card" style="white-space:pre-wrap">${esc(it.notes)}</div>`:""}
+   ${it.kind==="bill"?`<label for="c-amt">Amount</label><input id="c-amt" inputmode="decimal" placeholder="0.00" value="${it.amount||""}">
+   <div class="chk"><input type="checkbox" id="c-one"><label for="c-one">Only for ${esc(dstr(it.due))}</label></div>
+   <div class="hint">Otherwise this amount is used for every “${esc(it.title)}” on this calendar, including future ones. Clear it to go back to the amount in the title.</div>
+   <div class="acts" style="margin-top:8px"><button type="button" id="c-saveamt">Save amount</button></div>`:""}${it.notes?`<div class="card" style="white-space:pre-wrap">${esc(it.notes)}</div>`:""}
    <div class="hint">This comes from your calendar. To change it, change it there. Marking it paid only happens in Duty Hub.</div>
    <div class="acts">${it.state==="done"?`<button class="p" data-act="reopen" data-id="${it.id}">Reopen</button>`:`<button class="p" data-act="pay" data-id="${it.id}">${it.kind==="task"?"Done":"Paid"}</button>`}
    <button data-act="hide" data-id="${it.id}">Hide this one</button><button id="c-close">Close</button></div>`);
   $("#c-close").onclick=closeSheet;
+  const sa=$("#c-saveamt");if(sa)sa.onclick=async()=>{
+    const r=await api("items/"+it.id+"/amount","POST",{amount:$("#c-amt").value,only_this:$("#c-one").checked});
+    if(r.error){toast(r.error);return}closeSheet();toast("Amount saved");load()};
 }
 function sheetKind(kind){
   const k=S.kinds[kind];
