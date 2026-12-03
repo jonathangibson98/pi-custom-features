@@ -777,6 +777,7 @@ window.__hbAddon = "duty_hub";
   <div class="chk" style="margin:0 0 10px"><input type="checkbox" id="showdone"><label for="showdone">Show finished</label></div>
   <div id="alllist" class="list"></div>
  </section>
+ <section id="v-buy" class="pg hid"></section>
  <section id="v-set" class="pg hid"></section>
 </main>
 <button class="p fab" id="fab" aria-label="Add">+</button>
@@ -791,7 +792,7 @@ window.__hbAddon = "duty_hub";
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let S=null, view="due", kindFilter="", editing=null, svcLoaded=false, calLoaded=false, setDrawn=false, CALS=[];
-const TABS=[["due","📅","Due"],["money","💵","Money"],["all","🗂️","All"],["set","⚙️","Settings"]];
+const TABS=[["due","📅","Due"],["money","💵","Money"],["buy","🛒","Buy"],["all","🗂️","All"],["set","⚙️","Settings"]];
 const PRESETS={none:["Does not repeat",{unit:"none",every:1}],day1:["Every day",{unit:"day",every:1}],week1:["Every week",{unit:"week",every:1}],week2:["Every 2 weeks",{unit:"week",every:2}],month1:["Every month",{unit:"month",every:1}],month3:["Every 3 months",{unit:"month",every:3}],year1:["Every year",{unit:"year",every:1}],custom:["Custom…",null]};
 
 async function api(path,method,body){
@@ -830,7 +831,7 @@ function nav(){
 function render(){
   if(!S)return;
   nav();stats();
-  if(view==="due")renderDue();else if(view==="money")renderMoney();else if(view==="all")renderAll();else if(!setDrawn)renderSet();
+  if(view==="due")renderDue();else if(view==="money")renderMoney();else if(view==="all")renderAll();else if(view==="buy")renderBuy();else if(!setDrawn)renderSet();
 }
 function stats(){
   const m=S.summary,t=[];
@@ -890,6 +891,43 @@ function renderMoney(){
   if(b)h+=`<h2>I owe<em>${money(S.summary.i_owe_total)}</em></h2>${b}`;
   if(a&&b)h+=`<h2>Net<em>${money(S.summary.net_owed)}</em></h2><div class="hint">Positive means people owe you more than you owe.</div>`;
   $("#v-money").innerHTML=h||'<div class="empty">No one owes you and you owe no one.<br>Tap <b>+</b> to add money you owe or are owed.</div>';
+}
+/* ---------- stuff to buy ---------- */
+function buyRow(b){
+  const host=b.link?(()=>{try{return new URL(b.link).hostname.replace(/^www\./,"")}catch(e){return "link"}})():"";
+  const sub=[b.price?money(b.price):"",b.notes].filter(Boolean).join(" · ");
+  const lnk=b.link?`<a class="btn s" href="${esc(b.link)}" target="_blank" rel="noopener noreferrer" data-keep="1" aria-label="Open the link for ${esc(b.name)}">${esc(host)} ↗</a>`:"";
+  return `<div class="row ${b.got?"done":""}" data-act="buyedit" data-id="${b.id}"><div class="mid"><b>${esc(b.name)}</b><small>${esc(sub||" ")}</small></div>${lnk}<button class="s ${b.got?"":"p"}" data-act="buygot" data-id="${b.id}" data-got="${b.got?0:1}">${b.got?"Put back":"Got it"}</button></div>`;
+}
+function renderBuy(){
+  const B=S.buy||[],open_=B.filter(b=>!b.got),got=B.filter(b=>b.got);
+  const tot=l=>l.reduce((a,b)=>a+(b.price||0),0);
+  const sec=(w,title)=>{const l=open_.filter(b=>b.want===w);return l.length?`<h2>${title}<em>${tot(l)?money(tot(l)):""}</em></h2><div class="list">${l.map(buyRow).join("")}</div>`:""};
+  let h=sec("need","Need")+sec("want","Want");
+  if(got.length)h+=`<h2>Got<em><a href="#" data-act="buyclear">Clear these</a></em></h2><div class="list">${got.map(buyRow).join("")}</div>`;
+  $("#v-buy").innerHTML=h||'<div class="empty">Nothing on the list.<br>Tap <b>+</b> to add something you need or want to buy.</div>';
+}
+function buySheet(b,which){
+  const isNew=!b;
+  b=b||{name:"",want:which||"need",link:"",price:"",notes:""};
+  editing={buy:true,id:b.id||null,want:b.want};
+  openSheet(`<h3>${isNew?"Add to Stuff to buy":"Edit"}</h3><form id="bf" autocomplete="off">
+   <label>Is it a need or a want?</label><div class="seg" id="bsel"><button type="button" data-w="need" class="${b.want==="need"?"on":""}">Need</button><button type="button" data-w="want" class="${b.want==="want"?"on":""}">Want</button></div>
+   <label for="b-name">Name</label><input id="b-name" maxlength="120" placeholder="Air filters" value="${esc(b.name)}">
+   <label for="b-link">Link (optional)</label><input id="b-link" type="url" inputmode="url" maxlength="500" placeholder="https://" autocapitalize="off" value="${esc(b.link)}">
+   <label for="b-price">Price (optional)</label><input id="b-price" inputmode="decimal" placeholder="0.00" value="${b.price?esc(b.price):""}">
+   <label for="b-notes">Notes (optional)</label><textarea id="b-notes" maxlength="1000">${esc(b.notes)}</textarea>
+   <div class="msg" id="msg"></div>
+   <div class="acts"><button class="p" type="submit">${isNew?"Add":"Save"}</button><button type="button" id="b-cancel">Cancel</button></div>
+   ${isNew?"":`<div class="acts"><button type="button" id="b-del">Delete</button></div>`}</form>`);
+  $("#b-cancel").onclick=closeSheet;
+  $("#bsel").onclick=e=>{const x=e.target.closest("[data-w]");if(!x)return;editing.want=x.dataset.w;$$("#bsel button").forEach(y=>y.classList.toggle("on",y===x))};
+  $("#bf").onsubmit=async ev=>{ev.preventDefault();
+    const body={want:editing.want,name:$("#b-name").value,link:$("#b-link").value,price:$("#b-price").value,notes:$("#b-notes").value};
+    const r=b.id?await api("buy/"+b.id,"PUT",body):await api("buy","POST",body);
+    if(r.error){$("#msg").textContent=r.error;return}
+    closeSheet();toast("Saved");load()};
+  const del=$("#b-del");if(del)del.onclick=async()=>{if(del.dataset.sure){const r=await api("buy/"+b.id,"DELETE");if(r.error){toast(r.error);return}closeSheet();toast("Deleted");load()}else{del.dataset.sure=1;del.textContent="Tap again to delete"}};
 }
 function renderAll(){
   const q=$("#q").value.trim().toLowerCase(),sd=$("#showdone").checked;
@@ -1004,7 +1042,7 @@ function renderSet(){
    <h2>Money</h2><div class="card"><label for="s-sym" style="margin-top:0">Currency symbol</label><input id="s-sym" maxlength="4" value="${esc(s.symbol)}" style="max-width:120px"><div class="hint">Shown in the app, in reminders and in the Home Assistant sensor.</div></div>
    <div class="msg" id="smsg"></div>
    <div class="acts"><button class="p" id="s-save">Save settings</button><button id="s-test">Send a test reminder</button></div>
-   <h2>Home Assistant sensor</h2><div class="card hint" style="margin:0 0 10px">${S.mqtt?"Connected over MQTT. ":"Not connected to MQTT yet. "}One entity, <b>sensor.duty_hub</b>. Its state is a short headline like “1 overdue, 2 coming up”, and its attributes hold the details in plain words (<b>summary</b>, <b>overdue</b>, <b>due_today</b>, <b>coming_up</b>, <b>next_due</b>, <b>you_owe</b>, <b>owed_to_you</b>) plus numbers and item lists. Read <b>summary</b> in an announcement.</div>
+   <h2>Home Assistant sensor</h2><div class="card hint" style="margin:0 0 10px">${S.mqtt?"Connected over MQTT. ":"Not connected to MQTT yet. "}One entity, <b>sensor.duty_hub</b>. Its state is a short headline like “1 overdue, 2 coming up”, and its attributes hold the details in plain words (<b>summary</b>, <b>overdue</b>, <b>due_today</b>, <b>coming_up</b>, <b>next_due</b>, <b>you_owe</b>, <b>owed_to_you</b>) plus numbers and item lists. Read <b>summary</b> in an announcement. Your shopping list is a second sensor, <b>sensor.stuff_to_buy</b>, with <b>needs</b> and <b>wants</b> kept apart.</div>
    <div style="text-align:center;margin:20px 0"><a class="btn" href="backups">💾 Backups</a></div>
    <div class="hint" style="text-align:center">Duty Hub ${esc(S.version)}</div>`;
   setDrawn=true;CALS=JSON.parse(JSON.stringify(s.calendars||[]));drawCals();
@@ -1034,7 +1072,11 @@ async function saveSettings(quiet){
 document.addEventListener("click",e=>{
   const v=e.target.closest("[data-view]");if(v){view=v.dataset.view;setDrawn=false;render();window.scrollTo(0,0);return}
   const kd=e.target.closest("[data-kind]");if(kd){kindFilter=kd.dataset.kind;renderAll();return}
+  if(e.target.closest("[data-keep]"))return;
   const a=e.target.closest("[data-act]");if(!a||!S)return;
+  if(a.dataset.act==="buyedit"){const b=(S.buy||[]).find(x=>x.id===a.dataset.id);if(b)buySheet(b);return}
+  if(a.dataset.act==="buygot"){e.stopPropagation();api("buy/"+a.dataset.id+"/got","POST",{got:a.dataset.got==="1"}).then(r=>{toast(r.error||(a.dataset.got==="1"?"Ticked off ✓":"Put back"));load()});return}
+  if(a.dataset.act==="buyclear"){e.preventDefault();api("buy/clear_got","POST").then(()=>{toast("Cleared");load()});return}
   const it=S.items.find(i=>i.id===a.dataset.id);
   if(a.dataset.act==="pay"){e.stopPropagation();if(it)paySheet(it)}
   else if(a.dataset.act==="edit"){if(it)(it.source==="calendar"?calSheet(it):editSheet(it))}
@@ -1042,7 +1084,7 @@ document.addEventListener("click",e=>{
   else if(a.dataset.act==="reopen"){e.stopPropagation();api("items/"+a.dataset.id+"/reopen","POST").then(r=>{toast(r.error||"Reopened");load()})}
   else if(a.dataset.act==="skip"){api("items/"+a.dataset.id+"/skip","POST").then(r=>{if(r.error)toast(r.error);else{closeSheet();toast("Skipped");load()}})}
 });
-$("#fab").onclick=()=>editSheet(null,view==="money"?"i_owe":"bill");
+$("#fab").onclick=()=>view==="buy"?buySheet(null,"need"):editSheet(null,view==="money"?"i_owe":"bill");
 $("#shade").onclick=closeSheet;
 $("#q").oninput=renderAll;$("#showdone").onchange=renderAll;
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet()});

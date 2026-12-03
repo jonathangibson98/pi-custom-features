@@ -541,3 +541,89 @@ def friendly(items, today, settings):
         "coming_up_items": [entry(v) for v in soon][:25],
     }
     return {"state": state[:250], "attributes": attrs}
+
+
+# ------------------------------------------------------------------ stuff to buy
+# A separate, simple list: things you need and things you want, each with an optional link and price.
+BUY_WHEN = ("need", "want")
+MAX_BUY = 500
+LINK_RE = re.compile(r"^https?://[^\s<>\"']+$", re.I)
+
+
+def clean_buy(raw, existing=None, now_iso=""):
+    """A new thing to buy or an edited one. Raises ValueError with a message to show."""
+    if not isinstance(raw, dict):
+        raise ValueError("Bad request")
+    old = existing or {}
+    which = raw.get("want", old.get("want"))
+    if which not in BUY_WHEN:
+        raise ValueError("Pick need or want")
+    name = str(raw.get("name") or "").strip()
+    if not name:
+        raise ValueError("Give it a name")
+    if len(name) > 120:
+        raise ValueError("That name is too long (120 letters at most)")
+    link = str(raw.get("link") or "").strip()
+    if link and "://" not in link:
+        if re.match(r"^[a-z][a-z0-9+.-]*:(?!\d)", link, re.I):  # javascript:, data:, mailto: ... are not shop links
+            raise ValueError("That link does not look right. It should start with https://")
+        link = "https://" + link
+    if link and (len(link) > 500 or not LINK_RE.match(link)):
+        raise ValueError("That link does not look right. It should start with https://")
+    price = raw.get("price")
+    if price in (None, ""):
+        price = 0.0
+    else:
+        try:
+            price = float(str(price).replace(",", "").lstrip("$€£ "))
+        except ValueError:
+            raise ValueError("Price must be a number") from None
+        if not math.isfinite(price) or price < 0 or price > 100000000:
+            raise ValueError("Price must be a positive number")
+        price = round(price, 2)
+    got = bool(raw.get("got", old.get("got", False)))
+    return {"id": old.get("id") or uuid.uuid4().hex[:12], "name": name, "want": which, "link": link, "price": price,
+            "notes": str(raw.get("notes") or "").strip()[:1000], "got": got,
+            "got_on": (old.get("got_on") or now_iso[:10]) if got else "",
+            "created": old.get("created") or now_iso}
+
+
+def buy_sort(items):
+    return sorted(items, key=lambda b: (b["got"], b["name"].lower()))
+
+
+def buy_line(b, symbol):
+    return "%s (%s)" % (b["name"], fmt_money(b["price"], symbol)) if b["price"] else b["name"]
+
+
+def buy_sensor(items, settings):
+    """What the Stuff to buy sensor says, as {"state": headline, "attributes": {...}}: needs and wants kept apart."""
+    sym = settings.get("symbol", "$")
+    open_ = [b for b in items if not b.get("got")]
+    groups = {w: buy_sort([b for b in open_ if b["want"] == w]) for w in BUY_WHEN}
+
+    def count(n, word):
+        return "%d %s%s" % (n, word, "" if n == 1 else "s")
+
+    def entry(b):
+        return {"name": b["name"], "price": fmt_money(b["price"], sym) if b["price"] else None, "link": b["link"] or None,
+                "notes": b["notes"] or None}
+
+    def text(vs):
+        return ", ".join(buy_line(b, sym) for b in vs) if vs else "Nothing"
+
+    n, w = groups["need"], groups["want"]
+    bits = [count(len(n), "need")] if n else []
+    if w:
+        bits.append(count(len(w), "want"))
+    parts = []
+    if n:
+        parts.append("You need to buy: %s." % text(n))
+    if w:
+        parts.append("You want to buy: %s." % text(w))
+    total = lambda vs: round(sum(b["price"] for b in vs), 2)
+    return {"state": ", ".join(bits) if bits else "Nothing to buy", "attributes": {
+        "summary": " ".join(parts) or "Nothing to buy.",
+        "needs": text(n), "wants": text(w),
+        "need_count": len(n), "want_count": len(w), "need_total": total(n), "want_total": total(w),
+        "need_items": [entry(b) for b in n][:50], "want_items": [entry(b) for b in w][:50]}}

@@ -22,7 +22,7 @@ try:
 except Exception:  # paho missing: MQTT is skipped, everything else still works
     paho = None
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 API = "http://supervisor/core/api"
 SUPERVISOR = "http://supervisor"
@@ -41,16 +41,17 @@ BACKUP = addon_backup.Backup("duty_hub", "Duty Hub", VERSION, [("data", DATA_DIR
 
 AVAIL = "duty_hub/status"
 STATE_TOPIC = "duty_hub/state"
+BUY_TOPIC = "duty_hub/buy"
 DEVICE = {"identifiers": ["duty_hub"], "name": "Duty Hub", "manufacturer": "jonathangibson98",
           "model": "Responsibilities", "sw_version": VERSION}
 INGRESS_OK = {"172.30.32.2", "127.0.0.1", "::1"}
 
 lock = threading.RLock()
 app = Flask(__name__)
-data = {"items": [], "settings": dict(engine.DEFAULT_SETTINGS), "cal_done": {}, "cal_hidden": {}, "cal_amounts": {}}
+data = {"items": [], "buy": [], "settings": dict(engine.DEFAULT_SETTINGS), "cal_done": {}, "cal_hidden": {}, "cal_amounts": {}}
 cal = {"events": [], "t": 0.0, "error": "", "last": "", "busy": False}  # calendar events read from Home Assistant
 _tz = {"zone": None, "t": 0.0}
-mq = {"client": None, "ready": False, "last": None}
+mq = {"client": None, "ready": False, "last": None, "last_buy": None}
 retry = {"at": 0.0}  # when a failed reminder may be tried again
 
 
@@ -70,6 +71,8 @@ def load():
     if isinstance(d.get("settings"), dict):
         s.update({k: v for k, v in d["settings"].items() if k in s})
     data["items"], data["settings"] = items, s
+    data["buy"] = [b for b in d.get("buy", []) if isinstance(b, dict) and b.get("want") in engine.BUY_WHEN and b.get("name")] \
+        if isinstance(d.get("buy"), list) else []
     for k in ("cal_done", "cal_hidden", "cal_amounts"):
         data[k] = d[k] if isinstance(d.get(k), dict) else {}
 
@@ -77,7 +80,7 @@ def load():
 def save():
     tmp = STORE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"version": 1, "items": data["items"], "settings": data["settings"],
+        json.dump({"version": 1, "items": data["items"], "buy": data["buy"], "settings": data["settings"],
                    "cal_done": data["cal_done"], "cal_hidden": data["cal_hidden"],
                    "cal_amounts": data["cal_amounts"]}, f, indent=1)
     os.replace(tmp, STORE)
@@ -285,7 +288,7 @@ def build_state():
     settings.pop("last_digest", None)
     kinds = {k: {"label": v["label"], "money": v["money"], "person": v["person"], "debt": v["debt"], "sign": v["sign"]}
              for k, v in engine.KINDS.items()}
-    return {"items": items, "summary": summ, "settings": settings, "kinds": kinds, "today": t.isoformat(),
+    return {"items": items, "buy": engine.buy_sort(data["buy"]), "summary": summ, "settings": settings, "kinds": kinds, "today": t.isoformat(),
             "version": VERSION, "mqtt": mq["ready"], "calendar": calendar}
 
 
@@ -338,6 +341,77 @@ def api_add():
     except ValueError as e:
         return err(str(e))
     return jsonify({"ok": True, "id": item["id"]})
+
+
+def find_buy(buy_id):
+    for i, b in enumerate(data["buy"]):
+        if b["id"] == buy_id:
+            return i, b
+    return None, None
+
+
+@app.post("/api/buy")
+def api_buy_add():
+    raw = request.get_json(force=True, silent=True)
+    try:
+        with lock:
+            if len(data["buy"]) >= engine.MAX_BUY:
+                raise ValueError("That is the most this list keeps (%d)" % engine.MAX_BUY)
+            b = engine.clean_buy(raw, None, local_now().isoformat(timespec="seconds"))
+            data["buy"].append(b)
+            changed()
+    except ValueError as e:
+        return err(str(e))
+    return jsonify({"ok": True, "id": b["id"]})
+
+
+@app.put("/api/buy/<buy_id>")
+def api_buy_edit(buy_id):
+    raw = request.get_json(force=True, silent=True)
+    with lock:
+        i, old = find_buy(buy_id)
+        if old is None:
+            return err("That one no longer exists", 404)
+        try:
+            data["buy"][i] = engine.clean_buy(raw, old, local_now().isoformat(timespec="seconds"))
+        except ValueError as e:
+            return err(str(e))
+        changed()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/buy/<buy_id>/got")
+def api_buy_got(buy_id):
+    """Tick an item off (bought) or put it back on the list."""
+    raw = request.get_json(force=True, silent=True) or {}
+    with lock:
+        i, old = find_buy(buy_id)
+        if old is None:
+            return err("That one no longer exists", 404)
+        data["buy"][i] = engine.clean_buy({"name": old["name"], "link": old["link"], "price": old["price"],
+                                           "notes": old["notes"], "got": bool(raw.get("got", True))}, old,
+                                          local_now().isoformat(timespec="seconds"))
+        changed()
+    return jsonify({"ok": True})
+
+
+@app.delete("/api/buy/<buy_id>")
+def api_buy_delete(buy_id):
+    with lock:
+        i, old = find_buy(buy_id)
+        if old is None:
+            return err("That one no longer exists", 404)
+        del data["buy"][i]
+        changed()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/buy/clear_got")
+def api_buy_clear():
+    with lock:
+        data["buy"] = [b for b in data["buy"] if not b["got"]]
+        changed()
+    return jsonify({"ok": True})
 
 
 CAL_MSG = "That one comes from your calendar. Change it there."
@@ -561,6 +635,11 @@ def publish_discovery():
            "json_attributes_topic": STATE_TOPIC, "json_attributes_template": "{{ value_json.attributes | tojson }}",
            "availability_topic": AVAIL, "device": DEVICE}
     c.publish("homeassistant/sensor/duty_hub/overview/config", json.dumps(cfg), qos=1, retain=True)
+    buy = {"name": "Stuff to buy", "unique_id": "duty_hub_stuff_to_buy", "default_entity_id": "sensor.stuff_to_buy",
+           "icon": "mdi:cart-outline", "state_topic": BUY_TOPIC, "value_template": "{{ value_json.state }}",
+           "json_attributes_topic": BUY_TOPIC, "json_attributes_template": "{{ value_json.attributes | tojson }}",
+           "availability_topic": AVAIL, "device": DEVICE}
+    c.publish("homeassistant/sensor/duty_hub/stuff_to_buy/config", json.dumps(buy), qos=1, retain=True)
     for comp, key in OLD_ENTITIES:  # an empty retained message removes an entity Home Assistant already has
         c.publish("homeassistant/%s/duty_hub/%s/config" % (comp, key), "", qos=1, retain=True)
 
@@ -571,9 +650,13 @@ def publish_state(force=False):
         return
     with lock:
         payload = json.dumps(engine.friendly(all_items(today()), today(), data["settings"]), sort_keys=True)
+        buy_payload = json.dumps(engine.buy_sensor(data["buy"], data["settings"]), sort_keys=True)
     if payload != mq["last"] or force:
         c.publish(STATE_TOPIC, payload, qos=1, retain=True)
         mq["last"] = payload
+    if buy_payload != mq["last_buy"] or force:
+        c.publish(BUY_TOPIC, buy_payload, qos=1, retain=True)
+        mq["last_buy"] = buy_payload
 
 
 def _on_connect(client, userdata, flags, rc, props=None):
