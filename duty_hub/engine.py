@@ -475,12 +475,13 @@ def days_phrase(days, due=None):
     return "in %d days%s" % (days, stamp)
 
 
-def friendly(items, today, settings):
+def friendly(items, today, settings, buy=None):
     """Everything the Home Assistant sensor says, as {"state": short text, "attributes": {...}}.
 
     Written to be read aloud or dropped into an AI prompt: sentences and plain lists first (`summary`, `overdue`,
     `due_today`, `coming_up`, `next_due`, `you_owe`, `owed_to_you`), then the same things as numbers and lists of
-    items for templates and automations."""
+    items for templates and automations. `buy` is the shopping list; its details join the same sensor (`shopping`,
+    `needs`, `wants`, counts, totals and item lists), and `summary_all` reads bills and shopping together."""
     sym = settings.get("symbol", "$")
     views = [view(i, today, int(settings.get("remind_days", 3))) for i in items if i.get("status") != "done"]
     dated = sorted((v for v in views if v["due"]), key=lambda v: v["due"])
@@ -539,9 +540,15 @@ def friendly(items, today, settings):
     for n, word in ((len(over), "overdue"), (len(tod), "due today"), (len(soon), "coming up")):
         if n:
             bits.append("%d %s" % (n, word))
+    shop = buy_sensor(buy or [], settings)["attributes"]
+    if shop["need_count"] or shop["want_count"]:
+        bits += [b for b in (shop["need_count"] and "%d need%s" % (shop["need_count"], "" if shop["need_count"] == 1 else "s"),
+                             shop["want_count"] and "%d want%s" % (shop["want_count"], "" if shop["want_count"] == 1 else "s")) if b]
     state = ", ".join(bits) if bits else "All clear"
     attrs = {
         "summary": " ".join(parts),
+        "summary_all": " ".join(parts + ([shop["summary"]] if shop["need_count"] or shop["want_count"] else [])),
+        "shopping": shop["summary"],
         "overdue": text(over), "due_today": text(tod), "coming_up": text(soon),
         "next_due": line(nxt) if nxt else "Nothing scheduled",
         "you_owe": owe_text(owe, "Nobody"), "owed_to_you": owe_text(owed, "Nobody"),
@@ -553,6 +560,7 @@ def friendly(items, today, settings):
         "overdue_items": [entry(v) for v in over][:25], "due_today_items": [entry(v) for v in tod][:25],
         "coming_up_items": [entry(v) for v in soon][:25],
     }
+    attrs.update({k: v for k, v in shop.items() if k != "summary"})
     return {"state": state[:250], "attributes": attrs}
 
 
