@@ -34,18 +34,34 @@ async function loadLib() {
   const d = await cd("library");
   LIB = d.items || []; renderLib();
 }
+const shut = new Set();  /* sections the user has folded */
 function renderLib() {
   $("#libsub").textContent = LIB.length ? LIB.length + " card" + (LIB.length === 1 ? "" : "s") + " saved" : "";
   const box = $("#cards"); box.replaceChildren();
+  box.className = "";
   if (!LIB.length) {
-    box.style.display = "block";
     box.append(el("div", {class: "card empty"}, el("h3", {}, "No cards yet"),
       el("p", {}, "Say what you want the card to show, pick the entities it reads, and the AI writes it for you."),
       el("div", {class: "row"}, el("button", {class: "btn primary", onclick: () => openNew()}, "Make your first card"))));
     return;
   }
-  box.style.display = "";
-  LIB.forEach(it => box.append(libCard(it)));
+  /* one section for each dashboard view the cards are on, in the dashboard's own order */
+  const groups = new Map();
+  LIB.forEach(it => {
+    const l = (it.state || {}).link;
+    const name = l ? l.title + (l.view ? " \u203a " + l.view : "") : "Not on a dashboard";
+    const key = l ? "0|" + l.title + "|" + String(l.view_no || 0).padStart(3, "0") + "|" + (l.view || "") : "1";
+    if (!groups.has(key)) groups.set(key, {name: name, items: []});
+    groups.get(key).items.push(it);
+  });
+  [...groups.keys()].sort().forEach(key => {
+    const g = groups.get(key), sec = el("details", {class: "cardgroup"},
+      el("summary", {}, g.name + " (" + g.items.length + ")"),
+      el("div", {class: "cards"}, g.items.slice().sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""))).map(libCard)));
+    sec.open = !shut.has(key);
+    sec.addEventListener("toggle", () => { if (sec.open) shut.delete(key); else shut.add(key); });
+    box.append(sec);
+  });
 }
 function libCard(it) {
   const st = it.state || {}, msg = el("div", {class: "msg", style: "margin:0"});

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.18.0 - 2026-12-03
+
+- **Cards are grouped by where they are:** one folding section for each dashboard and view, then **Not on a dashboard**.
+
 ## 3.17.2 - 2026-12-03
 
 - **Fixed: Size & look sliders did nothing on HTML template cards** (the fact cards). The styling now goes into the card's own style block instead of card_mod.

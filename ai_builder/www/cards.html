@@ -19,6 +19,8 @@
   #livebox{position:sticky;top:60px;z-index:4;background:var(--bg,#111);padding:6px 0}
   #lsize{max-width:170px}
   #lstage{height:0;margin-top:6px;border:1px solid var(--line);border-radius:10px;box-sizing:content-box}
+  .cardgroup{margin-bottom:18px}
+  .cardgroup>summary{cursor:pointer;font-weight:700;font-size:1.05rem;padding:8px 0}
   .prevhead{display:flex;align-items:center;gap:8px;margin:12px 0 6px}
 </style>
 <!-- ha-mobile v1.0.0: copied from .shared/ha-mobile.css, edit it there -->
@@ -727,7 +729,7 @@ window.__hbAddon = "ai_builder";
       <button class="btn primary" id="newcard">New card</button>
     </div>
     <div id="libmsg" class="msg"></div>
-    <div id="cards" class="cards"></div>
+    <div id="cards"></div>
   </div>
 
   <!-- ===== editor ===== -->
