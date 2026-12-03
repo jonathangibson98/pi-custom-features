@@ -65,6 +65,7 @@ function libCard(it) {
     el("div", {class: "clamp"}, st.request || "No description yet."),
     el("div", {class: "meta"}, st.source ? el("span", {class: "pill plain", title: st.source.kind}, "From " + ((madeOf(st.source) || {}).name || st.source.name)) : null,
       ents ? el("span", {class: "pill plain"}, ents + " entit" + (ents === 1 ? "y" : "ies")) : null,
+      st.link ? el("span", {class: "pill ok"}, "Synced: " + st.link.title) : null,
       st.toggle ? el("span", {class: "pill plain", title: st.toggle}, "Has show / hide switch") : null,
       (st.needs || []).map(n => el("span", {class: "pill plain"}, n)), el("span", {class: "pill plain"}, "Edited " + ago(it.updated))),
     el("div", {class: "acts"}, el("button", {class: "btn primary sm", onclick: () => openItem(it)}, "Edit"), copy, dup,
@@ -201,14 +202,16 @@ $("#back").onclick = () => {
   dirty = false; showView("lib"); loadLib();
 };
 
-const stateOut = () => ({name: E.name, request: E.request, entities: E.entities, toggle: E.toggle, style: E.style, yaml: $("#yaml").value, notes: E.notes, needs: E.needs, unknown: E.unknown, source: E.source, shape: E.shape});
+const stateOut = () => ({name: E.name, request: E.request, entities: E.entities, toggle: E.toggle, style: E.style, yaml: $("#yaml").value, notes: E.notes, needs: E.needs, unknown: E.unknown, source: E.source, shape: E.shape, link: E.link});
 $("#save").onclick = async () => {
   E.name = $("#name").value.trim() || "My card"; E.yaml = $("#yaml").value;
   const b = $("#save"); b.disabled = true; say("Saving...");
   const r = await cd("library/save", {id: cur.id, name: E.name, state: stateOut()});
   b.disabled = false;
   if (!r.ok) { say(r.error || "That failed.", "bad"); return; }
-  cur.id = r.item.id; cur.saved = true; dirty = false; paint(); say("Saved.", "ok"); notifyChanged("cards");
+  cur.id = r.item.id; cur.saved = true; dirty = false; paint();
+  if (!r.warning) E.link = r.item.state.link;
+  say(r.warning || (E.link ? "Saved and sent to your " + E.link.title + " dashboard." : "Saved."), r.warning ? "warn" : "ok"); notifyChanged("cards");
 };
 
 /* ---------- build / revise ---------- */

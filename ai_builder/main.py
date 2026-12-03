@@ -3078,6 +3078,10 @@ async def cards_preview(request):
 
 
 async def cards_library_list(request):
+    try:
+        await asyncio.wait_for(CARD_SYNC.sync(request.app), 15)
+    except Exception as e:  # noqa: BLE001 - the list still opens if Home Assistant is slow
+        log.warning("card sync: %s", e)
     items = sorted(cards_library().values(), key=lambda x: str(x.get("updated") or ""), reverse=True)
     return web.json_response({"items": items})
 
@@ -3095,7 +3099,15 @@ async def cards_library_save(request):
         while cid in lib:
             cid = "%s_%d" % (base, n)
             n += 1
-    return web.json_response({"ok": True, "item": cards_store(cid, b.get("name"), state)})
+    sent = state.pop("link", None)
+    warning = ""
+    async with CARD_SYNC.lock:
+        old = (cards_library().get(cid, {}).get("state") or {}).get("link")
+        if old:
+            state["link"] = old  # only the add-on decides what a card is linked to (a duplicate starts unlinked)
+            warning = await CARD_SYNC.push(request.app, {"state": state}, (sent or {}).get("hash"))
+        item = cards_store(cid, b.get("name"), state)
+    return web.json_response({"ok": True, "item": item, "warning": warning})
 
 
 async def cards_library_delete(request):
@@ -3104,7 +3116,7 @@ async def cards_library_delete(request):
     lib = cards_library()
     if cid not in lib:
         return web.json_response({"ok": False, "error": "That card is not in the list."})
-    lib.pop(cid)
+    CARD_SYNC.forget(lib.pop(cid))
     save_json(CARDS_LIB, lib)
     return web.json_response({"ok": True})
 
@@ -4241,12 +4253,15 @@ def listen_stdin(on_backup, log_info, log_error):
     threading.Thread(target=run, daemon=True).start()
 
 
+import card_sync  # noqa: E402
 import dashboards  # noqa: E402
 import files_hub  # noqa: E402
 import editables  # noqa: E402
 
 FILES = files_hub.Files(OPTS, ask_ai)
 DASH = dashboards.Dashboards(DATA, ws_call, ask_ai, ha, extract_json)
+CARD_SYNC = card_sync.CardSync(DASH, cards_library, lambda lib: save_json(CARDS_LIB, lib), made_index,
+                               DATA / "cards_ignored.json", dashboards.PREVIEW)
 EDIT = editables.Editables(CONF, ha, ws_call, HELPER_FIELDS, safe_write, slug)
 
 
@@ -4262,6 +4277,7 @@ async def on_startup(app):
     app["files_api"] = await FILES.start_api()
     app["resolver"] = asyncio.create_task(resolve_entity(app))
     app["name_sync"] = asyncio.create_task(name_sync_loop(app))
+    app["card_sync"] = asyncio.create_task(CARD_SYNC.loop(app))
     render_package(load_json(STORE, {}))
     log.info("Creator & AI Builder ready - using %s, template file /config/%s, AppDaemon dir %s, backups %s", ENTITY, TEMPLATE_REL, AD_DIR, BACKUP_PATH)
 
@@ -4269,6 +4285,8 @@ async def on_startup(app):
 async def on_cleanup(app):
     if app.get("name_sync"):
         app["name_sync"].cancel()
+    if app.get("card_sync"):
+        app["card_sync"].cancel()
     if app.get("files_api"):
         await app["files_api"].cleanup()
     await app["http"].close()
