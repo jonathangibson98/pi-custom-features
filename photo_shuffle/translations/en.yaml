@@ -80,6 +80,9 @@ configuration:
   svg_ai_default_count:
     name: AI logo - default number of ideas
     description: How many different designs to draw at once (1 to 3). Each one is a separate AI call. Changeable on the page.
+  svg_ai_icon_library:
+    name: AI logo - use the icon library
+    description: Let the AI build with professionally drawn symbols from iconify.design. Words from your description are sent there to search.
   ha_url:
     name: Home Assistant URL (optional)
     description: Only used with the token below. Leave the default unless you need to reach Home Assistant a different way.

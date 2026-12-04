@@ -21,6 +21,7 @@ try:
 except Exception:  # Pillow is always in this image; keep the module importable without it
     Image = ImageOps = None
 
+import ai_icons
 import svg_tool
 
 log = logging.getLogger("svg_maker.ai")
@@ -30,6 +31,7 @@ DEFAULTS = {
     "svg_ai_timeout": 180,
     "svg_ai_default_style": "flat",
     "svg_ai_default_count": 1,
+    "svg_ai_icon_library": True,
     "ha_url": "http://homeassistant:8123",
     "ha_token": "",
 }
@@ -38,7 +40,7 @@ MAX_SVG_BYTES = 200_000
 
 STYLES = {
     "auto": ("Let the AI choose", "Choose whichever style best suits the description."),
-    "flat": ("Flat and bold", "Flat vector logo: solid shapes, bold colors, no gradients and no shadows."),
+    "flat": ("Flat and bold", "Flat vector logo: solid shapes, bold colors, no gradients and no shadows, with crisp layering."),
     "line": ("Line icon", "Minimal line icon: one consistent stroke width (about 20 on the 512 grid), round stroke "
                           "caps and joins, fill=\"none\" on outlines, very few filled areas."),
     "gradient": ("Modern gradient", "Modern logo with smooth linear or radial gradients defined in <defs>, soft "
@@ -47,8 +49,8 @@ STYLES = {
                                 "inside it, balanced and symmetric."),
     "mascot": ("Mascot / character", "Friendly mascot or character built from simple expressive shapes that stay "
                                      "readable at small sizes."),
-    "geometric": ("Geometric", "Geometric logo built from circles, triangles, squares and arcs with tidy alignment "
-                               "and a strong silhouette."),
+    "geometric": ("Geometric", "Geometric logo with tidy alignment, even spacing and a strong silhouette. Backgrounds and "
+                               "accents are circles and arcs, but objects must still look like what they are."),
     "sketch": ("Hand-drawn", "Hand-drawn feel: slightly organic paths, uneven stroke ends, warm and playful."),
 }
 
@@ -166,7 +168,7 @@ def uniquify_ids(svg):
 
 
 # ---------------------------------------------------------------- prompt
-def build_prompt(req, style, colors, mode, idx, n, current, feedback, problem, photo_use=None):
+def build_prompt(req, style, colors, mode, idx, n, current, feedback, problem, photo_use=None, icons=()):
     p = [
         "You are an expert logo and icon designer who writes clean SVG code.", "",
         "OUTPUT RULES:",
@@ -177,8 +179,15 @@ def build_prompt(req, style, colors, mode, idx, n, current, feedback, problem, p
         "radialGradient, clipPath. No <image>, bitmaps, <script>, <style>, class attributes, filters, animation, "
         "external links or external fonts. Put fill and stroke directly on the shapes as attributes.",
         "- Leave the background transparent unless the request asks for one.",
-        "- It must read well from 24 px up to large: a strong simple silhouette, no tiny details, no more than about "
-        "6 colors, and as few paths as it takes.",
+        "- It must read well from 24 px up to large: a strong silhouette and no more than about 6 colors.",
+        "",
+        "QUALITY BAR: this should look like a polished app icon from a professional designer, not clip art made of "
+        "a few triangles.",
+        "- Every object must be instantly recognizable, with its defining parts (use curved paths, not just basic "
+        "polygons). Parts of one object must touch or overlap, never float apart.",
+        "- Build depth in layers: a base shape, the main subject large and centered, then shading, highlights and "
+        "accents, with good contrast between layers (skip this for single color or flat line styles).",
+        "- A symbol that crosses out or surrounds another must sit exactly centered on it and fully contain it.",
         "- Do not add letters or words unless the request asks for lettering. If it does, keep it short and use <text> "
         'with font-family="Arial, Helvetica, sans-serif" font-weight="700" text-anchor="middle".',
         "- Every id must be unique and the SVG must be well-formed XML (write & as &amp;).", "",
@@ -194,6 +203,7 @@ def build_prompt(req, style, colors, mode, idx, n, current, feedback, problem, p
     if photo_use:
         p += ["REFERENCE PHOTO (attached): " + PHOTO_USES.get(photo_use, PHOTO_USES["logo"])[1],
               "Look at the photo carefully before drawing. The output is still only SVG code.", ""]
+    p += ai_icons.prompt_lines(icons)
     if n > 1:
         p += ["This is design option %d of %d. Make its concept and composition clearly different from the "
               "other options." % (idx, n), ""]
@@ -226,6 +236,7 @@ class AiLogo:
             self.default_count = max(1, min(3, int(o["svg_ai_default_count"])))
         except (TypeError, ValueError):
             self.default_count = 1
+        self.use_icons = o["svg_ai_icon_library"] is not False
         token = str(o["ha_token"] or "").strip()
         if token:  # optional long-lived token: talk to Home Assistant directly instead of through the Supervisor
             self.api = str(o["ha_url"] or DEFAULTS["ha_url"]).strip().rstrip("/") + "/api"
@@ -357,10 +368,14 @@ class AiLogo:
     async def draw(self, req, style, colors, mode, idx, n, current, feedback, photo=None):
         problem = ""
         pid, use = (photo or (None, None))
+        icons = []
+        if self.use_icons and not pid:
+            icons = await ai_icons.find(self.http, "%s %s" % (feedback, req) if feedback else req)
         for attempt in range(2):
-            text = await self.ask(build_prompt(req, style, colors, mode, idx, n, current, feedback, problem, use), pid)
+            text = await self.ask(build_prompt(req, style, colors, mode, idx, n, current, feedback, problem, use, icons),
+                                  pid)
             try:
-                return clean_svg(extract_svg(text))
+                return clean_svg(ai_icons.expand(extract_svg(text), icons))
             except ValueError as e:
                 problem = str(e)
                 log.warning("AI answer rejected (attempt %d): %s", attempt + 1, problem)
