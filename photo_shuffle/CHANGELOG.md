@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.3.0 - 2026-12-04
+
+- **Better AI logos.** The AI now builds with professionally drawn symbols (Material Design Icons, Phosphor and Tabler, through iconify.design) instead of inventing every object, and is held to a higher design standard. Words from your description are sent to iconify.design to search; turn it off with `svg_ai_icon_library`. Not used with a reference photo.
+
 ## 5.2.0 - 2026-12-03
 
 - **SVG Maker: choose where to save.** A **Save to** list next to the file name offers your save folder plus `/homeassistant/www/icons`, `/media/photo_hub/svg` and `/share/svg`. It remembers your last pick. Change the extra folders in the add-on options (**More SVG save folders**).
