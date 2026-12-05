@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.19.1 - 2026-12-05
+
+- **Build: Check & ask AI now works on something that already exists.** After you pick an automation, script, scene, helper or other existing item under "Or change something that already exists", Check for errors, Suggest improvements and Ask read that item as it is now. Before, they said nothing was created until you had built a change first.
+- Under "Changes I want", ticking suggestions and pressing the button now works on a picked item even if the top box is empty.
+
 ## 3.19.0 - 2026-12-03
 
 - **Add from a dashboard:** bring any card (a ticker, a list, anything) into Cards, edit it with the buttons, and Save sends it back.
