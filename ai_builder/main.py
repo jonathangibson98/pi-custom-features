@@ -20,6 +20,7 @@ import yaml
 from aiohttp import web
 
 import knowledge
+import verify
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("ai_builder")
@@ -1747,8 +1748,9 @@ def ask_entity_ids(obj, text):
 
 
 async def ask_basic_checks(app, docs):
-    """Checks that need no AI: the YAML parses, placeholders are filled, and every entity id it uses exists right now."""
-    issues, ents = [], set()
+    """Checks that need no AI: the YAML parses, placeholders are filled, every entity id it uses exists right now, and
+    automations and scripts are read through the way Home Assistant will (verify.py). Returns (issues, what_passed)."""
+    issues, ents, passed = [], set(), []
     for label, text in docs:
         if not text.strip() or len(text) > 30000:  # too big to have been sent whole, so a parse error would be false
             continue
@@ -1761,6 +1763,13 @@ async def ask_basic_checks(app, docs):
             issues.append({"level": "problem", "where": label, "message": "A placeholder (SET_ME) is still in it.", "fix": "Fill it in or pick the right setting."})
         if isinstance(obj, (dict, list)):
             ents |= ask_entity_ids(obj, text)
+        try:
+            more, ok = await verify.verify(app, obj, label, ha, ws_call)
+        except Exception as e:  # noqa: BLE001
+            log.warning("verify failed: %s", e)
+            more, ok = [], []
+        issues += more
+        passed += ok
     if ents:
         code, states = await ha(app, "GET", "/states")
         if code == 200 and isinstance(states, list):
@@ -1771,7 +1780,11 @@ async def ask_basic_checks(app, docs):
                 if e not in known and e not in notify:
                     issues.append({"level": "problem", "where": e, "message": "Home Assistant has no entity called %s right now." % e,
                                    "fix": "Pick one that exists, or fix the spelling."})
-    return issues[:20]
+        known_n = len(ents)
+        if code == 200 and isinstance(states, list) and not any(i["message"].startswith("Home Assistant has no entity") for i in issues):
+            passed.insert(0, "All %d entit%s it uses exist right now." % (known_n, "y" if known_n == 1 else "ies"))
+    issues.sort(key=lambda i: i.get("level") != "problem")
+    return issues[:20], passed
 
 
 async def ask_route(request):
@@ -1790,9 +1803,9 @@ async def ask_route(request):
     ai = str(body.get("ai", "")).strip()
     if not (ANN_ENT_RE.match(ai) and ai.startswith("ai_task.")):
         ai = ann_settings().get("helper_ai_task_entity") or ann_settings().get("ai_task_entity") or ENTITY
-    out = {"ok": True, "mode": mode, "issues": [], "answer": "", "summary": "", "ai": ai, "ai_error": ""}
+    out = {"ok": True, "mode": mode, "issues": [], "tested": [], "answer": "", "summary": "", "ai": ai, "ai_error": ""}
     if mode == "check":
-        out["issues"] = await ask_basic_checks(request.app, yamls)
+        out["issues"], out["tested"] = await ask_basic_checks(request.app, yamls)
     kind = "fact" if section == "facts" else "announcement"
     know = ""
     if section in ("announcements", "facts"):
@@ -1802,8 +1815,14 @@ async def ask_route(request):
         if isinstance(h, dict) and h.get("q"):
             hist.append("Owner asked: %s\nYou answered: %s" % (str(h["q"])[:500], str(h.get("a") or "")[:1200]))
     task = {
-        "check": "Look for real errors: things that are wrong, will not work, or will break. Be sure before you report one, report at most 8, and do not repeat "
-                 "the problems already found by simple checks. If the owner also typed something to focus on, put that first. Only use level \"tip\" for a small thing.",
+        "check": "Read it all the way through like a careful reviewer and decide whether it will run correctly. You cannot run it and the owner knows that, so "
+                 "do not say you cannot be sure just because it has not been run: judge it from the logic, and from what was already tested for you. Trace the "
+                 "triggers, the conditions and each step in order. Look for things that are wrong, will not work, or will break: conditions that can never be true or "
+                 "contradict each other, a step that undoes the one before it, a mode or delay that makes later runs get skipped, a trigger that fires too often or "
+                 "never, templates that give the wrong result, wrong units or values, a missing wait. Be sure before you report a problem and report at most 8. Do not "
+                 "repeat the problems or the passed tests listed above. In \"summary\", say plainly whether it will run correctly (for example: \"Yes, this should run "
+                 "correctly.\" or \"No, step 3 will fail because ...\"). If something truly cannot be known from reading (for example how a device behaves), name that one "
+                 "thing instead of a general disclaimer. If the owner also typed something to focus on, put that first. Only use level \"tip\" for a small thing.",
         "suggest": "Give up to 6 specific, useful suggestions to make this better, simpler, more reliable or more fun. Say exactly what to change. "
                    "Skip generic advice. Every item has level \"tip\".",
         "ask": "Answer the owner's question about this, in plain words, as a friend who knows Home Assistant well. Be direct and honest, say so when "
@@ -1816,7 +1835,8 @@ async def ask_route(request):
               "Reply with ONLY JSON, no code fences: {\"summary\": \"one or two plain sentences\", \"answer\": \"plain text, used for questions\", "
               "\"issues\": [{\"level\": \"problem\" or \"tip\", \"where\": \"short place name\", \"message\": \"what and why\", \"fix\": \"what to change, in plain words\"}]}"
               % (ASK_SECTIONS[section], know, name or "(unnamed)", content or "(empty)",
-                 ("Problems already found by simple checks (do not repeat them): %s\n\n" % "; ".join(i["message"] for i in out["issues"])) if out["issues"] else "",
+                 (("Problems already found by simple checks (do not repeat them): %s\n\n" % "; ".join(i["message"] for i in out["issues"])) if out["issues"] else "")
+                 + (("Already tested against the live Home Assistant and passed (do not repeat): %s\n\n" % " ".join(out.get("tested") or [])) if out.get("tested") else ""),
                  ("EARLIER IN THIS CHAT:\n%s\n\n" % "\n\n".join(hist)) if hist else "",
                  ("THE OWNER'S QUESTION OR FOCUS: %s\n\n" % question) if question else "", task))
     j, err = await ann_ai_json(request.app, ai, "Ask about %s" % section, prompt)

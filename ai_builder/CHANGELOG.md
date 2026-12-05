@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.20.0 - 2026-12-05
+
+- **Check for errors now tests an automation or script by reading it the way Home Assistant will, without running it.** It asks Home Assistant to validate the triggers, conditions and actions (the same check the editor does), then goes through every step: the service exists and has everything it needs, devices and areas still exist, the states it waits for can really happen (for example a select that has no "vacation" option), numeric triggers sit on numbers, and every template reads correctly.
+- Results show a **What I tested** list (nothing is run or changed), and the AI now gives a plain verdict on whether it will run correctly after reading the logic, instead of saying it can't tell unless it is run.
+
 ## 3.19.1 - 2026-12-05
 
 - **Build: Check & ask AI now works on something that already exists.** After you pick an automation, script, scene, helper or other existing item under "Or change something that already exists", Check for errors, Suggest improvements and Ask read that item as it is now. Before, they said nothing was created until you had built a change first.

@@ -111,6 +111,8 @@ function askAI(host, getCtx, opts) {
     }
     if (r.ai_error) kids.push(el("p", {class: "help"}, r.mode === "check" ? "Only the basic checks ran. " + r.ai_error : r.ai_error));
     if (list) kids.push(list);
+    if (r.mode === "check" && r.tested && r.tested.length) kids.push(el("div", {class: "help", style: "margin-top:10px"}, el("b", {}, "What I tested (nothing was run or changed)"),
+      ...r.tested.map(t => el("div", {style: "margin-top:4px"}, "\u2713 " + t))));
     if (r.ai && !r.ai_error) kids.push(el("p", {class: "help"}, "Answered by " + r.ai + ". Nothing was changed."));
     /* a new check or suggest list replaces the old one; only chat answers pile up */
     const blk = el("div", {style: "margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line, rgba(128,128,128,.25))"}, kids);
