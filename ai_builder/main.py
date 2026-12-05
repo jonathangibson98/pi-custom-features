@@ -802,6 +802,34 @@ async def load_target(app, kind, tid):
     return d
 
 
+async def target_text(request):
+    """The current definition of something that already exists, as text, so Check & ask AI can read it before anything is built."""
+    kind, tid = request.query.get("kind", ""), request.query.get("id", "")
+    try:
+        d = await load_target(request.app, kind, tid)
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": str(e)[:300]})
+    if d is None:
+        return web.json_response({"ok": False, "error": "I couldn't read that one."})
+    if isinstance(d, dict) and isinstance(d.get("files"), list):  # an add-on: list the files, include the text until it gets long
+        out, used = [], 0
+        for f in d["files"]:
+            body = str(f.get("content", ""))
+            if used + len(body) > 20000:
+                out.append("## %s (not shown, too long)" % f.get("path"))
+                continue
+            used += len(body)
+            out.append("## %s\n%s" % (f.get("path"), body))
+        return web.json_response({"ok": True, "text": "\n\n".join(out), "yaml": False})
+    if isinstance(d, dict) and isinstance(d.get("code"), str):
+        return web.json_response({"ok": True, "text": d["code"], "yaml": False})
+    try:
+        txt = yaml.safe_dump(d, sort_keys=False, allow_unicode=True, width=120)
+    except Exception:  # noqa: BLE001
+        txt = json.dumps(d, indent=1, default=str)
+    return web.json_response({"ok": True, "text": txt, "yaml": True})
+
+
 # ---------------------------------------------------------------- routes
 def page(name):
     async def handler(request):
@@ -4765,6 +4793,7 @@ def main():
         web.get("/api/status", status),
         web.get("/api/match_default", match_default),
         web.get("/api/targets", targets),
+        web.get("/api/target_text", target_text),
         web.get("/api/mine", mine),
         web.get("/api/made", made_route),
         web.post("/api/rename", rename_route),
