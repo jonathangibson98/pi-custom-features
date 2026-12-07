@@ -20,7 +20,7 @@ try:
 except Exception:  # paho missing: MQTT is skipped, everything else still works
     paho = None
 
-VERSION = "1.5.1"
+VERSION = "1.16.0"
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 API = "http://supervisor/core/api"
 HEADERS = {"Authorization": f"Bearer {TOKEN}"}
@@ -1014,7 +1014,39 @@ def backups(sub):
     return Response(body, status=st, content_type=ct, headers=hdr)
 
 
+
+
+# ---------- moving into Personalized Info ----------
+# This add-on now lives inside Personalized Info. So nothing has to be redone, a copy of everything it saves is kept
+# in /share/personalized_info_import/work_hours. Personalized Info reads it the first time it starts and keeps the same
+# MQTT entities. Safe to delete that folder once you have moved over.
+def export_for_personalized_info():
+    import shutil
+    dest = "/share/personalized_info_import/work_hours"
+    try:
+        os.makedirs(dest, exist_ok=True)
+        copied = []
+        for name in sorted(os.listdir(DATA_DIR)):
+            src = os.path.join(DATA_DIR, name)
+            if not os.path.isfile(src) or name.endswith(".tmp") or name.startswith(".restore_pending"):
+                continue
+            shutil.copy2(src, os.path.join(dest, name))
+            copied.append(name)
+        tmp = os.path.join(dest, "export.json.tmp")
+        with open(tmp, "w") as f:
+            json.dump({"slug": "work_hours", "version": VERSION, "exported_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                       "files": copied}, f)
+        os.replace(tmp, os.path.join(dest, "export.json"))
+    except Exception as e:  # noqa: BLE001
+        print("[move] could not save the data for Personalized Info:", e, flush=True)
+
+
+def _export_loop():
+    while True:
+        export_for_personalized_info()
+        time.sleep(600)
 if __name__ == "__main__":
+    threading.Thread(target=_export_loop, daemon=True).start()
     BACKUP.start()
     threading.Thread(target=worker, daemon=True).start()
     app.run(host="0.0.0.0", port=8099, threaded=True)

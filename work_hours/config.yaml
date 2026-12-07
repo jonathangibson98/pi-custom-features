@@ -1,8 +1,8 @@
 name: Work Hours Tracker
-version: "1.15.0"
+version: "1.16.0"
 slug: work_hours
 image: "ghcr.io/jonathangibson98/{arch}-addon-work_hours"
-description: Logs time spent in chosen zones, one file per person, with MQTT sensors
+description: "Moved into the Personalized Info add-on (Work tab). Update Personalized Info, then uninstall this. Logs time spent in chosen zones, one file per person, with MQTT sensors"
 url: https://github.com/jonathangibson98/my-home-assistant-apps
 arch:
   - aarch64

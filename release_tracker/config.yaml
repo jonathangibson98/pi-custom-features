@@ -1,7 +1,7 @@
 name: Release Tracker
-version: "1.9.1"
+version: "1.10.0"
 slug: release_tracker
-description: Track anything with a release date, like shows, movies, games, albums, celebrities, tech launches, and merch drops
+description: "Moved into the Personalized Info add-on (Releases tab). Update Personalized Info, then uninstall this. Track anything with a release date, like shows, movies, games, albums, celebrities, tech launches, and merch drops"
 arch:
   - aarch64
   - amd64

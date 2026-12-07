@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0
+
+Release Tracker now lives inside **Personalized Info** (the Releases tab). This version saves a copy of everything it keeps (your tracked list, settings and API keys) to `/share/personalized_info_import/release_tracker` every time it starts and every 10 minutes, so Personalized Info can pick it up with nothing to redo, and the same Home Assistant sensor keeps working. Update this add-on, let it start, then update Personalized Info. When everything looks right in the Releases tab you can uninstall this add-on.
+
 ## 1.9.1 - 2026-11-17
 
 - **Better on phones** (built around the Home Assistant iPhone app): text fields no longer make iOS zoom in, buttons and switches are finger-sized, rows of tabs swipe sideways instead of getting cut off, and wide content or long error text no longer pushes the page sideways.

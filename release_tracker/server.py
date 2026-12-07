@@ -1269,8 +1269,40 @@ def listen_stdin(on_backup, log_info, log_error):
     threading.Thread(target=run, daemon=True).start()
 
 
+
+
+# ---------- moving into Personalized Info ----------
+# This add-on now lives inside Personalized Info. So nothing has to be redone, a copy of everything it saves is kept
+# in /share/personalized_info_import/release_tracker. Personalized Info reads it the first time it starts and keeps the same
+# MQTT entities. Safe to delete that folder once you have moved over.
+def export_for_personalized_info():
+    import shutil
+    dest = "/share/personalized_info_import/release_tracker"
+    try:
+        os.makedirs(dest, exist_ok=True)
+        copied = []
+        for name in sorted(os.listdir(DATA)):
+            src = os.path.join(DATA, name)
+            if not os.path.isfile(src) or name.endswith(".tmp") or name.startswith(".restore_pending"):
+                continue
+            shutil.copy2(src, os.path.join(dest, name))
+            copied.append(name)
+        tmp = os.path.join(dest, "export.json.tmp")
+        with open(tmp, "w") as f:
+            json.dump({"slug": "release_tracker", "version": "1.10.0", "exported_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                       "files": copied}, f)
+        os.replace(tmp, os.path.join(dest, "export.json"))
+    except Exception as e:  # noqa: BLE001
+        print("[move] could not save the data for Personalized Info:", e, flush=True)
+
+
+def _export_loop():
+    while True:
+        export_for_personalized_info()
+        time.sleep(600)
 if __name__ == "__main__":
     os.makedirs(DATA, exist_ok=True)
+    threading.Thread(target=_export_loop, daemon=True).start()
     listen_stdin(make_backup, lambda m: print(m, flush=True), lambda m: print(m, flush=True))
     threading.Thread(target=worker, daemon=True).start()
     app.run(host="0.0.0.0", port=8099, threaded=True)
