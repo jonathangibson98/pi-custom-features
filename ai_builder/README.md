@@ -4,11 +4,11 @@
 
 ![Version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fai_builder%2Fconfig.yaml&query=%24.version&label=version&color=41BDF5&logo=homeassistant) ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational) ![Sidebar](https://img.shields.io/badge/sidebar-ingress-success) ![Prebuilt image](https://img.shields.io/badge/image-GHCR-2ea44f?logo=docker) ![MQTT](https://img.shields.io/badge/MQTT-optional-660066?logo=mqtt) ![AI Task](https://img.shields.io/badge/AI-ai__task-8A2BE2?logo=googlegemini)
 
-Describe what you want in plain English and your Home Assistant AI builds it: automations, scripts, scenes, helpers, template sensors, dashboards and cards. Also voice announcements, dashboard facts, text-file sensors and backups.
+Describe what you want in plain English and your Home Assistant AI builds it: automations, scripts, scenes, helpers, template entities, dashboards and cards. Also voice announcements, dashboard facts, text-file sensors and backups.
 
 ## Features
 
-- **Build**: automations, scripts, scenes, helpers, template sensors, blueprints and more from a plain-English request, checked before anything is saved
+- **Build**: automations, scripts, scenes, helpers, template entities, blueprints and more from a plain-English request, checked before anything is saved
 - **Dashboards**: open any dashboard, ask for changes and see a live preview drawn with your real cards and theme at your screen's exact size (cast TV, Nest Hub, tablet, phone, or **My screens** read from Browser Mod sensors)
 - **Does it fit?** measures the real page and **Make it fit** sends the overflow to the AI. Every save keeps the version before it
 - **Cards**: make and edit single cards with a preview

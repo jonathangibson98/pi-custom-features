@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.21.0 - 2026-12-08
+
+- **Build now makes more template entities:** switches, buttons, numbers, dropdowns, lights, fans, covers and locks, as well as sensors and binary sensors. Pick one under **Make it as**, or let the AI decide.
+- Backups include them.
+
 ## 3.20.0 - 2026-12-05
 
 - **Check for errors now tests an automation or script by reading it the way Home Assistant will, without running it.** It asks Home Assistant to validate the triggers, conditions and actions (the same check the editor does), then goes through every step: the service exists and has everything it needs, devices and areas still exist, the states it waits for can really happen (for example a select that has no "vacation" option), numeric triggers sit on numbers, and every template reads correctly.

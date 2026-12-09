@@ -748,8 +748,8 @@ window.__hbAddon = "ai_builder";
 <script src="fold.js"></script>
 <script src="ask-ai.js"></script>
 <script>
-const KINDS = [["auto","Let AI decide"],["automation","Automation"],["scene","Scene"],["script","Script"],["template","Template sensor"],["helper","Helper"],["appdaemon","AppDaemon app"],["pyscript","Pyscript"],["blueprint","Blueprint"],["addon","Add-on"]];
-const KIND_LABEL = {helper:"Helper", automation:"Automation", scene:"Scene", script:"Script", template:"Template entity", helper:"Helper", appdaemon:"AppDaemon app", pyscript:"Pyscript", blueprint:"Blueprint", addon:"Add-on", announcement:"Announcement", fact:"Fact", answer:"Answer"};
+const KINDS = [["auto","Let AI decide"],["automation","Automation"],["scene","Scene"],["script","Script"],["template","Template sensor"],["template_switch","Template switch"],["template_button","Template button"],["template_number","Template number"],["template_select","Template dropdown"],["template_light","Template light"],["template_fan","Template fan"],["template_cover","Template cover"],["template_lock","Template lock"],["helper","Helper"],["appdaemon","AppDaemon app"],["pyscript","Pyscript"],["blueprint","Blueprint"],["addon","Add-on"]];
+const KIND_LABEL = {helper:"Helper", automation:"Automation", scene:"Scene", script:"Script", template:"Template entity", helper:"Helper", appdaemon:"AppDaemon app", pyscript:"Pyscript", blueprint:"Blueprint", addon:"Add-on", announcement:"Announcement", fact:"Fact", answer:"Answer", template_switch:"Template switch", template_button:"Template button", template_number:"Template number", template_select:"Template dropdown", template_light:"Template light", template_fan:"Template fan", template_cover:"Template cover", template_lock:"Template lock"};
 let kind = "auto", current = null, targets = [];
 
 function renderChips() {
@@ -802,7 +802,7 @@ async function init() {
   if (!s.package_included) {
     const f = s.template_file || "ai_builder/package.yaml";
     b.append(el("div", {class: "note warn"}, el("div", {},
-      el("b", {}, "Template sensors need a one-time setup"),
+      el("b", {}, "Template entities need a one-time setup"),
       el("p", {class: "dim small", style: "margin-top:4px"}, "Everything else works now. Add this to configuration.yaml, then restart Home Assistant. If you already have a packages: section, add only the last line under it. If you load a packages folder with !include_dir_named, set the template_file option to a file inside it instead."),
       el("pre", {}, "homeassistant:\n  packages:\n    ai_builder: !include " + f))));
   }
@@ -941,7 +941,7 @@ async function renderMine() {
   const d = await api("mine"); box.replaceChildren();
   if (d.error) { box.append(el("div", {class: "note bad"}, d.error)); return; }
   const RENAMABLE = ["script", "automation", "scene", "input_boolean", "input_number", "input_select", "input_text", "input_datetime", "counter", "timer"];
-  const t = el("div", {class: "card"}, el("div", {class: "ch"}, el("h2", {}, "Template sensors I manage"), el("p", {}, "Stored in the template file. Don't edit that file by hand.")));
+  const t = el("div", {class: "card"}, el("div", {class: "ch"}, el("h2", {}, "Template entities I manage"), el("p", {}, "Stored in the template file. Don't edit that file by hand.")));
   if (!d.templates.length) t.append(el("p", {class: "dim"}, "None yet."));
   const tl = el("div", {class: "list"});
   for (const x of d.templates) {

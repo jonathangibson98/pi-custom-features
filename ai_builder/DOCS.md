@@ -3,7 +3,7 @@
 
 ![Version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fai_builder%2Fconfig.yaml&query=%24.version&label=version&color=41BDF5&logo=homeassistant) ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational) ![Sidebar](https://img.shields.io/badge/sidebar-ingress-success) ![Prebuilt image](https://img.shields.io/badge/image-GHCR-2ea44f?logo=docker) ![MQTT](https://img.shields.io/badge/MQTT-optional-660066?logo=mqtt) ![AI Task](https://img.shields.io/badge/AI-ai__task-8A2BE2?logo=googlegemini)
 
-> Describe what you want in plain English and your Home Assistant AI builds it: automations, scripts, scenes, helpers, template sensors, dashboards and cards. Also voice announcements, dashboard facts, text-file sensors and backups.
+> Describe what you want in plain English and your Home Assistant AI builds it: automations, scripts, scenes, helpers, template entities, dashboards and cards. Also voice announcements, dashboard facts, text-file sensors and backups.
 
 ## At a glance
 
@@ -36,7 +36,7 @@
     - [Made so far, and how the tabs work together](#made-so-far-and-how-the-tabs-work-together)
 - [Changing something that exists](#changing-something-that-exists)
 - [Configuration (applies to the whole add-on)](#configuration-applies-to-the-whole-add-on)
-- [One-time setup for template sensors](#one-time-setup-for-template-sensors)
+- [One-time setup for template entities](#one-time-setup-for-template-entities)
 - [Where things go](#where-things-go)
 - [Checks the add-on does for you](#checks-the-add-on-does-for-you)
 - [Troubleshooting](#troubleshooting)
@@ -74,7 +74,7 @@
 - [Help and feedback](#help-and-feedback)
 <!-- /docs:header -->
 
-Builds Home Assistant things from plain English (automations, scenes, scripts, template sensors, helpers, AppDaemon apps, pyscripts, blueprints, whole add-ons), makes AI voice announcements, makes AI facts and AI-written dashboard cards, and backs up its own data. Use the tab bar at the top of the panel: **Build / Announcements / Facts / Cards / Backup**.
+Builds Home Assistant things from plain English (automations, scenes, scripts, template entities, helpers, AppDaemon apps, pyscripts, blueprints, whole add-ons), makes AI voice announcements, makes AI facts and AI-written dashboard cards, and backs up its own data. Use the tab bar at the top of the panel: **Build / Announcements / Facts / Cards / Backup**.
 
 # Build
 
@@ -103,7 +103,7 @@ Not right? Type a change in the box under the results and tap **Revise**.
 | Automation | Automation | HA, Settings -> Automations |
 | Scene | Scene | HA, Settings -> Scenes |
 | Script | Script | HA, Settings -> Scripts |
-| Template sensor | Sensor or binary sensor | The `template_file` path |
+| Template entity | Sensor, binary sensor, switch, button, number, dropdown, light, fan, cover or lock | The `template_file` path |
 | Helper | input_boolean, input_number, input_select, input_text, input_datetime, counter, timer | HA, Settings -> Helpers |
 | AppDaemon app | A Python app plus its config | `apps/ai_builder/<name>.py` and `.yaml` under `appdaemon_apps_dir` |
 | Pyscript | A pyscript file | `/config/pyscript/<name>.py` |
@@ -141,7 +141,7 @@ AppDaemon apps, pyscripts and add-ons are real code that runs on your system. Re
 
 ### Made so far, and how the tabs work together
 
-The **Made so far** tab lists the template sensors the add-on manages, everything made in the Announcements, Facts and Cards tabs, and what the Builder created recently, with the names Home Assistant shows now. **Rename** works on all of them (scripts, automations, scenes, helpers and template sensors) and changes the name in Home Assistant and in the add-on at the same time.
+The **Made so far** tab lists the template entities the add-on manages, everything made in the Announcements, Facts and Cards tabs, and what the Builder created recently, with the names Home Assistant shows now. **Rename** works on all of them (scripts, automations, scenes, helpers and template entities) and changes the name in Home Assistant and in the add-on at the same time.
 
 The Builder's AI is also told about your announcements and facts, so you can ask for things like *"when Sam gets home, run my Birthdays announcement"* and it uses the right script.
 
@@ -159,11 +159,11 @@ Every option is listed with its default in the [Configuration reference](#config
 
 Restart the add-on after changing options.
 
-## One-time setup for template sensors
+## One-time setup for template entities
 
 By default the file is `ai_builder/package.yaml`. You can change it with the `template_file` option. The add-on creates the folder if it doesn't exist.
 
-Automations, scripts, and helpers work immediately. Template sensors are written to the `template_file` path, which Home Assistant has to be told to load. Add this to `configuration.yaml`:
+Automations, scripts, and helpers work immediately. Template entities are written to the `template_file` path, which Home Assistant has to be told to load. Add this to `configuration.yaml`:
 
 ```yaml
 homeassistant:
@@ -177,7 +177,7 @@ If you already have a `homeassistant:` section with `packages:`, add only the `a
 
 If you change `template_file` later, move or delete the old file yourself, then restart Home Assistant once.
 
-Restart Home Assistant once. After that, new or changed template sensors apply instantly with no restart.
+Restart Home Assistant once. After that, new or changed template entities apply instantly with no restart.
 
 The add-on shows a yellow banner until this is detected.
 
@@ -504,7 +504,7 @@ Only automations, scripts and scenes have **Also run it for real**. It does what
 
 The **Backup** tab saves and restores this add-on's own data:
 
-- the template sensors it manages (and so the template file it writes)
+- the template entities it manages (and so the template file it writes)
 - the "Made so far" history
 - your Announcements settings
 - your saved announcements, facts and dashboard cards
@@ -520,7 +520,7 @@ Set `backup_path` in the Configuration tab and restart the add-on.
 Use a path under `/share`, `/media`, `/backup` or `/homeassistant`. Anything stored only inside the add-on is deleted if you uninstall it. Protected system paths are refused and the default is used instead.
 
 ## Importing
-Tap **Import** next to a backup, then tap again to confirm. Import **replaces** the current template sensors, history and announcement settings with the backup's. Before it changes anything it saves a safety copy named `ai_builder_backup_pre-import_...json` in the same place, so you can import that one to undo. Damaged or non-backup files are rejected without changing anything. Template sensors are rewritten to the template file and reloaded straight away.
+Tap **Import** next to a backup, then tap again to confirm. Import **replaces** the current template entities, history and announcement settings with the backup's. Before it changes anything it saves a safety copy named `ai_builder_backup_pre-import_...json` in the same place, so you can import that one to undo. Damaged or non-backup files are rejected without changing anything. Template entities are rewritten to the template file and reloaded straight away.
 
 Moving to a new Home Assistant: install the add-on, set the same `backup_path` (or copy the file there), and import. Announcement Maker settings from the old standalone add-on are a different format; use its Export and the Announcements Import for those.
 
@@ -650,7 +650,7 @@ Every option on the add-on's **Configuration** tab, with its default. Change the
 | `ai_task_entity` | `ai_task.google_ai_task` | text | **AI task entity.** The Home Assistant ai_task entity used to write configs and announcements, for example ai_task.google_ai_task. |
 | `request_timeout` | `180` | whole number (30–600) | **AI request timeout (seconds).** How long to wait for the AI before giving up (30 to 600). |
 | `match_entity_id` | `false` | true / false | **Change the entity id when a name changes.** When an announcement, fact or other item is renamed here, also change its entity id to match (script.my_old_name becomes script.my_new_name). Anything in Home Assistant that used the old entity id must then be updated by you. You can also tick this per rename. |
-| `template_file` | `ai_builder/package.yaml` | text | **Template sensor file.** Where template sensors are written, relative to your Home Assistant config folder. Must end in .yaml. |
+| `template_file` | `ai_builder/package.yaml` | text | **Template sensor file.** Where template entities are written, relative to your Home Assistant config folder. Must end in .yaml. |
 | `appdaemon_apps_dir` | `/addon_configs/a0d7b954_appdaemon/apps` | text | **AppDaemon apps folder.** Your AppDaemon apps folder. Must be under /addon_configs or your Home Assistant config folder. |
 | `ha_token` | *(empty)* | secret, optional | **Long-lived access token (optional).** Leave blank unless the default Supervisor access to Home Assistant fails. |
 | `ha_url` | `http://homeassistant:8123` | text, optional | **Home Assistant URL.** Only used when a long-lived access token is set. |

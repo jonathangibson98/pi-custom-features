@@ -162,6 +162,40 @@ SCHEMA_RE = re.compile(r"^(str|password|email|url|bool|int|float|port|match|list
 MAP_RE = re.compile(r"^(homeassistant_config|addon_config|all_addon_configs|ssl|addons|backup|share|media)(:(rw|ro))?$")
 ADDONS_DIR = Path(os.environ.get("ADDONS_DIR", "/addons"))
 
+# Template entities the Build tab can make: what each one must have, and what else it may have.
+TEMPLATE_PLATFORMS = {
+    "sensor": (("state",), ("unit_of_measurement", "device_class", "state_class")),
+    "binary_sensor": (("state",), ("device_class", "delay_on", "delay_off")),
+    "switch": (("turn_on", "turn_off"), ("state",)),
+    "button": (("press",), ("device_class",)),
+    "number": (("set_value",), ("state", "min", "max", "step", "unit_of_measurement", "device_class")),
+    "select": (("options", "select_option"), ("state",)),
+    "light": (("turn_on", "turn_off"), ("state", "level", "set_level")),
+    "fan": (("turn_on", "turn_off"), ("state", "percentage", "set_percentage", "speed_count")),
+    "cover": (("open_cover", "close_cover"), ("state", "position", "set_cover_position", "stop_cover", "device_class")),
+    "lock": (("lock", "unlock"), ("state",)),
+}
+TEMPLATE_SHARED = ("icon", "availability", "attributes")
+
+
+def template_keys(platform):
+    required, optional = TEMPLATE_PLATFORMS[platform]
+    return required + optional + TEMPLATE_SHARED
+
+
+def template_error(cfg):
+    """Why this template entity can't be made, or None."""
+    platform = cfg.get("platform", "sensor")
+    if platform not in TEMPLATE_PLATFORMS:
+        return "I can't make a template %s. I can make: %s." % (platform, ", ".join(TEMPLATE_PLATFORMS))
+    if not cfg.get("name"):
+        return "The template entity needs a name."
+    missing = [k for k in TEMPLATE_PLATFORMS[platform][0] if cfg.get(k) in (None, "", [])]
+    if missing:
+        return "A template %s also needs: %s." % (platform, ", ".join(missing))
+    return None
+
+
 STOP = set(
     "the and for with that this when then from have has are was will into your you our out any all "
     "turn make create set can please want need would like should every each".split()
@@ -226,24 +260,25 @@ async def ws_call(app, msg):
 
 
 def render_package(store):
-    sensors, binaries = [], []
+    sensors, binaries, others = [], [], []
     for e in store.values():
-        d = {"name": e["name"], "unique_id": e["unique_id"], "state": e["state"]}
-        keys = ["device_class", "icon", "availability"]
-        if e["platform"] == "sensor":
-            keys += ["unit_of_measurement", "state_class"]
-        for k in keys:
-            if e.get(k):
+        platform = e["platform"]
+        d = {"name": e["name"], "unique_id": e["unique_id"]}
+        for k in template_keys(platform):
+            if e.get(k) not in (None, "", [], {}):
                 d[k] = e[k]
-        if e.get("attributes"):
-            d["attributes"] = e["attributes"]
-        (binaries if e["platform"] == "binary_sensor" else sensors).append(d)
+        if platform == "sensor":
+            sensors.append(d)
+        elif platform == "binary_sensor":
+            binaries.append(d)
+        else:  # its own block, so a mistake in one can't take the others down
+            others.append({platform: [d]})
     block = {}
     if sensors:
         block["sensor"] = sensors
     if binaries:
         block["binary_sensor"] = binaries
-    pkg = {"template": [block] if block else []}
+    pkg = {"template": ([block] if block else []) + others}
     PKG_DIR.mkdir(parents=True, exist_ok=True)
     header = "# Managed by the AI Builder add-on. Edits here get overwritten.\n"
     PKG_FILE.write_text(header + yaml.safe_dump(pkg, sort_keys=False, allow_unicode=True, width=1000))
@@ -577,7 +612,18 @@ Item kinds and their config:
 - "automation": modern syntax. Keys: alias, description, mode, triggers (each with "trigger": "state|numeric_state|time|time_pattern|sun|zone|event|template|..."), conditions (each with "condition": ...), actions (each with "action": "domain.service" or other action types like choose/if/delay/repeat/wait_for_trigger). Example:
   {{"alias":"Fan on when hot","description":"","mode":"single","triggers":[{{"trigger":"numeric_state","entity_id":"sensor.x","above":76}}],"conditions":[],"actions":[{{"action":"fan.turn_on","target":{{"entity_id":"fan.y"}}}}]}}
 - "script": top-level "id" is a snake_case slug. config keys: alias, description, mode, sequence (list of actions).
-- "template": a template sensor or binary sensor. config keys: platform ("sensor" or "binary_sensor"), name, unique_id (snake_case), state (a Jinja template string), and optionally unit_of_measurement, device_class, state_class (sensors only), icon, availability (template), attributes (object of name -> template string). Binary sensor state must render to true or false. Use filters like | float(0) and default values so it never errors.
+- "template": ONE template entity. config keys: platform, name, unique_id (snake_case), the keys for that platform, and optionally icon, availability (template), attributes (object of name -> template string). Templates are Jinja strings. Every action key is a LIST of actions, for example [{{"action":"switch.turn_on","target":{{"entity_id":"switch.x"}}}}].
+  platform "sensor": state; optional unit_of_measurement, device_class, state_class.
+  platform "binary_sensor": state (renders true or false); optional device_class, delay_on, delay_off.
+  platform "switch": turn_on, turn_off (actions); state (renders true or false) whenever something real shows whether it is on.
+  platform "button": press (actions). No state. Optional device_class.
+  platform "number": set_value (actions, the new number is {{{{ value }}}}); state, min, max, step, unit_of_measurement.
+  platform "select": options (a template that renders a list, such as "{{{{ ['A','B'] }}}}"), select_option (actions, the choice is {{{{ option }}}}); state.
+  platform "light": turn_on, turn_off (actions); state; optional level (0-255) with set_level (actions, uses {{{{ brightness }}}}).
+  platform "fan": turn_on, turn_off (actions); state; optional percentage with set_percentage (actions, uses {{{{ percentage }}}}), speed_count.
+  platform "cover": open_cover, close_cover (actions); state or position; optional stop_cover, set_cover_position (uses {{{{ position }}}}), device_class.
+  platform "lock": lock, unlock (actions); state.
+  Use filters like | float(0) and default values so templates never error. Use one item per entity.
 - "helper": config keys: type (one of input_boolean, input_number, input_select, input_text, input_datetime, counter, timer), name, and the fields that type needs (input_number: min, max, step, mode, unit_of_measurement; input_select: options list; input_datetime: has_date, has_time; timer: duration like "00:05:00"; etc).
 - "scene": config keys: name, optional icon, entities (object of entity_id -> state string, or -> object with state plus attributes such as brightness, color_temp, rgb_color, position). Only include entities that should change.
 - "appdaemon": an AppDaemon 4 app. config keys: name (snake_case, used as the file and module name), class (CamelCase), args (object of settings passed to the app, optional), code (full Python source). Use `import appdaemon.plugins.hass.hassapi as hass`, `class X(hass.Hass)`, an `initialize(self)` method, and self.listen_state / run_daily / run_every / call_service / get_state / turn_on etc. Read settings from self.args.
@@ -634,7 +680,9 @@ def build_prompt(text, kind, ctx, existing, target, previous, feedback, cfg):
         unit=(cfg.get("unit_system") or {}).get("temperature", "unknown"),
         tz=cfg.get("time_zone", "unknown"),
     )
-    if kind and kind != "auto":
+    if kind and kind.startswith("template_"):
+        p += f"\nThe person specifically wants a template entity with platform \"{kind[len('template_'):]}\" (kind \"template\").\n"
+    elif kind and kind != "auto":
         p += f"\nThe person specifically wants this built as: {kind}.\n"
     p += KNOWHOW.replace("@@ARCH@@", HOST_ARCH) + "\n" + ctx + "\n"
     if existing is not None and target:
@@ -716,11 +764,15 @@ def normalize(parsed, target):
     out, used_target = [], False
     for it in items:
         kind = str(it.get("kind", "")).lower().replace(" ", "_")
-        if kind in ("template_sensor", "template_entity", "template_binary_sensor"):
+        cfg = it.get("config") if isinstance(it.get("config"), dict) else {}
+        bare = kind[len("template_"):] if kind.startswith("template_") else kind
+        if kind == "template_entity":
             kind = "template"
+        elif bare in TEMPLATE_PLATFORMS:
+            kind = "template"
+            cfg.setdefault("platform", bare)
         if kind not in PRIORITY and kind != "answer":
             kind = "answer"
-        cfg = it.get("config") if isinstance(it.get("config"), dict) else {}
         item = {"kind": kind, "summary": it.get("summary", ""), "id": it.get("id"), "config": cfg}
         if target and not used_target and kind == target["kind"]:
             used_target = True
@@ -757,7 +809,9 @@ async def enrich(app, result, states, services):
             err, notes = validate_item(it)
             it["checks"]["error"] = err
             it["checks"]["notes"] = notes
-        if it["kind"] == "template" and it["config"].get("state"):
+        if it["kind"] == "template" and not it.get("edit_src"):
+            it["checks"]["error"] = template_error(it["config"])
+        if it["kind"] == "template" and not it["checks"]["error"] and it["config"].get("state"):
             st, txt = await ha(app, "POST", "/template", {"template": str(it["config"]["state"])}, raw=True)
             if st == 200:
                 it["checks"]["preview"] = txt.strip()[:200]
@@ -961,16 +1015,18 @@ async def create_script(app, it):
 
 async def create_template(app, it):
     cfg = it["config"]
+    err = template_error(cfg)
+    if err:
+        raise RuntimeError(err)
     platform = cfg.get("platform", "sensor")
-    if platform not in ("sensor", "binary_sensor"):
-        raise RuntimeError("Template platform must be sensor or binary_sensor")
-    if not cfg.get("name") or not cfg.get("state"):
-        raise RuntimeError("Template needs a name and a state template")
     uid = slug(cfg.get("unique_id") or cfg["name"])
-    entry = {"platform": platform, "name": cfg["name"], "unique_id": uid, "state": str(cfg["state"])}
-    for k in ("unit_of_measurement", "device_class", "state_class", "icon", "availability", "attributes"):
-        if cfg.get(k):
-            entry[k] = cfg[k]
+    existing = load_json(STORE, {})
+    if uid in existing and existing[uid]["platform"] != platform:
+        uid = f"{uid}_{platform}"  # a button and a switch may share a name; keep both
+    entry = {"platform": platform, "name": cfg["name"], "unique_id": uid}
+    for k in template_keys(platform):
+        if cfg.get(k) not in (None, "", [], {}):
+            entry[k] = str(cfg[k]) if k == "state" else cfg[k]
     store = load_json(STORE, {})
     store[uid] = entry
     save_json(STORE, store)
@@ -3562,10 +3618,10 @@ async def rename_route(request):
                 return web.json_response({"ok": False, "error": err})
             return web.json_response({"ok": True, "name": name, "in_ha": in_ha, "note": note})
         kind = str(b.get("kind") or "")
-        if kind == "template":  # a template sensor this add-on manages: its name lives in our own file
+        if kind == "template":  # a template entity this add-on manages: its name lives in our own file
             store = load_json(STORE, {})
             if cid not in store:
-                return web.json_response({"ok": False, "error": "That template sensor is not managed here."})
+                return web.json_response({"ok": False, "error": "That template entity is not managed here."})
             store[cid]["name"] = name
             save_json(STORE, store)
             render_package(store)
@@ -4199,8 +4255,9 @@ def parse_backup(text):
     if not isinstance(templates, dict):
         raise ValueError("The backup's template list is damaged.")
     for k, e in templates.items():
-        if not (isinstance(e, dict) and all(isinstance(e.get(f), str) and e.get(f) for f in ("name", "unique_id", "state"))
-                and e.get("platform") in ("sensor", "binary_sensor")
+        if not (isinstance(e, dict) and all(isinstance(e.get(f), str) and e.get(f) for f in ("name", "unique_id"))
+                and e.get("platform") in TEMPLATE_PLATFORMS
+                and all(e.get(f) not in (None, "", []) for f in TEMPLATE_PLATFORMS[e["platform"]][0])
                 and isinstance(e.get("attributes", {}) or {}, dict)):
             raise ValueError("The backup has a damaged template entry (%s)." % str(k)[:60])
     history = data.get("history", [])
