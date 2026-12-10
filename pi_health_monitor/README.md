@@ -13,6 +13,7 @@ A lightweight health check for the machine Home Assistant runs on, with plain-En
 - Per add-on CPU and RAM (or per container when run in Docker)
 - Health checks: storage wear, updates, backups, repairs, log errors and unavailable entities
 - **Database**: which entities fill your recorder database the most
+- **Recorder settings**: choose what to stop recording and how long to keep history, edited in `recorder.yaml` with backups and a config check
 - AI fix tips through your `ai_task` entity
 - Runs as an add-on or as a plain Docker container
 

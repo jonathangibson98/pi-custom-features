@@ -4,7 +4,7 @@ FROM python:3.15-alpine
 
 ENV PYTHONUNBUFFERED=1
 WORKDIR /app
-COPY app.py checks.py launcher_card.py addon-launcher-card.js /app/
+COPY app.py checks.py launcher_card.py recorder_cfg.py recorder_ui.html addon-launcher-card.js /app/
 
 EXPOSE 8099
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

@@ -1,0 +1,298 @@
+<!-- Recorder settings: edits recorder.yaml (see recorder_cfg.py). Spliced into the page by app.py. -->
+<style>
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:10px 0}
+.rgrid label{display:block;font-size:12px;color:#999}
+.rin{width:100%;margin-top:4px;padding:9px 10px;border-radius:10px;border:1px solid #ffffff22;background:#00000040;color:inherit;font:inherit}
+.rin.badnum{border-color:#ff4d6d}
+.rchk{display:flex !important;align-items:center;gap:8px;font-size:14px !important;color:#eee !important}
+.rchk input{width:auto;margin:0}
+.rsec{margin-top:16px}.rsec h3{font-size:13px;margin:0 0 4px;color:#ccc;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{display:inline-flex;align-items:center;gap:4px;background:#ffffff14;border-radius:999px;padding:3px 4px 3px 10px;font-size:12px;word-break:break-all}
+.chip button{padding:0 8px;background:transparent;color:inherit;font-size:16px;line-height:1.3;border-radius:999px}
+.rpick{position:relative;display:flex;gap:8px;align-items:center}.rpick .rin{margin-top:0;flex:1;min-width:0}
+.rlist{position:absolute;z-index:5;left:0;right:70px;top:100%;margin-top:4px;max-height:240px;overflow:auto;background:#1a1a2e;border:1px solid #ffffff2a;border-radius:10px}
+.rlist div{padding:8px 10px;cursor:pointer;font-size:13px;border-top:1px solid #ffffff10}.rlist div:first-child{border-top:0}.rlist div:hover{background:#ffffff14}
+.rlist .sub{display:block}
+.rsug{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.rsug button{padding:5px 10px;font-size:12px;font-weight:500;background:#ffffff14;color:inherit}
+.rbox{border-radius:10px;padding:10px 12px;margin:8px 0;font-size:13px;background:#ffffff0a;border:1px solid #ffffff14;white-space:pre-wrap}
+.rbox.bad{border-color:#ff4d6d88;color:#ff9aae}.rbox.warn{border-color:#ffb70388;color:#ffd166}
+details.rinc{margin-top:14px}details.rinc summary{font-size:13px}
+</style>
+<h2>Recorder settings <span id="rsub" class="sub"></span></h2>
+<div class="card" id="rec">
+  <div id="rmsg" class="sub">Loading…</div>
+  <div id="rbody" hidden>
+    <div id="rwarn"></div>
+    <div id="redit">
+      <div class="sub">Edits <span class="mono">recorder.yaml</span> in your config folder. Excluded entities stop being saved, so they disappear from history graphs.</div>
+      <div class="rgrid">
+        <label>Keep history for (days)<input id="r-days" class="rin" type="number" min="1" max="3650" inputmode="numeric"></label>
+        <label>Save to the database every (seconds)<input id="r-commit" class="rin" type="number" min="0" max="3600" inputmode="numeric"></label>
+        <label class="rchk"><input id="r-purge" type="checkbox"> Delete old history automatically</label>
+        <label class="rchk"><input id="r-repack" type="checkbox"> Shrink the database file after purging</label>
+      </div>
+      <h2 style="margin:14px 0 2px">Don't record these</h2>
+      <div id="rsum" class="sub"></div>
+      <div id="rex"></div>
+      <div id="rsugwrap" class="rsec" hidden><h3>Busiest in your database <span class="sub">from the scan above. Tap one to stop recording it.</span></h3><div id="rsug" class="rsug"></div></div>
+      <details class="rinc"><summary>Advanced: only record these (include)</summary>
+        <div class="sub" style="margin-top:6px">With anything in these lists, Home Assistant records <b>only</b> what matches, and nothing else. Leave them empty unless you want that.</div>
+        <div id="rin"></div>
+      </details>
+      <div class="row"><button id="rsave" type="button">Save</button><button id="rprev" type="button" class="ghost">Preview file</button><button id="rdiscard" type="button" class="ghost">Discard changes</button></div>
+      <pre id="rtext" hidden></pre>
+      <div class="row" id="rapply"><button id="rcheck" type="button" class="ghost">Check configuration</button><button id="rrestart" type="button" class="ghost">Restart Home Assistant</button></div>
+      <div class="sub" id="rnote" style="margin-top:6px"></div>
+      <div class="row" id="rbkrow" hidden><select id="rbk" class="rin" style="flex:1;margin:0"></select><button id="rrestore" type="button" class="ghost">Restore this backup</button></div>
+    </div>
+    <div id="rstatus" class="rbox" hidden></div>
+  </div>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var SUBS = [
+    ['domains', 'Domains', 'A whole kind of entity, like weather or automation.', 'weather'],
+    ['entity_globs', 'Patterns', 'Wildcards: * stands for anything. Each shows how many entities it matches.', 'sensor.example_*'],
+    ['entities', 'Entities', 'One at a time. Search by name or id.', 'Search entities…'],
+    ['event_types', 'Event types', 'Events Home Assistant fires, like call_service.', 'call_service']
+  ];
+  var SING = { domains: 'domain', entity_globs: 'pattern', entities: 'entity id', event_types: 'event type' };
+  var RX = { domains: /^[a-z0-9_]+$/, entities: /^[a-z0-9_]+\.[a-z0-9_]+$/, entity_globs: /^[A-Za-z0-9_.*?\[\]!-]+$/, event_types: /^[A-Za-z0-9_.:-]+$/ };
+  var D = null, cfg = null, base = '', ents = [], refocus = null, armTimer = null;
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function api(path, body) {
+    var opt = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    return fetch(path, opt).then(function (r) { return r.json(); }).catch(function (e) { return { ok: false, error: String(e) }; });
+  }
+  function say(msg, kind) {
+    var b = $('rstatus');
+    b.hidden = !msg; b.textContent = msg || ''; b.className = 'rbox' + (kind ? ' ' + kind : '');
+  }
+  function errText(r) { return (r.errors && r.errors.length ? r.errors.join('\n') : '') || r.error || 'Something went wrong'; }
+  function dirty() { return JSON.stringify(cfg) !== base; }
+
+  function globRe(g) {
+    var r = '^';
+    for (var i = 0; i < g.length; i++) {
+      var c = g[i];
+      if (c === '*') r += '.*';
+      else if (c === '?') r += '.';
+      else if (c === '[') {
+        var j = g.indexOf(']', i + 1);
+        if (j > i + 1) { var s = g.slice(i + 1, j); if (s[0] === '!') s = '^' + s.slice(1); r += '[' + s.replace(/\\/g, '\\\\') + ']'; i = j; } else r += '\\[';
+      } else r += c.replace(/[.+^${}()|\\]/g, '\\$&');
+    }
+    return new RegExp(r + '$');
+  }
+  function covered(x, ex, res) {
+    return ex.domains.indexOf(x.e.split('.')[0]) >= 0 || ex.entities.indexOf(x.e) >= 0 || res.some(function (r) { return r.test(x.e); });
+  }
+
+  function numOk() {
+    var d = cfg.purge_keep_days, c = cfg.commit_interval;
+    var okd = Number.isInteger(d) && d >= 1 && d <= 3650, okc = Number.isInteger(c) && c >= 0 && c <= 3600;
+    $('r-days').classList.toggle('badnum', !okd); $('r-commit').classList.toggle('badnum', !okc);
+    return okd && okc;
+  }
+  function buttons() {
+    var d = dirty();
+    $('rsave').disabled = !d || !numOk();
+    $('rdiscard').disabled = !d;
+    $('rrestart').disabled = d;
+    $('rrestart').textContent = 'Restart Home Assistant'; delete $('rrestart').dataset.armed;
+    $('rsave').textContent = d ? 'Save changes' : 'Save';
+    var n = $('rnote');
+    n.textContent = d ? 'You have unsaved changes.' : (D && D.supervisor ? 'Home Assistant reads these settings when it starts, so a restart is needed after saving.' : 'Home Assistant reads these settings when it starts. Restart it yourself after saving.');
+    if (d && D && D.comments > 0) n.textContent += ' ' + D.comments + ' comment line' + (D.comments === 1 ? '' : 's') + ' inside include/exclude will be removed when you save.';
+  }
+
+  function section(mode, spec) {
+    var sub = spec[0], items = cfg[mode][sub], key = mode + '.' + sub;
+    var box = el('div', 'rsec'), h = el('h3', null, spec[1]);
+    h.appendChild(el('span', 'sub', ' ' + spec[2])); box.appendChild(h);
+    var chips = el('div', 'chips');
+    items.forEach(function (it, i) {
+      var c = el('span', 'chip', it);
+      if (sub === 'entity_globs' && ents.length) { var re = globRe(it); c.appendChild(el('span', 'sub', ' · ' + ents.filter(function (x) { return re.test(x.e); }).length)); }
+      var x = el('button', null, '×'); x.type = 'button'; x.title = 'Remove'; x.setAttribute('aria-label', 'Remove ' + it);
+      x.onclick = function () { items.splice(i, 1); render(); };
+      c.appendChild(x); chips.appendChild(c);
+    });
+    if (!items.length) chips.appendChild(el('span', 'sub', 'Nothing here yet'));
+    box.appendChild(chips);
+
+    var row = el('div', 'rpick'), inp = el('input', 'rin'), add = el('button', 'ghost', 'Add'), list = el('div', 'rlist'), hint = el('div', 'sub');
+    inp.placeholder = spec[3]; inp.autocomplete = 'off'; inp.autocapitalize = 'off'; inp.spellcheck = false; add.type = 'button'; list.hidden = true;
+    function suggestions(q) {
+      q = q.trim().toLowerCase();
+      var have = {}; items.forEach(function (i) { have[i] = 1; });
+      if (sub === 'domains') {
+        var m = {}; ents.forEach(function (x) { var d = x.e.split('.')[0]; m[d] = (m[d] || 0) + 1; });
+        return Object.keys(m).filter(function (d) { return !have[d] && d.indexOf(q) >= 0; }).sort(function (a, b) { return m[b] - m[a]; }).slice(0, 30)
+          .map(function (d) { return { v: d, t: d, s: m[d] + ' entities' }; });
+      }
+      if (sub === 'entities' && q) {
+        var w = q.split(/\s+/);
+        return ents.filter(function (x) { return !have[x.e] && w.every(function (k) { return x.e.indexOf(k) >= 0 || x.n.toLowerCase().indexOf(k) >= 0; }); }).slice(0, 30)
+          .map(function (x) { return { v: x.e, t: x.e, s: x.n }; });
+      }
+      return [];
+    }
+    function showList() {
+      var s = suggestions(inp.value);
+      list.innerHTML = ''; list.hidden = !s.length;
+      s.forEach(function (o) {
+        var d = el('div', null, o.t); if (o.s) d.appendChild(el('span', 'sub', o.s));
+        d.onmousedown = function (e) { e.preventDefault(); put(o.v); };
+        list.appendChild(d);
+      });
+      if (sub === 'entity_globs') {
+        var v = inp.value.trim();
+        hint.textContent = v && RX.entity_globs.test(v) && ents.length ? 'Matches ' + ents.filter(function (x) { return globRe(v).test(x.e); }).length + ' entities right now.' : '';
+      }
+    }
+    function put(v) {
+      v = (v || '').trim();
+      if (sub === 'domains' || sub === 'entities') v = v.toLowerCase();
+      if (!v) return;
+      if (!RX[sub].test(v)) { say('"' + v + '" is not a valid ' + SING[sub] + '.', 'warn'); return; }
+      say('');
+      if (items.indexOf(v) < 0) items.push(v);
+      refocus = key; render();
+    }
+    function enter() {
+      var v = inp.value.trim().toLowerCase();
+      if (RX[sub].test(inp.value.trim()) && (sub !== 'entities' || ents.some(function (x) { return x.e === v; }) || !ents.length)) return put(inp.value);
+      var s = suggestions(inp.value);
+      if (s.length) return put(s[0].v);
+      put(inp.value);
+    }
+    inp.oninput = showList; inp.onfocus = showList;
+    inp.onblur = function () { setTimeout(function () { list.hidden = true; }, 150); };
+    inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); enter(); } };
+    add.onclick = enter;
+    row.appendChild(inp); row.appendChild(add); row.appendChild(list); box.appendChild(row); box.appendChild(hint);
+    if (refocus === key) { refocus = null; setTimeout(function () { inp.focus(); }, 0); }
+    return box;
+  }
+
+  function render() {
+    if (!D || !cfg) return;
+    var w = $('rwarn'); w.innerHTML = '';
+    var warn = function (t, k) { w.appendChild(el('div', 'rbox ' + (k || ''), t)); };
+    var bad = D.problems && D.problems.length;
+    if (bad) warn("This file has something the editor can't change safely, so editing is turned off and nothing will be touched:\n- " + D.problems.join('\n- ') + '\n\nEdit recorder.yaml by hand, then reload this page.', 'bad');
+    if (!D.exists) warn('recorder.yaml does not exist yet. Saving creates it in your config folder. Home Assistant also needs "recorder: !include recorder.yaml" in configuration.yaml to use it.', 'warn');
+    if (D.included && D.included.state === 'no') warn('configuration.yaml sets up the recorder somewhere other than recorder.yaml, so changes made here may do nothing.', 'warn');
+    if (D.included && D.included.state === 'unknown' && D.exists) { var t = el('div', 'sub', 'Tip: this only takes effect if configuration.yaml has "recorder: !include recorder.yaml".'); w.appendChild(t); }
+    if (!D.supervisor) warn('Running outside Home Assistant: entity suggestions, the configuration check and restart are not available. Type entries by hand.', 'warn');
+    $('redit').hidden = !!bad;
+    $('rapply').hidden = !D.supervisor; $('rbkrow').hidden = $('rbk').options.length === 0;
+    if (bad) { var pre = el('pre', null, D.text || ''); w.appendChild(pre); return; }
+
+    if (document.activeElement !== $('r-days')) $('r-days').value = cfg.purge_keep_days == null ? '' : cfg.purge_keep_days;
+    if (document.activeElement !== $('r-commit')) $('r-commit').value = cfg.commit_interval == null ? '' : cfg.commit_interval;
+    $('r-purge').checked = !!cfg.auto_purge; $('r-repack').checked = !!cfg.auto_repack;
+
+    var ex = $('rex'), inc = $('rin'); ex.innerHTML = ''; inc.innerHTML = '';
+    SUBS.forEach(function (s) { ex.appendChild(section('exclude', s)); });
+    SUBS.slice(0, 3).forEach(function (s) { inc.appendChild(section('include', s)); });
+    if (SUBS.slice(0, 3).some(function (s) { return cfg.include[s[0]].length; })) inc.parentNode.open = true;
+    if (ents.length) {
+      var res = cfg.exclude.entity_globs.map(globRe), n = ents.filter(function (x) { return covered(x, cfg.exclude, res); }).length;
+      $('rsum').textContent = 'Not recording about ' + n.toLocaleString() + ' of ' + ents.length.toLocaleString() + ' entities (domains, patterns and single entities added together).';
+    } else $('rsum').textContent = '';
+    recSuggest(); buttons();
+  }
+
+  window.recSuggest = function () {
+    var wrap = $('rsugwrap'), db = window.LASTDB;
+    if (!cfg || !db || !db.ok || !(db.entities || []).length) { wrap.hidden = true; return; }
+    var res = cfg.exclude.entity_globs.map(globRe), box = $('rsug'); box.innerHTML = '';
+    db.entities.filter(function (e) { return !covered({ e: e.entity_id }, cfg.exclude, res); }).slice(0, 12).forEach(function (e) {
+      var b = el('button', null, e.entity_id + ' · ' + e.pct + '%'); b.type = 'button';
+      b.onclick = function () { cfg.exclude.entities.push(e.entity_id); render(); };
+      box.appendChild(b);
+    });
+    wrap.hidden = !box.children.length;
+  };
+
+  function loadBackups() {
+    api('api/recorder/backups').then(function (r) {
+      var s = $('rbk'); s.innerHTML = '';
+      (r.backups || []).forEach(function (b) { var o = el('option', null, new Date(b.t * 1000).toLocaleString() + ' (' + b.size + ' bytes)'); o.value = b.name; s.appendChild(o); });
+      $('rbkrow').hidden = !s.options.length || !D || !!(D.problems && D.problems.length);
+    });
+  }
+  function load(keepMsg) {
+    return api('api/recorder').then(function (d) {
+      $('rmsg').hidden = true; $('rbody').hidden = false;
+      if (!d.ok) { $('rbody').hidden = true; $('rmsg').hidden = false; $('rmsg').textContent = 'Could not read the recorder settings: ' + (d.error || ''); return; }
+      D = d; cfg = JSON.parse(JSON.stringify(d.config)); base = JSON.stringify(cfg);
+      if (!keepMsg) say('');
+      render(); loadBackups();
+      if (d.supervisor && !ents.length) api('api/recorder/entities').then(function (r) { if (r.ok) { ents = r.entities; render(); } });
+    });
+  }
+
+  function runCheck(prefix) {
+    prefix = prefix ? prefix + ' ' : '';
+    say(prefix + 'Asking Home Assistant to check the configuration…');
+    return api('api/recorder/check', {}).then(function (r) {
+      if (r.ok) say(prefix + 'Home Assistant says the configuration is valid. Restart it to apply the new recorder settings.', '');
+      else say(prefix + 'Home Assistant found a problem with the configuration:\n' + (r.errors || r.error || 'unknown'), 'bad');
+    });
+  }
+
+  $('r-days').oninput = function (e) { var v = parseInt(e.target.value, 10); cfg.purge_keep_days = isNaN(v) ? null : v; buttons(); };
+  $('r-commit').oninput = function (e) { var v = parseInt(e.target.value, 10); cfg.commit_interval = isNaN(v) ? null : v; buttons(); };
+  $('r-purge').onchange = function (e) { cfg.auto_purge = e.target.checked; buttons(); };
+  $('r-repack').onchange = function (e) { cfg.auto_repack = e.target.checked; buttons(); };
+  $('rdiscard').onclick = function () { cfg = JSON.parse(base); $('rtext').hidden = true; say(''); render(); };
+  $('rprev').onclick = function () {
+    var p = $('rtext');
+    if (!p.hidden) { p.hidden = true; return; }
+    api('api/recorder/preview', cfg).then(function (r) { if (r.ok) { p.textContent = r.text || '(empty file)'; p.hidden = false; } else say(errText(r), 'bad'); });
+  };
+  $('rsave').onclick = function () {
+    var b = $('rsave'); b.disabled = true; b.textContent = 'Saving…'; $('rtext').hidden = true;
+    api('api/recorder', cfg).then(function (r) {
+      if (!r.ok) { say(errText(r), 'bad'); buttons(); return; }
+      base = JSON.stringify(cfg); D.exists = true;
+      if (!r.changed) { say('Nothing changed, so the file was left alone.'); buttons(); return; }
+      var saved = 'Saved recorder.yaml' + (r.backup ? ' (the old version was kept as a backup).' : '.');
+      say(saved);
+      buttons(); loadBackups();
+      if (D.supervisor) runCheck(saved);
+    });
+  };
+  $('rcheck').onclick = function () { var b = $('rcheck'); b.disabled = true; runCheck().then(function () { b.disabled = false; }); };
+  $('rrestart').onclick = function () {
+    var b = $('rrestart');
+    if (!b.dataset.armed) {
+      b.dataset.armed = '1'; b.textContent = 'Tap again to restart now';
+      clearTimeout(armTimer); armTimer = setTimeout(function () { delete b.dataset.armed; buttons(); }, 6000);
+      return;
+    }
+    clearTimeout(armTimer); delete b.dataset.armed; b.disabled = true;
+    say('Checking the configuration, then restarting Home Assistant…');
+    api('api/recorder/restart', {}).then(function (r) {
+      if (r.ok) say('Restarting Home Assistant. This page may say offline for a minute or two, then come back.');
+      else say((r.error || 'Not restarted.') + (r.errors ? '\n' + r.errors : ''), 'bad');
+      b.disabled = false;
+    });
+  };
+  $('rrestore').onclick = function () {
+    var name = $('rbk').value; if (!name) return;
+    api('api/recorder/restore', { name: name }).then(function (r) {
+      if (!r.ok) { say(errText(r), 'bad'); return; }
+      load(true).then(function () { say('Restored that version of recorder.yaml. Restart Home Assistant to apply it. The version you replaced was kept as a backup too.'); });
+    });
+  };
+
+  load();
+})();
+</script>

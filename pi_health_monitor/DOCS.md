@@ -9,7 +9,7 @@
 
 | | |
 |---|---|
-| Version | `1.7.0` |
+| Version | `1.8.0` |
 | Slug | `pi_health_monitor` |
 | Architectures | `aarch64`, `amd64` |
 | Opens from | the sidebar (**Pi Health**, ingress) |
@@ -30,6 +30,7 @@
 - [What it shows](#what-it-shows)
 - [Health checks](#health-checks)
 - [Database](#database)
+- [Recorder settings](#recorder-settings)
 - [Last 24 hours](#last-24-hours)
 - [Use](#use)
 - [Permissions](#permissions)
@@ -72,6 +73,21 @@ Shows which entities fill Home Assistant's recorder database (the default SQLite
 
 The scan only reads the database, runs twice a day (turn off with `database_scan`) or with **Scan now**, and gives up after 2 minutes so it never bogs the Pi down. MariaDB / PostgreSQL databases aren't scanned.
 
+## Recorder settings
+
+Edits `recorder.yaml` in your config folder, so you can choose what Home Assistant saves to its database without writing YAML.
+
+- **Keep history for**, **Save to the database every**, **Delete old history automatically** and **Shrink the database file** are the recorder's `purge_keep_days`, `commit_interval`, `auto_purge` and `auto_repack`.
+- **Don't record these** lists what to leave out (`exclude`): whole **domains** such as `weather`, **patterns** with `*` as a wildcard such as `sensor.example_*`, single **entities** (type to search by name or id) and **event types**. A line under the heading shows how many of your entities that adds up to. Excluded entities stop showing in history graphs.
+- **Busiest in your database** appears after a database scan (see Database above) and offers the worst offenders as one-tap buttons.
+- **Advanced: only record these** is the `include` side. Anything listed there means Home Assistant records only what matches, so leave it empty unless you want that.
+
+Press **Save changes**, then **Check configuration** (it also runs by itself after a save) and **Restart Home Assistant**. Home Assistant only reads recorder settings when it starts, so nothing changes until it restarts. The restart button needs two taps and only goes ahead if Home Assistant says the configuration is valid.
+
+Every save first keeps the old file as a backup (the last 10), and **Restore this backup** puts one back; restoring is itself backed up. The editor only rewrites the settings it manages. Other keys such as `db_url`, and comments elsewhere in the file, stay as they were, and a setting you did not change keeps its original lines. If it finds something in `include` or `exclude` it does not understand, it turns editing off and shows the file, so nothing is ever guessed at.
+
+It needs `recorder: !include recorder.yaml` in `configuration.yaml`; if that line is missing or the recorder is set up elsewhere, the page says so. Entity suggestions, the configuration check and the restart need the Home Assistant add-on; when this runs as a plain Docker container you can still edit the file by typing entries.
+
 ## Last 24 hours
 
 Small charts of CPU, temperature and memory, one point a minute, kept in memory (they start over when the add-on restarts).
@@ -85,7 +101,7 @@ Options: `database_scan` (scan the database twice a day, default on), `ai_task_e
 
 ## Permissions
 
-The add-on uses the Supervisor API with the `manager` role to read system and add-on statistics, updates, backups and repairs, and the Home Assistant API to list entities and ask the AI Task. It reads the config folder for the log and the database. The only thing it changes is the optional junk cleanup.
+The add-on uses the Supervisor API with the `manager` role to read system and add-on statistics, updates, backups and repairs, and the Home Assistant API to list entities and ask the AI Task. It reads the config folder for the log and the database. Beyond the optional junk cleanup and Core download, it only changes `recorder.yaml` in your config folder when you press **Save changes** in Recorder settings (the old version is kept as a backup first), and it restarts Home Assistant only when you press **Restart Home Assistant**.
 
 ## Running without Home Assistant
 

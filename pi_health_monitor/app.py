@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import checks
 import launcher_card
+import recorder_cfg
 
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 API = "http://supervisor"
@@ -1173,6 +1174,7 @@ window.__hbAddon = "pi_health_monitor";
 <details class="card"><summary>Log: busiest sources</summary><div id="logsrc"></div></details>
 <details class="card"><summary>Biggest things in the config folder</summary><div id="csize"></div></details>
 </div>
+<!--RECORDER_UI-->
 <h2>Throttling / power</h2><div class="card" id="thr"></div>
 <h2>Junk cleanup</h2><div class="card" id="junk"><div class="sub">Clears Docker build leftovers, old add-on images and Alexa voice clips older than 30 days. Runs monthly from Home Assistant; this is the same thing now.</div>
 <div id="jlast" class="sub" style="margin:8px 0"></div><button id="jbtn" type="button">Clean now</button></div>
@@ -1226,6 +1228,7 @@ function spark(id,pts,i,fmt){const el=document.getElementById('sp-'+id),v=pts.ma
  el.innerHTML='<path d="'+d+'" fill="none" stroke="#2ec4b6" stroke-width="2" vector-effect="non-scaling-stroke"/>';
  document.getElementById('sl-'+id).textContent='low '+fmt(lo)+' · high '+fmt(hi)+' · now '+fmt(v[v.length-1]);}
 function health(h){
+ window.LASTDB=h.db;if(window.recSuggest)recSuggest();
  document.getElementById('hwrap').hidden=false;
  const sc=h.score;document.getElementById('score').textContent=sc==null?'…':sc;document.getElementById('score').style.color=sc==null?'':sc>=85?LV.ok:sc>=60?LV.warn:LV.bad;
  const n=k=>h.checks.filter(c=>c.level===k).length;
@@ -1251,6 +1254,12 @@ document.getElementById('aibtn').onclick=async e=>{const o=document.getElementBy
 tick();setInterval(tick,5000);htick();setInterval(htick,30000);
 </script></body></html>"""
 
+try:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "recorder_ui.html"), encoding="utf-8") as _f:
+        HTML = HTML.replace("<!--RECORDER_UI-->", _f.read())
+except OSError:
+    HTML = HTML.replace("<!--RECORDER_UI-->", "")
+
 
 class H(BaseHTTPRequestHandler):
     def send_json(self, obj, code=200):
@@ -1260,6 +1269,25 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
+
+    def recorder_post(self, path):
+        """Recorder editor: save, preview, check config, restart, restore a backup."""
+        try:
+            n = min(int(self.headers.get("Content-Length") or 0), 1_000_000)
+            body = json.loads(self.rfile.read(n) or b"{}") if n else {}
+            if path.endswith("api/recorder"):
+                return self.send_json(recorder_cfg.save(body))
+            if path.endswith("api/recorder/preview"):
+                return self.send_json(recorder_cfg.preview(body))
+            if path.endswith("api/recorder/check"):
+                return self.send_json(recorder_cfg.check_config())
+            if path.endswith("api/recorder/restart"):
+                return self.send_json(recorder_cfg.restart())
+            if path.endswith("api/recorder/restore"):
+                return self.send_json(recorder_cfg.restore(body.get("name")))
+            return self.send_json({"ok": False, "error": "Unknown request"}, 404)
+        except Exception as e:  # noqa: BLE001
+            return self.send_json({"ok": False, "error": str(e)})
 
     def do_POST(self):
         path = self.path.split("?")[0]
@@ -1284,6 +1312,8 @@ class H(BaseHTTPRequestHandler):
             threading.Thread(target=run_core_download, daemon=True).start()
             time.sleep(0.3)
             return self.send_json({"started": True})
+        if path.endswith("api/recorder") or "api/recorder/" in path:
+            return self.recorder_post(path)
         if self.path.split("?")[0].endswith("api/cleanup"):
             threading.Thread(target=run_cleanup, daemon=True).start()
             time.sleep(0.3)
@@ -1297,6 +1327,14 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_GET(self):
+        path = self.path.split("?")[0]
+        if path.endswith("api/recorder") or path.endswith("api/recorder/entities") or path.endswith("api/recorder/backups"):
+            try:
+                if path.endswith("entities"):
+                    return self.send_json(recorder_cfg.entities())
+                return self.send_json(recorder_cfg.backups() if path.endswith("backups") else recorder_cfg.load())
+            except Exception as e:  # noqa: BLE001
+                return self.send_json({"ok": False, "error": str(e)})
         if self.path.split("?")[0].endswith("api/health"):
             return self.send_json(checks.view())
         if self.path.split("?")[0].endswith("api/stats"):

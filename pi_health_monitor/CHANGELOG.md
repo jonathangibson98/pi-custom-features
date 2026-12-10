@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.0 - 2026-12-09
+
+- **Edit your recorder settings from the page.** The new **Recorder settings** section edits `recorder.yaml` for you: how many days of history to keep, how often to save, automatic purge and repack, and what to stop recording. Pick whole **domains**, **patterns** with wildcards (each shows how many entities it matches), single **entities** (search by name) and **event types**, with a live count of how many entities you are leaving out. The busiest entities from the **Database** scan are one tap away.
+- **Safe by design.** Every save keeps the old file as a backup (the last 10) and you can restore one from the page. Other keys and comments in the file are left alone, and a setting that did not change keeps its original lines. If the file contains something the editor does not understand, it turns editing off and shows the file instead of guessing.
+- **Check configuration** and **Restart Home Assistant** buttons. The restart only goes through if Home Assistant says the configuration is valid, and needs a second tap so it can't happen by accident. Home Assistant reads recorder settings at start, so a restart is needed after saving.
+- This needs `recorder: !include recorder.yaml` in your `configuration.yaml`. The page tells you if it can't find it.
+
 ## 1.7.0 - 2026-12-03
 
 - **The Add-on Launcher dashboard card now comes with this add-on.** At start it copies the card into your `www` folder and adds it to your dashboard resources, so you no longer set it up by hand. After the first start, refresh the page and look for **Add-on Launcher** under **Add card**. Updating the add-on updates the card.
