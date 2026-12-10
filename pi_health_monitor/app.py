@@ -1155,6 +1155,7 @@ window.__hbAddon = "pi_health_monitor";
 </script>
 <!-- /ha-theme -->
 <h1>&#10084;&#65039; Pi Health <span id="st" class="sub"></span></h1>
+<!--RECORDER_TABS-->
 <div class="grid" id="cards"></div>
 <div id="hwrap" hidden>
 <h2>Health checks <span id="hupd" class="sub"></span></h2>
@@ -1174,7 +1175,6 @@ window.__hbAddon = "pi_health_monitor";
 <details class="card"><summary>Log: busiest sources</summary><div id="logsrc"></div></details>
 <details class="card"><summary>Biggest things in the config folder</summary><div id="csize"></div></details>
 </div>
-<!--RECORDER_UI-->
 <h2>Throttling / power</h2><div class="card" id="thr"></div>
 <h2>Junk cleanup</h2><div class="card" id="junk"><div class="sub">Clears Docker build leftovers, old add-on images and Alexa voice clips older than 30 days. Runs monthly from Home Assistant; this is the same thing now.</div>
 <div id="jlast" class="sub" style="margin:8px 0"></div><button id="jbtn" type="button">Clean now</button></div>
@@ -1183,6 +1183,7 @@ window.__hbAddon = "pi_health_monitor";
 <h2 id="rt">Add-ons &amp; system (sorted by CPU)</h2>
 <div class="card wrap"><table><thead><tr><th>Name</th><th class="r">CPU</th><th class="r">RAM</th><th class="r">RAM %</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
+<!--RECORDER_UI-->
 <script>
 const col=p=>p>85?'#ff4d6d':p>60?'#ffb703':'#2ec4b6';
 const mb=b=>b>=1073741824?(b/1073741824).toFixed(2)+' GB':(b/1048576).toFixed(0)+' MB';
@@ -1254,11 +1255,12 @@ document.getElementById('aibtn').onclick=async e=>{const o=document.getElementBy
 tick();setInterval(tick,5000);htick();setInterval(htick,30000);
 </script></body></html>"""
 
-try:
+try:  # recorder_ui.html = the tab bar, then <!--PANE-->, then the Recorder pane. Missing file: the page stays as it was.
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "recorder_ui.html"), encoding="utf-8") as _f:
-        HTML = HTML.replace("<!--RECORDER_UI-->", _f.read())
-except OSError:
-    HTML = HTML.replace("<!--RECORDER_UI-->", "")
+        _tabs, _pane = _f.read().split("<!--PANE-->", 1)
+    HTML = HTML.replace("<!--RECORDER_TABS-->", _tabs).replace("<!--RECORDER_UI-->", _pane)
+except (OSError, ValueError):
+    HTML = HTML.replace("<!--RECORDER_TABS-->", "").replace("<!--RECORDER_UI-->", "")
 
 
 class H(BaseHTTPRequestHandler):
@@ -1279,6 +1281,11 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(recorder_cfg.save(body))
             if path.endswith("api/recorder/preview"):
                 return self.send_json(recorder_cfg.preview(body))
+            if path.endswith("api/recorder/ai"):
+                entity = str(options().get("ai_task_entity") or "").strip()
+                return self.send_json(recorder_cfg.ai_fill(
+                    body.get("request"), body.get("exclude"),
+                    lambda prompt: checks.ai_generate(entity, "Recorder helper", prompt), checks.state.get("db")))
             if path.endswith("api/recorder/check"):
                 return self.send_json(recorder_cfg.check_config())
             if path.endswith("api/recorder/restart"):
