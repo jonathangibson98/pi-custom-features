@@ -408,33 +408,42 @@ def ai_report():
     return "\n".join(lines)
 
 
+def ai_entity(entity):
+    """The AI Task entity to use: the one given, else the household default, else the first one Home Assistant has."""
+    if entity:
+        return entity
+    try:
+        states = core("/states")
+    except Exception:  # noqa: BLE001
+        states = []
+    for s in states:  # the household default AI Task, picked in Personalized Info
+        a = s.get("attributes") or {}
+        if s["entity_id"] in ("select.default_ai_task", "sensor.default_ai_task") or a.get("role") == "default_ai_task":
+            v = s.get("state") if str(s.get("state", "")).startswith("ai_task.") else a.get("ai_task_entity")
+            if str(v or "").startswith("ai_task."):
+                return v
+    ents = [s["entity_id"] for s in states if s["entity_id"].startswith("ai_task.")]
+    if not ents:
+        raise RuntimeError("No AI Task entity found. Add one (Google Gemini, OpenAI, Anthropic, Ollama) and try again.")
+    return ents[0]
+
+
+def ai_generate(entity, task_name, instructions, timeout=180):
+    """Runs one AI Task and returns its answer as text."""
+    body = json.dumps({"entity_id": ai_entity(entity), "task_name": task_name, "instructions": instructions}).encode()
+    req = urllib.request.Request("http://supervisor/core/api/services/ai_task/generate_data?return_response", data=body, method="POST",
+                                 headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        d = json.load(r)
+    out = (d.get("service_response") or {}).get("data")
+    return out if isinstance(out, str) else json.dumps(out, indent=1)
+
+
 def ask_ai(entity, question):
     """Ask Home Assistant's AI Task to explain the report and give a fix plan."""
-    if not entity:
-        try:
-            states = core("/states")
-        except Exception:  # noqa: BLE001
-            states = []
-        for s in states:  # the household default AI Task, picked in Personalized Info
-            a = s.get("attributes") or {}
-            if s["entity_id"] in ("select.default_ai_task", "sensor.default_ai_task") or a.get("role") == "default_ai_task":
-                v = s.get("state") if str(s.get("state", "")).startswith("ai_task.") else a.get("ai_task_entity")
-                if str(v or "").startswith("ai_task."):
-                    entity = v
-                    break
-        ents = [s["entity_id"] for s in states if s["entity_id"].startswith("ai_task.")]
-        if not ents and not entity:
-            raise RuntimeError("No AI Task entity found. Add one (Google Gemini, OpenAI, Anthropic, Ollama) and try again.")
-        entity = entity or ents[0]
     prompt = ("You are a Home Assistant and Raspberry Pi expert. Here is a health report from a Home Assistant OS Raspberry Pi. "
               "Explain in plain words what matters most, then give a short numbered fix list, most important first, with exact "
               "steps (menu paths or YAML). Keep it under 250 words. Don't repeat things that are fine.\n\n" + ai_report())
     if question:
         prompt += "\n\nThe user also asks: " + question
-    body = json.dumps({"entity_id": entity, "task_name": "Pi health", "instructions": prompt}).encode()
-    req = urllib.request.Request("http://supervisor/core/api/services/ai_task/generate_data?return_response", data=body, method="POST",
-                                 headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=180) as r:
-        d = json.load(r)
-    out = (d.get("service_response") or {}).get("data")
-    return out if isinstance(out, str) else json.dumps(out, indent=1)
+    return ai_generate(entity, "Pi health", prompt)

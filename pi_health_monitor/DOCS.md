@@ -9,7 +9,7 @@
 
 | | |
 |---|---|
-| Version | `1.8.0` |
+| Version | `1.9.0` |
 | Slug | `pi_health_monitor` |
 | Architectures | `aarch64`, `amd64` |
 | Opens from | the sidebar (**Pi Health**, ingress) |
@@ -75,18 +75,18 @@ The scan only reads the database, runs twice a day (turn off with `database_scan
 
 ## Recorder settings
 
-Edits `recorder.yaml` in your config folder, so you can choose what Home Assistant saves to its database without writing YAML.
+Open the **Recorder** tab to choose what Home Assistant saves to its database, without writing YAML. It edits `recorder.yaml` in your config folder.
 
-- **Keep history for**, **Save to the database every**, **Delete old history automatically** and **Shrink the database file** are the recorder's `purge_keep_days`, `commit_interval`, `auto_purge` and `auto_repack`.
-- **Don't record these** lists what to leave out (`exclude`): whole **domains** such as `weather`, **patterns** with `*` as a wildcard such as `sensor.example_*`, single **entities** (type to search by name or id) and **event types**. A line under the heading shows how many of your entities that adds up to. Excluded entities stop showing in history graphs.
-- **Busiest in your database** appears after a database scan (see Database above) and offers the worst offenders as one-tap buttons.
-- **Advanced: only record these** is the `include` side. Anything listed there means Home Assistant records only what matches, so leave it empty unless you want that.
+- **Tell the AI what you don't want saved:** type it in plain words and press **Fill it in with AI**. It chooses from your real entities and adds them to the list as changes that are not saved yet. Look them over, remove any you want to keep, or press **Undo AI changes**. It needs the AI Task set up in the add-on options, and a warning appears if a pick covers a large part of your entities.
+- **Not being saved** is the list of what is left out (`exclude`): whole kinds such as `weather`, patterns with `*` such as `sensor.example_*` (each shows how many entities it matches), single things, and events. The add box takes a name, a kind or a pattern. Left-out things stop showing in history graphs.
+- **Biggest space hogs** appears after a database scan (see Database above) and offers the worst offenders as one-tap buttons.
+- **Keep history for** is `purge_keep_days`. **More options** holds `commit_interval`, `auto_purge`, `auto_repack`, event types, **Show the file**, **Check configuration**, **Restart Home Assistant** and backups.
 
-Press **Save changes**, then **Check configuration** (it also runs by itself after a save) and **Restart Home Assistant**. Home Assistant only reads recorder settings when it starts, so nothing changes until it restarts. The restart button needs two taps and only goes ahead if Home Assistant says the configuration is valid.
+Press **Save changes**. The configuration check runs by itself, then a banner offers **Restart Home Assistant**. Home Assistant only reads recorder settings when it starts, so nothing changes until it restarts. The restart needs two taps and only goes ahead if Home Assistant says the configuration is valid.
 
-Every save first keeps the old file as a backup (the last 10), and **Restore this backup** puts one back; restoring is itself backed up. The editor only rewrites the settings it manages. Other keys such as `db_url`, and comments elsewhere in the file, stay as they were, and a setting you did not change keeps its original lines. If it finds something in `include` or `exclude` it does not understand, it turns editing off and shows the file, so nothing is ever guessed at.
+Every save first keeps the old file as a backup (the last 10), and **Restore** puts one back; restoring is itself backed up. The editor only rewrites the settings it manages. Other keys such as `db_url`, an "only record these" (`include`) list and comments elsewhere in the file stay as they were. If it finds something in `include` or `exclude` it does not understand, it turns editing off and shows the file, so nothing is ever guessed at.
 
-It needs `recorder: !include recorder.yaml` in `configuration.yaml`; if that line is missing or the recorder is set up elsewhere, the page says so. Entity suggestions, the configuration check and the restart need the Home Assistant add-on; when this runs as a plain Docker container you can still edit the file by typing entries.
+It needs `recorder: !include recorder.yaml` in `configuration.yaml`; if that line is missing or the recorder is set up elsewhere, the page says so. The AI, name search, configuration check and restart need the Home Assistant add-on; when this runs as a plain Docker container you can still edit the file by typing entries.
 
 ## Last 24 hours
 

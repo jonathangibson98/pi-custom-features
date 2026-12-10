@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.0 - 2026-12-09
+
+- **Recorder is now its own tab, and much simpler.** The page has **Health** and **Recorder** tabs. The Recorder tab shows one list called **Not being saved**, in plain groups (whole kinds, patterns, single things), one box to add anything (type a name, a kind like `weather`, or a pattern with `*`), and one setting up front: how many days of history to keep. Everything else (save interval, purge and repack, event types, the file itself, backups, check and restart) is under **More options**.
+- **Tell the AI what you don't want saved.** Type it in plain words, for example "drive time sensors and weather", and press **Fill it in with AI**. It picks from your real entities (anything it makes up is thrown away), warns you if a pick is very broad, and adds the result as unsaved changes you can look over, trim, or undo with one tap. It uses the AI Task set up for this add-on.
+- After saving, a banner offers **Restart Home Assistant** (two taps), and the configuration check runs by itself.
+- An existing "only record these" list is kept exactly as it is and is no longer editable here.
+
 ## 1.8.0 - 2026-12-09
 
 - **Edit your recorder settings from the page.** The new **Recorder settings** section edits `recorder.yaml` for you: how many days of history to keep, how often to save, automatic purge and repack, and what to stop recording. Pick whole **domains**, **patterns** with wildcards (each shows how many entities it matches), single **entities** (search by name) and **event types**, with a live count of how many entities you are leaving out. The busiest entities from the **Database** scan are one tap away.
