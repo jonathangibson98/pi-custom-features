@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.21.1 - 2026-12-13
+
+- **The Personality dropdown keeps your pick after a restart** instead of jumping back to Default. Existing dropdowns are fixed when the add-on starts.
+- The speech time helpers no longer reset to 0 after a restart.
+- Fixed: saving your personality list updates the existing dropdown properly.
+
 ## 3.21.0 - 2026-12-08
 
 - **Build now makes more template entities:** switches, buttons, numbers, dropdowns, lights, fans, covers and locks, as well as sensors and binary sensors. Pick one under **Make it as**, or let the AI decide.

@@ -1507,14 +1507,53 @@ ANN_DROPDOWN_NAME = "AI Builder Personality"
 ANN_DROPDOWN_ID = "input_select.ai_builder_personality"
 
 
+async def ann_helper_item(app, domain, ent):
+    """The saved settings of a UI helper, or None (made in YAML, or gone)."""
+    r = await ws_call(app, {"type": "config/entity_registry/get", "entity_id": ent})
+    item_id = str(((r.get("result") or {}) if r.get("success") else {}).get("unique_id") or ent.split(".", 1)[1])
+    r = await ws_call(app, {"type": domain + "/list"})
+    return next((i for i in (r.get("result") or []) if i.get("id") == item_id), None)
+
+
+async def ann_save_helper(app, domain, item, **changes):
+    """Save a UI helper without a start value, so Home Assistant restores its last state after a restart.
+    An update replaces the whole helper, so everything except "initial" is sent back."""
+    data = {k: v for k, v in item.items() if k not in ("id", "initial")}
+    data.update(changes)
+    return await ws_call(app, dict(data, type=domain + "/update", **{domain + "_id": item["id"]}))
+
+
 async def ann_update_dropdown(app, ent, names):
     """Set the options of a dropdown made in Settings -> Helpers. Returns (ok, error)."""
-    r = await ws_call(app, {"type": "config/entity_registry/get", "entity_id": ent})
-    item = str(((r.get("result") or {}) if r.get("success") else {}).get("unique_id") or ent.split(".", 1)[1])
-    r = await ws_call(app, {"type": "input_select/update", "input_select_id": item, "options": names})
+    item = await ann_helper_item(app, "input_select", ent)
+    if not item:
+        return False, "Home Assistant would not update it."
+    r = await ann_save_helper(app, "input_select", item, options=names)
     if r.get("success"):
         return True, ""
     return False, (r.get("error") or {}).get("message", "Home Assistant would not update it.")
+
+
+async def ann_keep_helper_state(app):
+    """Older versions gave the dropdown and speech time helpers a start value, which reset them on every restart."""
+    s = ann_settings()
+    for domain, key in (("input_select", "personality_select"), ("input_number", "speech_secs"), ("input_number", "speech_total")):
+        ent = str(s.get(key) or "").strip()
+        if not ent.startswith(domain + "."):
+            continue
+        for _ in range(10):  # Home Assistant may still be starting
+            try:
+                item = await ann_helper_item(app, domain, ent)
+                if item and "initial" in item:
+                    r = await ann_save_helper(app, domain, item)
+                    if r.get("success"):
+                        log.info("%s now keeps its value after a restart", ent)
+                    else:
+                        log.warning("Couldn't update %s: %s", ent, (r.get("error") or {}).get("message"))
+                break
+            except Exception as e:  # noqa: BLE001
+                log.warning("Couldn't check %s yet: %s", ent, e)
+                await asyncio.sleep(30)
 
 
 async def ann_make_dropdown(app, names):
@@ -1525,7 +1564,7 @@ async def ann_make_dropdown(app, names):
         if ok:
             return ANN_DROPDOWN_ID, ""
     r = await ws_call(app, {"type": "input_select/create", "name": ANN_DROPDOWN_NAME, "icon": "mdi:account-voice",
-                            "options": names, "initial": ANN_PERSONA_DEFAULT})
+                            "options": names})
     if not r.get("success"):
         return "", (r.get("error") or {}).get("message", "Home Assistant would not create it.")
     return await ann_registry_entity(app, (r.get("result") or {}).get("id") or "ai_builder_personality"), ""
@@ -1612,7 +1651,7 @@ async def ann_speech_helpers(request):
                 made[key] = ent
                 continue
             r = await ws_call(app, {"type": "input_number/create", "name": name, "icon": "mdi:account-voice", "min": 0, "max": mx,
-                                    "step": 0.1, "mode": "box", "unit_of_measurement": "s", "initial": 0})
+                                    "step": 0.1, "mode": "box", "unit_of_measurement": "s"})
             if not r.get("success"):
                 errs.append((r.get("error") or {}).get("message", "Home Assistant would not create %s." % name))
                 continue
@@ -4464,6 +4503,7 @@ async def on_startup(app):
     app["resolver"] = asyncio.create_task(resolve_entity(app))
     app["name_sync"] = asyncio.create_task(name_sync_loop(app))
     app["card_sync"] = asyncio.create_task(CARD_SYNC.loop(app))
+    app["helper_state"] = asyncio.create_task(ann_keep_helper_state(app))
     render_package(load_json(STORE, {}))
     log.info("Creator & AI Builder ready - using %s, template file /config/%s, AppDaemon dir %s, backups %s", ENTITY, TEMPLATE_REL, AD_DIR, BACKUP_PATH)
 
@@ -4473,6 +4513,8 @@ async def on_cleanup(app):
         app["name_sync"].cancel()
     if app.get("card_sync"):
         app["card_sync"].cancel()
+    if app.get("helper_state"):
+        app["helper_state"].cancel()
     if app.get("files_api"):
         await app["files_api"].cleanup()
     await app["http"].close()
