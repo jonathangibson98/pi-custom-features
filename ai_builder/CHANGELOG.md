@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.21.2 - 2026-12-15
+
+- **Fixed: announcements no longer end while Alexa is still talking.** The script only waited for the main speaker, so the talking flag turned off and the music carried on while the Alexa speakers were still reading the text. It now also waits out the time the text needs on Alexa (about 12 characters a second, counted from when it was sent). Alexa-only announcements used a fixed 40 seconds, which cut off long ones. Push your announcements again to get the fix.
+
 ## 3.21.1 - 2026-12-13
 
 - **The Personality dropdown keeps your pick after a restart** instead of jumping back to Default. Existing dropdowns are fixed when the add-on starts.

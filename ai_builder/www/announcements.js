@@ -527,7 +527,7 @@ function makeYaml(s0, o) {
   if (sp_on) y += `  - delay:\n      seconds: 3\n  - action: media_player.volume_set\n    target:\n      entity_id: ${A}\n    data:\n      volume_level: ${s.vol}\n`;
   if (tx) y += "  - alias: Save announcement " + (F ? "fields" : "text") + "\n    action: mqtt.publish\n    data:\n      topic: " + JSON.stringify(txtTopicOf(tx, s0.name || "Announcement")) + "\n      payload: '" + (F ? "{{ ann_fields | tojson }}" : "{{ speech }}") + "'\n";
   if (cardOn && s.cardWhen !== "start") y += cardStep("Show dashboard card");
-  if (sp_on) y += "  - variables:\n      deliver_t: \"{{ now().timestamp() }}\"\n";
+  if (speak) y += "  - variables:\n      deliver_t: \"{{ now().timestamp() }}\"\n";
   y += "  - alias: Deliver\n    parallel:\n";
   if (sp_on) y += `      - action: tts.speak\n        target:\n          entity_id: ${O.tts_entity}\n        data:\n          message: '{{ speech }}'\n          media_player_entity_id: ${A}\n`;
   if (al.length) y += "      - action: notify.alexa_media\n        data:\n          target:\n" + al.map(a => "            - " + a).join("\n") + "\n          message: '{{ speech }}'\n          data:\n            type: tts\n";
@@ -536,6 +536,8 @@ function makeYaml(s0, o) {
   if (ne.length) y += "      - action: notify.send_message\n        target:\n          entity_id:\n" + ne.map(a => "            - " + a).join("\n") + "\n        data:\n" + msg;
   ns.forEach(a => { y += "      - action: " + a + "\n        data:\n" + msg });
   if (!sp_on && !al.length && !nt.length) y += "      - delay:\n          seconds: 1\n";
+  /* Alexa speakers do not report when they stop talking, so wait out the time the text needs (about 12 characters a second plus a few seconds of lead), counted from when it was sent. */
+  const alexaWait = `  - alias: Wait for Alexa to finish talking\n    delay:\n      seconds: "{{ [((speech | length) / 12 + 6 - (now().timestamp() - deliver_t)) | round(0), 0] | max | int }}"\n`;
   if (sp_on) {
     /* Time only the speech. The speaker is "speaking" while it plays the text-to-speech audio (its media is a tts_proxy address), so music on the same speaker is not counted.
        A player that does not report what it is playing falls back to its playing state. */
@@ -546,9 +548,10 @@ function makeYaml(s0, o) {
     if (tm) y += `  - variables:\n      speech_secs: "{{ [now().timestamp() - speech_t0, 3600] | min | round(1) }}"\n`
       + (O.speech_secs ? `  - alias: Save how long it spoke\n    action: input_number.set_value\n    target:\n      entity_id: ${O.speech_secs}\n    data:\n      value: "{{ speech_secs }}"\n` : "")
       + (O.speech_total ? `  - alias: Add to total speaking time\n    action: input_number.set_value\n    target:\n      entity_id: ${O.speech_total}\n    data:\n      value: "{{ (states('${O.speech_total}') | float(0) + speech_secs) | round(1) }}"\n` : "");
+    if (al.length) y += alexaWait;
     y += `  - delay:\n      seconds: 5\n`;
   }
-  else if (al.length) y += "  - delay:\n      seconds: 40\n";
+  else if (al.length) y += alexaWait + "  - delay:\n      seconds: 3\n";
   if (speak && flag) y += `  - action: input_boolean.turn_off\n    target:\n      entity_id: ${flag}\n`;
   if (speak && s.pause && players.length) y += "  - if:\n      - condition: state\n        entity_id: " + players[0] + "\n        state: paused\n    then:\n      - action: media_player.media_play\n        target:\n          entity_id: " + players[0] + "\n";
   if (musPause) y += `  - alias: Carry on with the music\n    action: media_player.media_play\n    target:\n      entity_id: ${mus.player}\n`;
