@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.24.0 - 2026-12-17
+
+- **New: Music while it talks** can pause it, turn it down and back up to where it was, or leave it alone.
+- **Less silence:** music is now paused right before the speech, after the wait and volume steps.
+- Push your announcements again (Update all in Home Assistant) to get these.
+
 ## 3.23.0 - 2026-12-17
 
 - **Schedules: each time can have its own days** (every day, weekdays, weekends or picked days), with a button that adds a weekday and a weekend time.
