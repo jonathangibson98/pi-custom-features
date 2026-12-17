@@ -2330,22 +2330,77 @@ def clean_ann_state(state):
     return state
 
 
-def ann_store(sid, name, state, pushed=False):
+def ann_store(sid, name, state, pushed=False, one_auto=None):
     lib = ann_library()
     now = time.strftime("%Y-%m-%d %H:%M")
     old = lib.get(sid, {})
     lib[sid] = {"id": sid, "name": str(name or old.get("name") or sid)[:80],
                 "state": state if state is not None else old.get("state") or {},
                 "updated": now, "pushed_at": now if pushed else old.get("pushed_at"),
-                "ha_name": str(name or sid)[:80] if pushed else old.get("ha_name")}  # the name HA had when we last wrote it
+                "ha_name": str(name or sid)[:80] if pushed else old.get("ha_name"),  # the name HA had when we last wrote it
+                "one_auto": old.get("one_auto", False) if one_auto is None else one_auto}  # lives as one automation, no script
     save_json(ANN_LIB, lib)
     return lib[sid]
 
 
+async def ann_auto_entity(app, sid):
+    """The entity id of an announcement that lives as one automation, or ""."""
+    code, st = await ha(app, "GET", "/states")
+    return next((s["entity_id"] for s in (st if code == 200 and isinstance(st, list) else [])
+                 if s["entity_id"].startswith("automation.") and str((s.get("attributes") or {}).get("id")) == sid), "")
+
+
+async def ann_users(app, sid):
+    """What else in Home Assistant runs script.<sid>, apart from its own schedule. None if that can't be checked."""
+    try:
+        r = await ws_call(app, {"type": "search/related", "item_type": "script", "item_id": "script." + sid})
+        if not r.get("success"):
+            return None
+        found = r.get("result") or {}
+        own = {"script." + sid}
+        code, st = await ha(app, "GET", "/states")
+        if code == 200 and isinstance(st, list):
+            own |= {s["entity_id"] for s in st if s["entity_id"].startswith("automation.")
+                    and str((s.get("attributes") or {}).get("id")) == sid + ANN_AUTO_SUFFIX}
+        return [e for e in (found.get("automation") or []) + (found.get("script") or []) if e not in own]
+    except Exception as e:  # noqa: BLE001
+        log.warning("couldn't check who runs script.%s: %s", sid, e)
+        return None
+
+
+def ann_as_automation(cfg, acfg):
+    """The script's steps with the schedule's triggers, as one automation."""
+    out = {"alias": str(cfg.get("alias") or "Announcement"), "description": ANN_MARK,
+           "triggers": acfg.get("triggers") or acfg.get("trigger")}
+    conditions = acfg.get("conditions") or acfg.get("condition")
+    if conditions:
+        out["conditions"] = conditions
+    if cfg.get("variables"):
+        out["variables"] = cfg["variables"]
+    out["actions"] = cfg.get("sequence")
+    out["mode"] = cfg.get("mode") or "single"
+    if out["mode"] in ("single", "queued", "parallel"):
+        out["max_exceeded"] = "silent"
+    return out
+
+
+async def ann_drop(app, domain, cid):
+    """Delete a script or automation this tool made, keeping a copy. True if it was deleted."""
+    code, old = await ha(app, "GET", f"/config/{domain}/config/{cid}", timeout=10)
+    if code != 200 or not isinstance(old, dict) or old.get("description") != ANN_MARK:
+        return False
+    fact_backup_automation("%s-%s" % (domain, cid), old)
+    code, _t = await ha_text(app, "DELETE", f"/config/{domain}/config/{cid}")
+    if code != 200:
+        return False
+    await ha_text(app, "POST", f"/services/{domain}/reload", {})
+    return True
+
+
 async def ann_push(request):
-    """Create or update the script, and its optional schedule automation (<script id>_auto, which calls the script).
-    A schedule that is switched off removes the automation, but only one this tool made. If the request has no
-    auto_yaml at all, the automation is left alone."""
+    """With a schedule, the announcement is ONE automation (id <script id>): no script. Without one it is a script, and
+    an automation this tool made for it is removed. It stays a script plus a schedule automation (<script id>_auto) when
+    something else runs the script, so that keeps working."""
     app = request.app
     body = await ann_body(request)
     sid = await ann_script_id(body)
@@ -2364,18 +2419,48 @@ async def ann_push(request):
         if bad:
             return web.json_response({"ok": False, "detail": bad})
         acfg["description"] = ANN_MARK  # so a later push or delete knows this automation is ours
-    code, text = await ha_text(app, "POST", f"/config/script/config/{sid}", cfg)
-    if code != 200:
-        return web.json_response({"ok": False, "detail": "HA said %s: %s" % (code, str(text)[:300])})
-    await ha_text(app, "POST", "/services/script/reload", {})
+    rid = str(body.get("replace_auto") or "")
+    one_auto, note = False, ""
+    if acfg is not None and cfg.get("sequence") and not cfg.get("fields") and (acfg.get("triggers") or acfg.get("trigger")):
+        users = await ann_users(app, sid)
+        code, old = await ha(app, "GET", f"/config/automation/config/{sid}", timeout=10)
+        ours = code == 404 or (code == 200 and isinstance(old, dict) and (old.get("description") == ANN_MARK or rid == sid))
+        if users is None:
+            note = "Kept as a script: I couldn't check whether anything else runs it."
+        elif users:
+            note = "Kept as a script because these run it: %s." % ", ".join(users[:6])
+        elif not ours:
+            note = "Kept as a script: there is already an automation with the same id that was not made here."
+        else:
+            one_auto = True
+            if code == 200 and old.get("description") != ANN_MARK:  # the imported automation this replaces in place
+                fact_backup_automation(sid, old)
     auto = "none"
-    if acfg is not None:
+    if one_auto:
+        code, text = await ha_text(app, "POST", f"/config/automation/config/{sid}", ann_as_automation(cfg, acfg))
+        if code != 200:
+            return web.json_response({"ok": False, "detail": "HA said %s: %s" % (code, str(text)[:300])})
+        await ha_text(app, "POST", "/services/automation/reload", {})
+        auto = "pushed"
+        await ann_drop(app, "automation", aid)
+        code, _s = await ha(app, "GET", f"/config/script/config/{sid}", timeout=10)
+        if code == 200 and not await ann_drop(app, "script", sid):
+            note = "script.%s was not made here or could not be removed, so delete it yourself." % sid
+    else:
+        code, text = await ha_text(app, "POST", f"/config/script/config/{sid}", cfg)
+        if code != 200:
+            return web.json_response({"ok": False, "detail": "HA said %s: %s" % (code, str(text)[:300])})
+        await ha_text(app, "POST", "/services/script/reload", {})
+    if not one_auto and acfg is not None:
         code, text = await ha_text(app, "POST", f"/config/automation/config/{aid}", acfg)
         if code != 200:
             return web.json_response({"ok": False, "detail": "The script was pushed, but HA refused the schedule (%s): %s" % (code, str(text)[:300])})
         await ha_text(app, "POST", "/services/automation/reload", {})
         auto = "pushed"
-    elif "auto_yaml" in body:  # schedule switched off: remove the automation, but only one this tool made
+        await ann_drop(app, "automation", sid)
+    elif not one_auto and "auto_yaml" in body:  # schedule switched off: remove the automation, but only one this tool made
+        if await ann_drop(app, "automation", sid):  # it was one automation until now
+            auto = "removed"
         code, old = await ha(app, "GET", f"/config/automation/config/{aid}", timeout=10)
         if code == 200 and isinstance(old, dict) and old.get("description") == ANN_MARK:
             code, text = await ha_text(app, "DELETE", f"/config/automation/config/{aid}")
@@ -2384,11 +2469,10 @@ async def ann_push(request):
                 auto = "removed"
     name = str(cfg.get("alias") or sid)
     if body.get("new"):  # the editor says so the first time a script is created
-        add_history({"kind": "announcement", "name": name, "entity": f"script.{sid}"})
+        add_history({"kind": "announcement", "name": name, "entity": f"automation.{sid}" if one_auto else f"script.{sid}"})
     state = clean_ann_state(body.get("state"))
     replaced, how = "", "off"
-    rid = str(body.get("replace_auto") or "")
-    if ANN_ID_RE.match(rid) and rid != aid:  # an imported automation this announcement now does the job of: remove it, keep a copy
+    if ANN_ID_RE.match(rid) and rid != aid and not (one_auto and rid == sid):  # an imported automation this announcement now does the job of: remove it, keep a copy
         # without the new schedule in place it is only turned off
         code, old = await ha(app, "GET", f"/config/automation/config/{rid}", timeout=10)
         if code == 200 and isinstance(old, dict) and old.get("description") != ANN_MARK:
@@ -2407,9 +2491,14 @@ async def ann_push(request):
         if isinstance(state, dict):
             state["replacedDone"] = True
     if state is not None or sid in ann_library():
-        ann_store(sid, name, state, pushed=True)
-    id_note = await match_ids_after_push(app, name, sid, aid if auto == "pushed" else None) if body.get("match_id") else ""
-    return web.json_response({"ok": True, "entity": f"script.{sid}", "auto": auto, "replaced": replaced, "replaced_how": how, "id_note": id_note})
+        ann_store(sid, name, state, pushed=True, one_auto=one_auto)
+    if one_auto:
+        id_note = await match_ids_after_push(app, name, None, sid) if body.get("match_id") else ""
+        entity = await ann_auto_entity(app, sid) or "automation " + name
+    else:
+        id_note = await match_ids_after_push(app, name, sid, aid if auto == "pushed" else None) if body.get("match_id") else ""
+        entity = f"script.{sid}"
+    return web.json_response({"ok": True, "entity": entity, "one_auto": one_auto, "note": note, "auto": auto, "replaced": replaced, "replaced_how": how, "id_note": id_note})
 
 
 async def ann_found(app, skip):
@@ -2436,12 +2525,14 @@ async def ann_library_list(request):
     reg = await registry_entities(app) if ok else []
     live = by_config_id(states if ok else [], reg, "script")
     autos = by_config_id(states if ok else [], reg, "automation")
-    renamed = sync_lib_names(lib, live, ANN_LIB) if ok else []
+    renamed = sync_lib_names(lib, {i: (autos if v.get("one_auto") else live).get(i) for i, v in lib.items()}, ANN_LIB) if ok else []
     items = []
     for i, v in lib.items():
-        a = autos.get(i + ANN_AUTO_SUFFIX)
-        items.append({**v, "in_ha": i in live, "entity": (live.get(i) or {}).get("entity_id") or "script." + i,
-                      "last_run": ((live.get(i) or {}).get("attributes") or {}).get("last_triggered"),
+        one = bool(v.get("one_auto"))
+        a = autos.get(i if one else i + ANN_AUTO_SUFFIX)
+        me = a if one else live.get(i)
+        items.append({**v, "in_ha": me is not None, "entity": (me or {}).get("entity_id") or ("automation." if one else "script.") + i,
+                      "last_run": ((me or {}).get("attributes") or {}).get("last_triggered"),
                       "auto_in_ha": a is not None, "auto_on": bool(a) and a.get("state") == "on"})
     items.sort(key=lambda x: str(x.get("updated") or ""), reverse=True)
     found = await ann_found(app, set(lib)) if st == 200 else []
@@ -2482,6 +2573,8 @@ async def ann_library_delete(request):
         code, _t = await ha_text(app, "DELETE", f"/config/automation/config/{sid + ANN_AUTO_SUFFIX}")
         if code == 200:
             await ha_text(app, "POST", "/services/automation/reload", {})
+    if await ann_drop(app, "automation", sid):
+        removed_script = True
     lib.pop(sid, None)
     save_json(ANN_LIB, lib)
     return web.json_response({"ok": True, "script_deleted": removed_script})
@@ -2552,7 +2645,13 @@ async def ann_script_get(request):
 async def ann_run(request):
     body = await ann_body(request)
     sid = await ann_script_id(body)
-    code, text = await ha_text(request.app, "POST", "/services/script/turn_on", {"entity_id": await script_entity(request.app, sid)})
+    if (ann_library().get(sid) or {}).get("one_auto"):
+        ent = await ann_auto_entity(request.app, sid)
+        if not ent:
+            return web.json_response({"ok": False, "detail": "That automation is missing in Home Assistant. Push it again."})
+        code, text = await ha_text(request.app, "POST", "/services/automation/trigger", {"entity_id": ent})
+    else:
+        code, text = await ha_text(request.app, "POST", "/services/script/turn_on", {"entity_id": await script_entity(request.app, sid)})
     return web.json_response({"ok": code == 200, "detail": str(text)[:300]})
 
 
@@ -3676,7 +3775,7 @@ async def rename_lib_item(app, lib_kind, cid, name, match_id=None, only_ids=Fals
     if not v:
         return False, "That is not saved here.", False, ""
     st_ = v.get("state") or {}
-    one_auto = lib_kind == "facts" and fact_is_auto(st_)
+    one_auto = fact_is_auto(st_) if lib_kind == "facts" else bool(v.get("one_auto"))
     kind = "automation" if one_auto else "script"
     live = (autos if one_auto else scripts).get(cid)
     in_ha = False
@@ -3760,7 +3859,8 @@ async def sync_names_once(app):
     reg = await registry_entities(app)
     live = by_config_id(states, reg, "script")
     autos = by_config_id(states, reg, "automation")
-    sync_lib_names(ann_library(), live, ANN_LIB)
+    al = ann_library()
+    sync_lib_names(al, {i: (autos if v.get("one_auto") else live).get(i) for i, v in al.items()}, ANN_LIB)
     fl = fact_library()
     sync_lib_names(fl, {i: (autos if fact_is_auto(v.get("state")) else live).get(i) for i, v in fl.items()}, FACTS_LIB, "facts")
 
@@ -3899,7 +3999,7 @@ def made_index():
     out = []
     for i, v in ann_library().items():
         st_ = v.get("state") or {}
-        out.append({"kind": "announcement", "id": i, "name": v.get("name") or i, "entity": "script." + i,
+        out.append({"kind": "announcement", "id": i, "name": v.get("name") or i, "entity": ("automation." if v.get("one_auto") else "script.") + i,
                     "about": str(st_.get("task") or ("Your own script" if st_.get("raw") is not None else ""))[:200],
                     "pushed": bool(v.get("pushed_at")), "toggle": st_.get("cardSw") or "", "file": ann_file_info(v)})
     for i, v in fact_library().items():

@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.29.0 - 2026-12-17
+
+- **Announcements are one thing in Home Assistant.** With a schedule, pushing makes a single automation and removes the script and the `_auto` helper. Turn the schedule off and push: it becomes a script and the automation is removed. Copies are saved.
+- One that other automations or scripts run stays a script (with its schedule helper), and it says so.
+- Already pushed announcements change over the next time you push them.
+
 ## 3.28.0 - 2026-12-17
 
 - **File sensors put the whole file in `content`** (it stopped at 8,000 characters). Only files over 2 MB are cut. Home Assistant does not save attributes over 16 KB to history, so a big file shows live but has no past values.
