@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.0 - 2026-12-16
+
+- **Ignore entities.** Open **Unavailable entities** and tap **Ignore** next to one, or add any entity (or a pattern with `*`) for things that only show up while in use. Ignored ones are not counted or scored.
+- **Raspberry Pi firmware notices are left out**, since there is nothing to do about them from here.
+
 ## 1.9.0 - 2026-12-09
 
 - **Recorder is now its own tab, and much simpler.** The page has **Health** and **Recorder** tabs. The Recorder tab shows one list called **Not being saved**, in plain groups (whole kinds, patterns, single things), one box to add anything (type a name, a kind like `weather`, or a pattern with `*`), and one setting up front: how many days of history to keep. Everything else (save interval, purge and repack, event types, the file itself, backups, check and restart) is under **More options**.

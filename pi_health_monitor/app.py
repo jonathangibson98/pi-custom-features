@@ -1171,7 +1171,10 @@ window.__hbAddon = "pi_health_monitor";
 <div id="dbextra" class="sub"></div><pre id="dbyaml" hidden></pre>
 <div class="row"><button id="dbbtn" type="button" class="ghost">Scan now</button></div></div>
 <h2>More detail</h2>
-<details class="card"><summary>Unavailable entities <span id="uacnt" class="sub"></span></summary><div id="ua" class="sub mono"></div></details>
+<details class="card"><summary>Unavailable entities <span id="uacnt" class="sub"></span></summary><div id="ua" class="sub mono"></div>
+<div class="sub" style="margin-top:12px">Ignored (not counted). Add any entity, even one that is fine right now. * matches anything.</div>
+<div class="row"><input id="igin" list="iglist" placeholder="sensor.name or sensor.name_*" autocapitalize="off" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;font-size:16px"><button id="igbtn" type="button">Ignore</button></div><datalist id="iglist"></datalist>
+<div id="igmsg" class="sub"></div><div id="ig" class="sub mono"></div></details>
 <details class="card"><summary>Log: busiest sources</summary><div id="logsrc"></div></details>
 <details class="card"><summary>Biggest things in the config folder</summary><div id="csize"></div></details>
 </div>
@@ -1243,11 +1246,19 @@ function health(h){
   document.getElementById('dbrows').innerHTML=(d.entities||[]).map(e=>`<tr><td class="mono">${esc(e.entity_id)}</td><td class="r">${e.rows.toLocaleString()}</td><td class="r" style="color:${e.pct>10?LV.bad:e.pct>3?LV.warn:'inherit'}">${e.pct}%</td><td class="r">${esc(e.est)}</td></tr>`).join('');
   document.getElementById('dbextra').innerHTML=(d.statistics?'<div style="margin-top:8px">Statistics: '+d.stat_series+' series. Most rows: '+d.statistics.slice(0,5).map(x=>esc(x.id)+' ('+x.rows.toLocaleString()+')').join(', ')+'</div>':'')+(d.events?'<div>Events: '+d.events.map(x=>esc(x.type)+' '+x.rows.toLocaleString()).join(', ')+'</div>':'')+(d.exclude_yaml?'<div style="margin-top:8px">To stop recording the busiest ones, add to configuration.yaml (they disappear from history graphs):</div>':'');
   const y=document.getElementById('dbyaml');y.hidden=!d.exclude_yaml;y.textContent=d.exclude_yaml||'';}
- document.getElementById('uacnt').textContent='('+h.unavailable.length+')';document.getElementById('ua').innerHTML=h.unavailable.map(esc).join('<br>')||'None';
+ document.getElementById('uacnt').textContent='('+h.unavailable.length+')';const igrow=(id,on,label)=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0"><span style="overflow-wrap:anywhere">${esc(id)}</span><button type="button" class="ghost" data-ig="${esc(id)}" data-on="${on}">${label}</button></div>`;
+ document.getElementById('ua').innerHTML=h.unavailable.map(id=>igrow(id,1,'Ignore')).join('')||'None';
+ document.getElementById('ig').innerHTML=(h.ignored||[]).map(id=>igrow(id,'','Stop ignoring')).join('')||'Nothing ignored';
+ document.getElementById('iglist').innerHTML=(h.entity_ids||[]).map(id=>`<option value="${esc(id)}">`).join('');
  document.getElementById('logsrc').innerHTML='<table>'+h.log_sources.map(x=>`<tr><td style="color:${x.level==='WARNING'?LV.warn:LV.bad}">${x.level}</td><td>${esc(x.source)}</td><td class="r">${x.count}</td></tr>`).join('')+'</table>';
  document.getElementById('csize').innerHTML='<table>'+h.config_sizes.map(x=>`<tr><td class="mono">${esc(x.name)}</td><td class="r">${x.text}</td></tr>`).join('')+'</table>';
 }
 async function htick(){try{const h=await (await fetch('api/health')).json();if(h.checks.length||h.db||(h.history||[]).length)health(h)}catch(e){}}
+async function ignore(entity,on){const m=document.getElementById('igmsg');m.textContent='Saving…';
+ try{const r=await (await fetch('api/ignore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entity,on})})).json();
+  if(r.ok===false){m.textContent=r.error;return false}m.textContent='';health(r);return true}catch(x){m.textContent='Error: '+x;return false}}
+document.getElementById('ua').onclick=document.getElementById('ig').onclick=e=>{const b=e.target.closest('[data-ig]');if(b)ignore(b.dataset.ig,!!b.dataset.on)};
+document.getElementById('igbtn').onclick=async()=>{const i=document.getElementById('igin');if(i.value.trim()&&await ignore(i.value,true))i.value=''};
 document.getElementById('dbbtn').onclick=async()=>{await fetch('api/db_scan',{method:'POST'});setTimeout(htick,1500)};
 document.getElementById('recheck').onclick=async e=>{e.target.disabled=true;e.target.textContent='Checking…';try{health(await (await fetch('api/recheck',{method:'POST'})).json())}catch(x){}e.target.disabled=false;e.target.textContent='Check again'};
 document.getElementById('aibtn').onclick=async e=>{const o=document.getElementById('aiout');e.target.disabled=true;o.hidden=false;o.textContent='The AI is reading the report…';
@@ -1301,6 +1312,15 @@ class H(BaseHTTPRequestHandler):
         if path.endswith("api/db_scan"):
             threading.Thread(target=checks.db_scan, daemon=True).start()
             return self.send_json({"started": True})
+        if path.endswith("api/ignore"):
+            try:
+                n = min(int(self.headers.get("Content-Length") or 0), 10_000)
+                body = json.loads(self.rfile.read(n) or b"{}")
+                checks.set_ignored(body.get("entity"), bool(body.get("on")))
+                checks.run_all(dict(cache))
+                return self.send_json(checks.view())
+            except Exception as e:  # noqa: BLE001
+                return self.send_json({"ok": False, "error": str(e)})
         if path.endswith("api/recheck"):
             checks.run_all(dict(cache))
             return self.send_json(checks.view())
