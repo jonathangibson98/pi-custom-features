@@ -5,6 +5,7 @@ const SCOPE = MODE === "sources" ? "" : "ann";  /* which kind of thing this page
 let O = {}, S = {}, ENT = [], LIB = [], FOUND = [], mem = {};
 let cur = {id: null, isNew: true, pushed: false}, dirty = false, view = "lib", OPEN = "", HEL = {entity: "", goal: "", idea: ""};
 let editorReady = false, rawMode = false;
+let LOWP = [];  /* the players picked to be turned down; empty = the ones in Settings */
 let AUTO = SCHED.fill({watch: "", home: []});  /* the schedule being edited; the panel changes it in place */
 const FACT = {home: [], mode: "any"};  /* the default "someone is home" list, set in Facts > Settings */
 const CARD = {sw: ""};  /* the dashboard-card switch picked in the editor (the picker widget keeps no value of its own) */
@@ -292,10 +293,13 @@ function st() {
   return {name: $("#name").value, auto: autoState(), src: $$("[data-s]:checked").map(c => c.dataset.s), outs: $$("[data-o]:checked").map(c => c.dataset.o),
     json: $$('[data-o^="n:"]:checked').length > 0, pers: Object.fromEntries($$("[data-p]").map(t => [t.dataset.p, t.value])),
     usePers: $("#usePers").checked && !!O.personality_select, followPers: $("#followPers").checked, one: $("#one").value, len: +$("#len").value || 1000,
-    task: $("#task").value.trim(), ai: AIPICK, vol: +$("#vol").value / 100, pause: $("#musmode").value !== "leave", lower: $("#musmode").value === "lower", lowTo: +$("#lowto").value / 100,
+    task: $("#task").value.trim(), ai: AIPICK, vol: +$("#vol").value / 100, pause: $("#musmode").value !== "leave", lower: $("#musmode").value === "lower", lowTo: +$("#lowto").value / 100, lowPlayers: [...LOWP],
     cardSw: CARD.sw, cardWhen: $("#cardwhen").value || "talk", cardOff: $("#cardoff").checked, cardHold: Math.max(0, Math.round(+$("#cardhold").value || 0)), acts: JSON.parse(JSON.stringify(ACTS))};
 }
 $("#musmode").addEventListener("change", () => { $("#lowwrap").hidden = $("#musmode").value !== "lower"; });
+function drawLowPick() {
+  $("#lowpick").replaceChildren(picker(["media_player"], true, () => [...LOWP], a => { LOWP = [...a]; gen(); markDirty(); }));
+}
 function drawAi() {
   $("#aibox").replaceChildren(aiChoice(() => AIPICK, v => { AIPICK = v; }, O.ai_task_entity || "", () => { gen(); markDirty(); }));
 }
@@ -328,6 +332,7 @@ function applyState(s) {
   if (s.vol != null) $("#vol").value = Math.round(s.vol * 100);
   if (s.pause != null) $("#musmode").value = !s.pause ? "leave" : s.lower ? "lower" : "pause";
   $("#lowto").value = Math.round((s.lowTo ?? 0.15) * 100); $("#lowv").textContent = $("#lowto").value; $("#lowwrap").hidden = $("#musmode").value !== "lower";
+  LOWP = [...(s.lowPlayers || [])]; drawLowPick();
   CARD.sw = s.cardSw || ""; drawCardPick();
   $("#cardwhen").value = s.cardWhen === "start" ? "start" : "talk";
   $("#cardoff").checked = s.cardOff != null ? !!s.cardOff : true;
@@ -531,7 +536,7 @@ function makeYaml(s0, o) {
   /* remember first, so music that was already paused is not started again at the end */
   const pausing = speak && s.pause && !s.lower && players.length;
   /* turning down instead: each player, but never the speaker that does the talking */
-  const low = Math.max(0, Math.min(1, +(s.lowTo ?? 0.15))), ducks = speak && s.lower ? [...new Set([...(s.pause ? players : []), ...(mus ? [mus.player] : [])])].filter(p => p !== A || !sp_on) : [];
+  const low = Math.max(0, Math.min(1, +(s.lowTo ?? 0.15))), ducks = speak && s.lower ? [...new Set((s.lowPlayers || []).length ? s.lowPlayers : [...(s.pause ? players : []), ...(mus ? [mus.player] : [])])].filter(p => p !== A || !sp_on) : [];
   if (pausing) y += `  - alias: Remember if music was playing\n    variables:\n      was_playing: "{{ is_state('${players[0]}', 'playing') }}"\n`;
   if (pausing) y += "  - alias: Pause music if playing\n    if:\n      - condition: state\n        entity_id:\n" + players.map(p => "          - " + p).join("\n") + "\n        state: playing\n        match: any\n    then:\n      - action: media_player.media_pause\n        continue_on_error: true\n        target:\n          entity_id: " + players[0] + "\n";
   if (musPause && !s.lower) y += `  - alias: Pause the music while it talks\n    action: media_player.media_pause\n    target:\n      entity_id: ${mus.player}\n`;
@@ -597,7 +602,10 @@ function recover(cfg) {
   if (lost.length) notes.push("These data sources no longer exist in Settings and were dropped: " + lost.join(", ") + ".");
   const lowStep = acts.find(x => x.alias === "Lower music volume");
   s.lower = !!lowStep; s.pause = s.lower || acts.some(x => x.alias === "Pause music if playing");
-  if (lowStep) s.lowTo = +(lowStep.data || {}).volume_level;
+  if (lowStep) {
+    s.lowTo = +(lowStep.data || {}).volume_level;
+    s.lowPlayers = acts.filter(x => x.alias === "Lower music volume").flatMap(x => [].concat((x.target || {}).entity_id || []));
+  }
   acts.forEach(x => {
     const a = x.action || "", d = x.data || {};
     if (a === "media_player.volume_set" && d.volume_level != null && !/^(Lower|Restore) music volume$/.test(x.alias || "")) s.vol = +d.volume_level;

@@ -833,7 +833,8 @@ window.__hbAddon = "ai_builder";
           <select id="musmode"><option value="pause">Pause it, then resume</option><option value="lower">Turn it down, then back up</option><option value="leave">Leave it alone</option></select>
           <div id="lowwrap" hidden><label class="l" for="lowto">Turn music down to: <b id="lowv">15</b>%</label>
             <input type="range" id="lowto" min="0" max="50" value="15" oninput="document.getElementById('lowv').textContent = this.value">
-            <p class="help">Uses the music players in Settings. If the music plays on the same speaker that talks, it can't be turned down separately.</p></div>
+            <label class="l">Which players to turn down</label><div id="lowpick"></div>
+            <p class="help">Leave it empty to use the music players in Settings. Don't pick a speaker that does the talking, or the voice gets quieter too.</p></div>
         </section>
 
         <section class="card" id="actcard" data-fold="closed">
