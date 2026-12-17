@@ -42,10 +42,19 @@ const usable = () => { const B = builtIns(); return B.concat((S.sources || []).f
   if (s.type === "template") return !!(s.template || "").trim();
   return true;
 }); };
+/* A calendar entity's state and attributes only hold its one next event, so read the calendar itself instead. This also
+   catches the template older versions of the source helper saved for a calendar. */
+function calDump(s) {
+  if (s.type === "entity" && !s.attribute && !s.template && /^calendar\./.test(s.entity || "")) return s.entity;
+  const m = /^\{\{ states\('(calendar\.[a-z0-9_]+)'\) \}\} \{\{ states\.\1\.attributes \| default\('', true\) \}\}$/.exec((s.template || "").trim());
+  return m ? m[1] : "";
+}
 function genPre(s) {
   const lb = JSON.stringify;
   if (s.type === "weather") return `  - alias: ${lb("Get forecast: " + s.label)}\n    action: weather.get_forecasts\n    target:\n      entity_id: ${s.entity}\n    data:\n      type: daily\n    response_variable: fc_${s.id}\n`;
   if (s.type === "calendar") return `  - alias: ${lb("Get events: " + s.label)}\n    action: calendar.get_events\n    target:\n      entity_id:\n${s.entities.map(c => "        - " + c).join("\n")}\n    data:\n      start_date_time: "{{ now().strftime('%Y-%m-%d 00:00:00') }}"\n      duration:\n        days: ${s.days || 7}\n    response_variable: cal_${s.id}\n`;
+  const cal = calDump(s);
+  if (cal) return `  - alias: ${lb("Get events: " + s.label)}\n    action: calendar.get_events\n    target:\n      entity_id: ${cal}\n    data:\n      duration:\n        days: ${s.days || 7}\n    response_variable: cal_${s.id}\n`;
   if (s.type === "todo") return `  - alias: ${lb("Get items: " + s.label)}\n    action: todo.get_items\n    target:\n      entity_id: ${s.entity}\n    data:\n      status: needs_action\n    response_variable: todo_${s.id}\n`;
   return "";
 }
@@ -68,7 +77,8 @@ function auto(s) {
   if (s.type === "entity") return ent;
   return "";
 }
-const body = s => s.type === "template" ? s.template : (s.template || auto(s));
+const body = s => calDump(s) ? `{% for e in cal_${s.id}.get('${calDump(s)}', {}).get('events', []) %}- {{ e.summary }}: {{ e.start }}\n{% else %}(no events)\n{% endfor %}`
+  : s.type === "template" ? s.template : (s.template || auto(s));
 
 /* Add a source an AI made, unless one that reads the same thing is already visible here (then reuse it, so nothing piles up).
    New ones are flagged ai:true and scoped to the page or kind that made them. Returns the source. */
