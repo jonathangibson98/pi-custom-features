@@ -32,8 +32,9 @@ MAPPED_ROOTS = ("/share", "/media", "/homeassistant", "/config", "/data", "/addo
 OLD_BACKUPS = "/share/addon_backups/file_reader"  # the old File Reader add-on's own backups
 API_PORT = 8100
 MAX_FILES = 500
-MAX_ATTR_CHARS = 8000
+MAX_ATTR_CHARS = 8000  # last_line only; content is the whole file
 MAX_EDIT_BYTES = 2 * 1024 * 1024
+MAX_REWRITE_CHARS = 60000
 SKIP_NAMES = {"secrets.yaml"}
 SKIP_SUFFIXES = (".pem", ".key", ".crt", ".db", ".sqlite", ".sqlite3", ".db-wal", ".db-shm")
 SKIP_DIRS = {"__pycache__", "node_modules"}
@@ -153,22 +154,14 @@ class Files:
         return out
 
     @staticmethod
-    def tail(path):
+    def whole(path):
+        """The file's text, its line count, and whether it had to be cut (only past the 2 MB editor limit)."""
         size = os.path.getsize(path)
-        keep = MAX_ATTR_CHARS * 4
         with open(path, "rb") as f:
-            if size > keep:
-                f.seek(size - keep)
-            raw = f.read()
-        text = raw.decode("utf-8", errors="replace")
-        if size <= keep:
-            return text, len(text.splitlines()), len(text) > MAX_ATTR_CHARS
-        count, last = 0, b"\n"
-        with open(path, "rb") as f:
-            for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                count += chunk.count(b"\n")
-                last = chunk[-1:]
-        return text, count + (0 if last == b"\n" else 1), True
+            if size > MAX_EDIT_BYTES:
+                f.seek(size - MAX_EDIT_BYTES)
+            text = f.read().decode("utf-8", errors="replace")
+        return text, len(text.splitlines()), size > MAX_EDIT_BYTES
 
     def write(self, name, text, mode="append"):
         mode = (mode or "append").lower()
@@ -224,8 +217,8 @@ class Files:
         if not path or not os.path.isfile(path):
             return
         disc, state, attr, s = self.topics(rel)
-        tail, lines_n, trunc = self.tail(path)
-        lines = tail.splitlines()
+        text, lines_n, trunc = self.whole(path)
+        lines = text.splitlines()
         self.client.publish(disc, json.dumps({
             "name": f"File Reader {rel}", "unique_id": f"file_reader_{s}", "state_topic": state,
             "json_attributes_topic": attr, "device_class": "timestamp", "icon": "mdi:file-text",
@@ -234,7 +227,7 @@ class Files:
         self.client.publish(state, datetime.fromtimestamp(os.path.getmtime(path), timezone.utc).isoformat(), retain=True)
         self.client.publish(attr, json.dumps({
             "path": rel, "last_line": (lines[-1] if lines else "")[:MAX_ATTR_CHARS],
-            "content": tail[-MAX_ATTR_CHARS:] if trunc else tail, "line_count": lines_n, "truncated": trunc}), retain=True)
+            "content": text, "line_count": lines_n, "truncated": trunc}), retain=True)
 
     def clear(self, rel):
         if self.client:
@@ -397,9 +390,12 @@ class Files:
         """AI help for a file: summarize it, answer a question about it, or draft new text."""
         b = await request.json()
         action = b.get("action") or "summarize"
-        content = str(b.get("content") or "")[-12000:]
+        content = str(b.get("content") or "")[-MAX_EDIT_BYTES:]
         ask = str(b.get("ask") or "").strip()[:2000]
         name = str(b.get("file") or "")
+        if action == "write" and len(content) > MAX_REWRITE_CHARS:
+            # the reply replaces the file, and a very long one can come back cut off
+            return web.json_response({"ok": False, "error": "This file is too long for the AI to rewrite safely. Summarize or ask about it instead."})
         if action == "write":
             prompt = ("Write the text for a plain-text file named %r used as a Home Assistant sensor (the last line is "
                       "shown as its state, the whole text as an attribute). Request: %s\n\nCurrent text (may be empty):\n%s\n\n"

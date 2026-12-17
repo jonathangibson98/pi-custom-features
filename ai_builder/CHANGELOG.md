@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.28.0 - 2026-12-17
+
+- **File sensors put the whole file in `content`** (it stopped at 8,000 characters). Only files over 2 MB are cut. Home Assistant does not save attributes over 16 KB to history, so a big file shows live but has no past values.
+- **The AI in Files reads the whole file** for summaries, questions and Check / Suggest (it saw only part of a big one). It can rewrite files up to 60,000 characters (was 11,000).
+
 ## 3.27.0 - 2026-12-17
 
 - **Converting a script to an automation (or back) in Build now removes the old one**, with a tick to keep it. A copy is saved. A script that other things still run is left alone.
