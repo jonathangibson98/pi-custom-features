@@ -746,10 +746,12 @@ function drawForm() {
 
   /* 2. what it is about */
   const c2 = card(2, "What it's about", "Everything here is optional except the instructions.");
-  const U = usable();
+  const U = usable().filter(s => !(S.household_sensor && s.type === "household")), P = peopleBuiltIn();
+  const tick = s => { const i = el("input", {type: "checkbox", checked: (E.src || []).includes(s.id)}); i.onchange = () => { E.src = i.checked ? [...E.src, s.id] : E.src.filter(x => x !== s.id); changed(); }; return el("label", {class: "pick", title: s.label}, i, el("span", {}, s.label)); };
+  if (P) add(c2, el("label", {class: "l"}, "People"), el("div", {class: "pickgrid"}, tick(P)));
   add(c2, el("label", {class: "l"}, "Data to include (optional)"));
   const g = el("div", {class: "pickgrid"});
-  U.forEach(s => { const i = el("input", {type: "checkbox", checked: (E.src || []).includes(s.id)}); i.onchange = () => { E.src = i.checked ? [...E.src, s.id] : E.src.filter(x => x !== s.id); changed(); }; g.append(el("label", {class: "pick", title: s.label}, i, el("span", {}, s.label))); });
+  U.forEach(s => g.append(tick(s)));
   if (!U.length) g.append(el("p", {class: "dim small"}, "No data sources yet. Add some in Settings, or use Helper > Add something to talk about."));
   add(c2, g, el("p", {class: "help"}, "Shared with Announcements. Ticked ones are given to the AI as extra context."));
   add(c2, tf("What should it say?", "task", {area: 1, cls: "tall", ph: "e.g. Share one real trivia fact about the topic. Keep it weird and specific."}));

@@ -338,9 +338,10 @@ $("#followPers").onchange = () => { syncPersBox(); gen(); markDirty(); };
 function build() {
   const prev = editorReady ? st() : null;
   O = S; if (!Array.isArray(S.sources)) S.sources = migrate(S);
-  ["srcs", "persbox", "presets", "outs"].forEach(i => $("#" + i).replaceChildren());
-  usable().forEach(s => pickBox($("#srcs"), "s", s.id, s.label + (s.ai ? " (AI)" : ""), s.type === "household"));
-  if (!usable().length) $("#srcs").append(el("p", {class: "dim small"}, "No data sources yet. Add some in Settings."));
+  ["srcs", "people", "persbox", "presets", "outs"].forEach(i => $("#" + i).replaceChildren());
+  $("#peoplebox").hidden = !peopleBuiltIn();
+  usable().forEach(s => pickBox($(S.household_sensor && s.type === "household" ? "#people" : "#srcs"), "s", s.id, s.label + (s.ai ? " (AI)" : ""), s.type === "household"));
+  if (!$("#srcs").children.length) $("#srcs").append(el("p", {class: "dim small"}, "No data sources yet. Add some in Settings."));
   if (O.speaker && O.tts_entity) pickBox($("#outs"), "o", "tts", "Main speaker (TTS)", 1);
   (O.alexa_targets || []).forEach(a => pickBox($("#outs"), "o", "a:" + a, "Alexa: " + a, 1));
   (O.notify_targets || []).forEach(a => pickBox($("#outs"), "o", "n:" + a, "Phone: " + a, 0));
@@ -505,10 +506,10 @@ function makeYaml(s0, o) {
   };
   const styleFor = k => s.pers[k] ?? s.pers[DEF] ?? DEF_STYLE;
   if (cardOn && s.cardWhen === "start") y += cardStep("Show dashboard card early");
-  if (s.usePers) {
-    y += "  - alias: Generate announcement\n    choose:\n";
-    Object.keys(s.pers).forEach(k => { y += `      - conditions:\n          - condition: state\n            entity_id: ${O.personality_select}\n            state: ${JSON.stringify(k)}\n        sequence:\n` + ind(task(s.pers[k]), 10) + "\n" });
-    y += "    default:\n" + ind(task(styleFor(DEF)), 6) + "\n";  /* dropdown on something unknown: use Default instead of saying nothing */
+  if (s.usePers) {  /* one AI step: the dropdown only picks which voice goes into it. Anything unknown gets Default */
+    const styles = Object.assign({}, s.pers, {[DEF]: styleFor(DEF)});
+    y += "  - alias: Pick the personality\n    variables:\n      voice: |-\n" + ind("{% set styles = " + JSON.stringify(styles) + " %}\n{{ styles.get(states('" + O.personality_select + "'), styles[" + JSON.stringify(DEF) + "]) }}", 8) + "\n";
+    y += ind(task("{{ voice }}"), 2) + "\n";
   } else y += ind(task(styleFor(s.one)), 2) + "\n";
   if (F) {  /* the answer is a JSON object: read it safely (code fences stripped), keep only the fields, speak the one picked */
     const item = F.fields.map(f => `'${f.key}': ((ann_json.get('${f.key}') or '') | string | trim)`).join(", ");
@@ -619,6 +620,10 @@ function recover(cfg) {
       if (cond.state && a) { const sy = styleOf((a.data || {}).instructions); if (sy != null) s.pers[cond.state] = sy; if (!known.has(cond.state)) gone.push(cond.state); }
     });
     if (gone.length) notes.push("These personalities are in the script but not in your list anymore, so they were dropped: " + gone.join(", ") + ".");
+  } else if (O.personality_select && /\{% set styles = /.test(String((acts.map(x => (x.variables || {}).voice).find(Boolean)) || ""))) {
+    let styles = {};  /* one AI step with the personalities listed in the voice variable */
+    try { styles = JSON.parse(String(acts.map(x => (x.variables || {}).voice).find(Boolean)).match(/\{% set styles = ([\s\S]*?) %\}\n/)[1]); } catch (e) { notes.push("The personalities in the script could not be read, so your list from Settings is used."); }
+    s.usePers = true; Object.assign(s.pers, styles);
   } else if (text) {
     const sy = styleOf(text), hit = persList().find(p => p.style === sy);
     if (hit) s.one = hit.name; else if (sy != null) { s.pers = {[DEF]: sy}; s.one = DEF; notes.push("It used a custom personality style, which is now filed under " + DEF + "."); }
@@ -926,7 +931,7 @@ function drawHelper() {
 
 /* ---------- settings ---------- */
 const FIELDS = {
-  core: [["ai_task_entity", "AI Task", ["ai_task"], 0, "Writes the announcement text"], ["tts_entity", "Text-to-speech engine", ["tts"], 0, "Turns the text into speech"], ["speaker", "Main speaker", ["media_player"], 0, "Where speech plays"]],
+  core: [["ai_task_entity", "AI Task", ["ai_task"], 0, "Writes the announcement text"], ["tts_entity", "Text-to-speech engine", ["tts"], 0, "Turns the text into speech"], ["speaker", "Main speaker", ["media_player"], 0, "Where speech plays"], ["household_sensor", "Household sensor", ["sensor"], 0, "Optional. The one sensor about your people (for example Personalized Info). The AI is taught how it is laid out, and Household info reads everyone from it"]],
   more: [["alexa_targets", "Extra Alexa speakers", ["media_player"], 1, "Spoken through the alexa_media integration"], ["music_players", "Music players to pause", ["media_player"], 1, "Paused while it talks, resumed after"], ["talking_flag", "Talking flag", ["input_boolean"], 0, "Optional. Turned on while it talks"], ["speech_secs", "Last speech time", ["input_number"], 0, "Optional. Set to how many seconds the last announcement spent speaking (not music)"], ["speech_total", "Total speech time", ["input_number"], 0, "Optional. Running total of seconds spent speaking"], ["personality_select", "Personality dropdown", ["input_select"], 0, "Optional. The dropdown that picks the personality. Use the buttons under Personalities below to create or update it"]],
   phones: [["notify_targets", "Phone notifications", ["notify"], 1, 'Type or pick. Phones show as "service"']]
 };

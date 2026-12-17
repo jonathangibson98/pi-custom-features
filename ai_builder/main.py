@@ -957,7 +957,7 @@ async def generate(request):
         except Exception as e:
             return web.json_response({"error": f"Could not load that to edit: {e}"})
 
-    ctx = build_context(states, services, text + " " + feedback) + made_context()
+    ctx = build_context(states, services, text + " " + feedback) + made_context() + "\n\n" + household_guide(states)
     prompt = build_prompt(text, b.get("kind", "auto"), ctx, existing, target, previous, feedback, cfg)
 
     parsed, last_raw = None, ""
@@ -1266,7 +1266,7 @@ async def delete_template(request):
 ANN_DEFAULTS = {
     "ai_task_entity": "", "helper_ai_task_entity": "", "tts_entity": "", "speaker": "", "alexa_targets": [],
     "notify_targets": [], "music_players": [], "talking_flag": "", "speech_secs": "", "speech_total": "", "personality_select": "", "household_context": "",
-    "combined_info_entity": "", "combined_info_attribute": "", "locations_entity": "", "weather_entity": "",
+    "household_sensor": "", "combined_info_entity": "", "combined_info_attribute": "", "locations_entity": "", "weather_entity": "",
     "inside_temp_entity": "", "news_entity": "", "calendar_entities": [], "todo_entity": "", "trash_entity": "",
     "custom_sources": [], "sources": None, "default_volume": 70, "default_length": 1000,
     "hype_style": "Be funny and hype us up. Boost our confidence. PG-13 language, no insults.",
@@ -1418,6 +1418,10 @@ async def ann_helper_instructions(app, body):
               "\"task\": \"clear instructions for the announcement writer, 1-5 sentences, including any conditions\"}"
               % ("; ".join("%s: %s" % (x["id"], x.get("label", "")) for x in srcs),
                  ", ".join(body.get("calendars", [])) or "none", idea))
+    code, states = await ha(app, "GET", "/states")
+    guide = household_guide(states if code == 200 and isinstance(states, list) else [])
+    if guide:
+        prompt += "\n\n" + guide
     j, err = await ann_ai_json(app, ai, "Instruction helper", prompt)
     if err:
         return {"ok": False, "error": err}
@@ -1441,6 +1445,8 @@ async def ann_helper_source(app, body):
               "Reply with ONLY JSON, no code fences: {\"label\": \"short name under 30 chars\", "
               "\"attribute\": \"exact attribute name or empty string\", \"note\": \"one sentence on what this will read\"}"
               % (ent, st.get("state"), json.dumps(attrs)[:3000], goal))
+    if ent == ann_settings().get("household_sensor"):
+        prompt += "\n\n" + household_guide([dict(st, entity_id=ent)])
     j, err = await ann_ai_json(app, ai, "Source helper", prompt)
     if err:
         return {"ok": False, "error": err.replace("Try rewording.", "Try rewording what you want.")}
@@ -3166,6 +3172,9 @@ async def cards_generate(request):
                 t = t[:max(0, 14000 - used)]
             used += len(t)
             briefs.append(t)
+    guide = household_guide(list(by_id.values()))
+    if guide:
+        briefs.append(guide)
     try:
         out = await cards_ai(app, ai, cards_prompt(req, briefs, toggle, style, current, feedback, source))
         y, name, notes = cards_parse(out)
@@ -3833,6 +3842,30 @@ def conv_load(text):
     return None, "", "", "That needs a sequence: (script) or triggers: and actions: (automation)."
 
 
+def household_guide(states):
+    """How the Household sensor is laid out, read live, so the AI uses real attribute names and person keys.
+    Names and structure only, no values."""
+    ent = str(ann_settings().get("household_sensor") or "")
+    st = next((x for x in states or [] if isinstance(x, dict) and x.get("entity_id") == ent), None)
+    if not ent or not st:
+        return ""
+    attrs = st.get("attributes") or {}
+    people = attrs.get("everyone") if isinstance(attrs.get("everyone"), dict) else {}
+    L = ["HOUSEHOLD SENSOR: %s is the one source for anything about the people, pets and places here." % ent,
+         "Read it with state_attr('%s', 'ATTRIBUTE'). Never guess an attribute or a person key." % ent,
+         "ATTRIBUTES (name: type): " + ", ".join("%s: %s" % (k, type(v).__name__) for k, v in attrs.items())]
+    ready = [k for k, v in attrs.items() if k.endswith("_text") and isinstance(v, str)]
+    if ready:
+        L.append("READY-MADE TEXT, best for AI prompts: " + ", ".join(ready))
+    if people:
+        L.append("PERSON KEYS inside 'everyone' (lowercase): " + ", ".join(list(people)[:60]))
+        fields = list(dict.fromkeys(f for p in people.values() if isinstance(p, dict) for f in p))
+        L.append("FIELDS a person can have (not everyone has every one, so use .get): " + ", ".join(fields[:80]))
+        L.append("Example: {{ state_attr('%s', 'everyone').get('%s', {}).get('%s', '') }}"
+                 % (ent, next(iter(people)), "summary" if "summary" in fields else fields[0] if fields else "name"))
+    return "\n".join(L)
+
+
 def conv_list(x):
     return x if isinstance(x, list) else ([x] if x else [])
 
@@ -4095,6 +4128,15 @@ async def convert_route(request):
             ai_in = [x for x, _ in conv_walk(c.get("sequence"), []) if conv_action(x) == "ai_task.generate_data"]
             if conds and ai_in and isinstance(conds[0], dict) and conds[0].get("state") is not None:
                 branches[str(conds[0]["state"])] = str((ai_in[0].get("data") or {}).get("instructions") or "")
+    found = re.search(r"\{% set styles = (\{.*?\}) %\}\n", str(variables.get("voice") or ""), re.S)
+    if found and ai_steps:  # one AI step with every personality listed in the voice variable
+        try:
+            styles = json.loads(found.group(1))
+            text = str((ai_steps[0].get("data") or {}).get("instructions") or "")
+            branches = {str(k): text.replace("{{ voice }}", str(v)) for k, v in styles.items()}
+            variables.pop("voice")
+        except ValueError:
+            pass
     if not ai_steps:
         return web.json_response({"ok": False, "error": "There is no ai_task.generate_data step in it, so there is nothing to put in the form. Keep it as written instead."})
     main_ai = ai_steps[-1] if branches else ai_steps[0]

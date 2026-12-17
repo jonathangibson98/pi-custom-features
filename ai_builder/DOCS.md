@@ -5,6 +5,10 @@
 
 > Describe what you want in plain English and your Home Assistant AI builds it: automations, scripts, scenes, helpers, template entities, dashboards and cards. Also voice announcements, dashboard facts, text-file sensors and backups.
 
+## Household sensor
+
+In **Settings, General**, pick **Household sensor**: the one sensor that describes your people, such as the Personalized Info sensor. The AI is told how it is laid out (attribute names and person keys, not their values), and announcements and facts get their own **Include everyone's info** tick (it sends `everyone_text`). You do not need a data source for it. Push announcements again afterwards.
+
 ## At a glance
 
 | | |

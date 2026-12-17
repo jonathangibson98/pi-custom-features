@@ -31,12 +31,16 @@ const SCOPES = [["shared", "Shared (announcements and facts)"], ["ann", "Announc
 const scopeOf = s => (s.scope === "ann" || s.scope === "fact") ? s.scope : "shared";
 const pageScope = () => (typeof SCOPE === "string" ? SCOPE : "");
 const seesScope = (s, sc) => !sc || scopeOf(s) === "shared" || scopeOf(s) === sc;
-const usable = () => (S.sources || []).filter(s => seesScope(s, pageScope())).filter(s => {
+/* With a Household sensor picked, people are not a data source you set up: they are one built-in tick, shown in its own section. */
+const peopleBuiltIn = () => { if (!S.household_sensor) return null;
+  const old = (S.sources || []).find(x => x.type === "household");  /* keep its id, so scripts already made stay ticked */
+  return {id: old ? old.id : "household", type: "household", label: "Include everyone's info", text: old ? old.text || "" : ""}; };
+const usable = () => { const P = peopleBuiltIn(); return (P ? [P] : []).concat((S.sources || []).filter(s => !(P && s.type === "household"))).filter(s => seesScope(s, pageScope())).filter(s => {
   if (["weather", "news", "todo", "trash", "entity"].includes(s.type)) return !!s.entity;
   if (s.type === "calendar") return (s.entities || []).length > 0;
   if (s.type === "template") return !!(s.template || "").trim();
   return true;
-});
+}); };
 function genPre(s) {
   const lb = JSON.stringify;
   if (s.type === "weather") return `  - alias: ${lb("Get forecast: " + s.label)}\n    action: weather.get_forecasts\n    target:\n      entity_id: ${s.entity}\n    data:\n      type: daily\n    response_variable: fc_${s.id}\n`;
@@ -47,13 +51,19 @@ function genPre(s) {
 function auto(s) {
   const E = s.entity, A = s.attribute;
   const ent = A ? `{{ state_attr('${E}', '${A}') }}` : `{{ states('${E}') }} {{ states.${E}.attributes | default('', true) }}`;
-  if (s.type === "household") return ((s.text || "") + (E ? " " + (A ? ent : `{{ states('${E}') }}`) : "")).trim();
+  if (s.type === "household") {
+    const H = (typeof S !== "undefined" && S && S.household_sensor) || "";  /* the Household sensor setting wins: everyone, one line each */
+    if (H) return ((s.text || "") + ` {{ state_attr('${H}', 'everyone_text') or state_attr('${H}', 'household_text') or states('${H}') }}`).trim();
+    return ((s.text || "") + (E ? " " + (A ? ent : `{{ states('${E}') }}`) : "")).trim();
+  }
   if (s.type === "locations") return E ? `{% for name, loc in states.${E}.attributes.items() if name != 'friendly_name' %}{{ name }} is at {{ loc }}. {% endfor %}\nA location of Home means they are at our house.` : "{% for p in states.person %}{{ p.name }} is {{ p.state }}. {% endfor %}";
   if (s.type === "weather") return `Right now it is {{ states('${E}') }}, {{ state_attr('${E}', 'temperature') | float(0) | round(0) | int }} degrees, humidity {{ state_attr('${E}', 'humidity') | float(0) | round(0) | int }} percent, wind {{ state_attr('${E}', 'wind_speed') | float(0) | round(0) | int }}.\nDaily forecast:\n{% for d in fc_${s.id}['${E}']['forecast'][:7] %}- {{ d.datetime[:10] }}: {{ d.condition | default('unknown') }}, high {{ d.temperature | default(0) | float(0) | round(0) | int }}, low {{ d.templow | default(0) | float(0) | round(0) | int }}, rain {{ d.precipitation | default(0) | float(0) | round(2) }}\n{% endfor %}` + (s.extra ? `\nInside temp: {{ states('${s.extra}') | float(0) | round(0) | int }} degrees.` : "");
   if (s.type === "news") return `{% for a in (state_attr('${E}', 'entries') or [])[:25] %}- {{ a.title }}: {{ a.summary }}\n{% endfor %}`;
   if (s.type === "calendar") return `{% for cal, d in cal_${s.id}.items() %}[{{ cal }}]\n{% for e in d.events %}- {{ e.summary }}: {{ e.start }}\n{% else %}(no events)\n{% endfor %}{% endfor %}`;
   if (s.type === "todo") return `{% for item in todo_${s.id}.get('${E}', {}).get('items', []) %}- {{ item.summary }}{% if item.get('due') %} (due {{ item.get('due') }}){% endif %}\n{% else %}Nothing on the list.\n{% endfor %}`;
   if (s.type === "trash") return `{{ 'Trash pickup is tomorrow, remind us to take it to the curb.' if is_state('${E}', 'on') else 'No trash pickup tomorrow, do not mention trash.' }}`;
+  if (s.type === "entity" && !A && E.startsWith("media_player.")) return `{% if is_state('${E}', 'playing') %}{{ state_attr('${E}', 'media_title') }} by {{ state_attr('${E}', 'media_artist') }}{% else %}Nothing is playing.{% endif %}`;
+  if (s.type === "entity" && !A) return `{{ states('${E}') }}{% if states.${E} %}{% for k, v in states.${E}.attributes.items() if k not in ['friendly_name', 'icon', 'entity_picture', 'supported_features', 'attribution', 'device_class'] %}; {{ k.replace('_', ' ') }}: {{ v }}{% endfor %}{% endif %}`;
   if (s.type === "entity") return ent;
   return "";
 }
@@ -360,15 +370,17 @@ function srcManager(host, o) {
     }
     return r;
   };
-  const counts = {all: list.length, shared: 0, ann: 0, fact: 0, ai: 0};
-  list.forEach(x => { counts[scopeOf(x)]++; if (x.ai) counts.ai++; });
+  const shown = S.household_sensor ? list.filter(x => x.type !== "household") : list;
+  const counts = {all: shown.length, shared: 0, ann: 0, fact: 0, ai: 0};
+  shown.forEach(x => { counts[scopeOf(x)]++; if (x.ai) counts.ai++; });
   const q = el("input", {type: "search", placeholder: "Search your sources", value: SRC_Q, autocomplete: "off"});
   q.oninput = () => { SRC_Q = q.value; const pos = q.selectionStart; o.redraw(); const n = host.querySelector("input[type=search]"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* ignore */ } } };
+  if (S.household_sensor) host.append(el("p", {class: "help"}, "People are built in from your Household sensor (" + S.household_sensor + "), so they need no source here. Tick Include everyone's info when you make something."));
   host.append(q, el("div", {class: "chips", style: "margin-top:8px"}, [["all", "All"], ["shared", "Both"], ["ann", "Announcements"], ["fact", "Facts"], ["ai", "Made by AI"]].map(([k, l]) =>
     el("button", {type: "button", class: "chip" + (SRC_F === k ? " on" : ""), onclick: () => { SRC_F = k; o.redraw(); }}, l + " " + counts[k]))));
   const t = SRC_Q.trim().toLowerCase();
-  const mine = list.filter(x => (SRC_F === "all" || (SRC_F === "ai" ? !!x.ai : scopeOf(x) === SRC_F)) && (!t || (x.label + " " + x.type + " " + (x.entity || "") + " " + (x.entities || []).join(" ")).toLowerCase().includes(t)));
-  host.append(el("div", {class: "stack", style: "margin-top:12px"}, mine.length ? mine.map(row) : [el("p", {class: "dim small"}, list.length ? "Nothing matches." : "No sources yet. Add one below.")]));
+  const mine = shown.filter(x => (SRC_F === "all" || (SRC_F === "ai" ? !!x.ai : scopeOf(x) === SRC_F)) && (!t || (x.label + " " + x.type + " " + (x.entity || "") + " " + (x.entities || []).join(" ")).toLowerCase().includes(t)));
+  host.append(el("div", {class: "stack", style: "margin-top:12px"}, mine.length ? mine.map(row) : [el("p", {class: "dim small"}, shown.length ? "Nothing matches." : "No sources yet. Add one below.")]));
   const sel = el("select", {style: "width:auto"}), wh = el("select", {style: "width:auto"});
   Object.entries(TYPES).forEach(([k, l]) => sel.append(el("option", {value: k}, l)));
   SCOPES.forEach(([v, l]) => wh.append(el("option", {value: v}, l)));

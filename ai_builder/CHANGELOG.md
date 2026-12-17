@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.22.0 - 2026-12-16
+
+- **New setting: Household sensor** (Settings, General). Pick the sensor about your people. Build, Cards and the AI helpers are told its attributes and person keys, and Household info reads everyone from it.
+- **People are built in:** with a Household sensor picked, announcements and facts have their own **Include everyone's info** tick, and it no longer shows up in your data sources.
+- **Cleaner announcement scripts:** one AI step, with the personality dropdown choosing the voice, instead of a copy of the whole prompt for each personality.
+- **Less junk in the prompt:** a music player now gives only the title and artist while playing, and other entities are listed as plain "name: value".
+- Push your announcements again (Update all in Home Assistant) to get these.
+
 ## 3.21.2 - 2026-12-15
 
 - **Fixed: announcements no longer end while Alexa is still talking.** The script only waited for the main speaker, so the talking flag turned off and the music carried on while the Alexa speakers were still reading the text. It now also waits out the time the text needs on Alexa (about 12 characters a second, counted from when it was sent). Alexa-only announcements used a fixed 40 seconds, which cut off long ones. Push your announcements again to get the fix.
