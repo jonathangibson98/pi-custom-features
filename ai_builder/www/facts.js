@@ -746,9 +746,9 @@ function drawForm() {
 
   /* 2. what it is about */
   const c2 = card(2, "What it's about", "Everything here is optional except the instructions.");
-  const U = usable().filter(s => !(S.household_sensor && s.type === "household")), P = peopleBuiltIn();
-  const tick = s => { const i = el("input", {type: "checkbox", checked: (E.src || []).includes(s.id)}); i.onchange = () => { E.src = i.checked ? [...E.src, s.id] : E.src.filter(x => x !== s.id); changed(); }; return el("label", {class: "pick", title: s.label}, i, el("span", {}, s.label)); };
-  if (P) add(c2, el("label", {class: "l"}, "People"), el("div", {class: "pickgrid"}, tick(P)));
+  const U = usable().filter(s => !s.builtin), P = usable().filter(s => s.builtin);
+  const tick = s => { const i = el("input", {type: "checkbox", checked: (E.src || []).includes(s.id)}); i.onchange = () => { E.src = i.checked ? [...E.src, s.id] : E.src.filter(x => x !== s.id); changed(); }; return el("label", {class: "pick", title: s.label}, i, el("span", {}, s.tick || s.label)); };
+  if (P.length) add(c2, el("label", {class: "l"}, "People"), el("div", {class: "pickgrid"}, ...P.map(tick)));
   add(c2, el("label", {class: "l"}, "Data to include (optional)"));
   const g = el("div", {class: "pickgrid"});
   U.forEach(s => g.append(tick(s)));
