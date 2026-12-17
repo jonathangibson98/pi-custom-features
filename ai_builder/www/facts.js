@@ -890,7 +890,7 @@ function problems() {
   if (isAutoOnly(E)) return ownAuto(E) ? "" : "Paste the automation first.";
   if (rawMode()) return "";
   if (!(E.task || "").trim()) return "Say what the fact should be about first.";
-  if (E.auto.on && !hasTrigger(E)) return "The schedule needs a repeat time or an entity to watch.";
+  if (E.auto.on && !hasTrigger(E)) return "The schedule needs something to start it. Pick one on the When tab.";
   if (!/^[A-Za-z0-9_\-./]+$/.test(topicOf(E))) return "The file name can only use letters, numbers, underscores, dashes, dots and slashes.";
   return "";
 }

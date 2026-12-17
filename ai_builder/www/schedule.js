@@ -8,17 +8,27 @@ const SCHED = (() => {
   const MODES = [["any", "Any of them"], ["all", "All of them"], ["none", "None of them"]];
   const clone = x => JSON.parse(JSON.stringify(x));
   /* the settings added on top of what the pages already had; older saved schedules just get these defaults */
-  const extra = () => ({homeMode: "any", from: "", to: "", win2: {from: "", to: ""}, days: [], months: [], sun: "", only: [], gap: 0, atMore: [], sunEvent: "", sunOffset: 0, watchTo: ""});
+  const extra = () => ({homeMode: "any", from: "", to: "", win2: {from: "", to: ""}, days: [], months: [], sun: "", only: [], gap: 0, atMore: [], sunEvent: "", sunOffset: 0, watchTo: "",
+    timed: [], arrive: [], leave: [], onStart: false, calEnt: "", calEvent: "start", calOffset: 0, atEntity: "", atOffset: 0, dom: "", weeks: ""});
   const fill = a => {
     const d = extra();
     for (const k of Object.keys(d)) if (a[k] === undefined || a[k] === null) a[k] = d[k];
-    for (const k of ["home", "days", "only", "months", "atMore"]) if (!Array.isArray(a[k])) a[k] = [];
+    for (const k of ["home", "days", "only", "months", "atMore", "timed", "arrive", "leave"]) if (!Array.isArray(a[k])) a[k] = [];
     if (!a.win2 || typeof a.win2 !== "object") a.win2 = {from: "", to: ""};
     return a;
   };
   const isTime = t => /^\d{1,2}:\d{2}$/.test(t || "");
   const hms = t => t.padStart(5, "0") + ":00";
   const name = id => { const e = (typeof ENT !== "undefined" ? ENT : []).find(x => x.id === id); return e && e.name ? e.name : id; };
+
+  const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri"], WEEKEND = ["sat", "sun"];
+  const timedList = a => (a.timed || []).filter(t => t && isTime(t.at));
+  const partDays = d => (d || []).length > 0 && d.length < 7;
+  const dayText = d => !partDays(d) ? "daily" : d.length === 5 && WEEKDAYS.every(x => d.includes(x)) ? "weekdays" : d.length === 2 && WEEKEND.every(x => d.includes(x)) ? "weekends" : DAYS.filter(x => d.includes(x[0])).map(x => x[1]).join(" ");
+  const monthDays = v => [...new Set(String(v || "").split(/[^0-9]+/).map(Number).filter(n => n >= 1 && n <= 31))].sort((x, y) => x - y);
+  /* minutes (negative = before) as Home Assistant's "-00:30:00" */
+  const offset = v => { const m = Math.round(+v || 0); return (m < 0 ? "-" : "") + String(Math.floor(Math.abs(m) / 60)).padStart(2, "0") + ":" + String(Math.abs(m) % 60).padStart(2, "0") + ":00"; };
+  const beforeAfter = v => { const m = Math.round(+v || 0); return m ? Math.abs(m) + " min " + (m < 0 ? "before " : "after ") : "at "; };
 
   /* ---------- YAML ---------- */
   const q = v => JSON.stringify(String(v));
@@ -32,6 +42,14 @@ const SCHED = (() => {
   /* conditions as plain objects, in the order they are shown on the page */
   function conditions(a) {
     const C = [];
+    /* a time with its own days: its trigger only counts on those days. Every other trigger (and Run now) passes. */
+    const T = timedList(a), limited = T.map((t, i) => ({t, id: "timed_" + i})).filter(x => partDays(x.t.days));
+    if (limited.length) C.push({condition: "or", conditions: [
+      {condition: "not", conditions: [{condition: "trigger", id: limited.map(x => x.id)}]},
+      ...limited.map(x => ({condition: "and", conditions: [{condition: "trigger", id: [x.id]}, {condition: "time", weekday: DAYS.map(d => d[0]).filter(d => x.t.days.includes(d))}]}))]});
+    const md = monthDays(a.dom);
+    if (md.length) C.push({condition: "template", value_template: "{{ now().day in [" + md.join(", ") + "] }}"});
+    if (a.weeks === "odd" || a.weeks === "even") C.push({condition: "template", value_template: "{{ now().isocalendar()[1] % 2 == " + (a.weeks === "odd" ? 1 : 0) + " }}"});
     const home = a.home || [];
     if (home.length) {
       const list = home.map(presence);
@@ -88,6 +106,12 @@ const SCHED = (() => {
     }
     if (isTime(a.at)) T.push(`  - trigger: time\n    at: "${hms(a.at)}"\n`);
     (a.atMore || []).filter(isTime).forEach(t => T.push(`  - trigger: time\n    at: "${hms(t)}"\n`));
+    timedList(a).forEach((t, i) => T.push(`  - trigger: time\n    at: "${hms(t.at)}"\n    id: "timed_${i}"\n`));
+    if (a.atEntity) T.push(`  - trigger: time\n    at:\n` + (+a.atOffset ? `      entity_id: ${a.atEntity}\n      offset: "${offset(a.atOffset)}"\n` : `      - ${a.atEntity}\n`));
+    if ((a.arrive || []).length) T.push(`  - trigger: state\n    entity_id:\n` + a.arrive.map(e => `      - ${e}\n`).join("") + `    to: "home"\n    not_from:\n      - "unknown"\n      - "unavailable"\n`);
+    if ((a.leave || []).length) T.push(`  - trigger: state\n    entity_id:\n` + a.leave.map(e => `      - ${e}\n`).join("") + `    from: "home"\n    not_to:\n      - "unknown"\n      - "unavailable"\n`);
+    if (a.calEnt) T.push(`  - trigger: calendar\n    entity_id: ${a.calEnt}\n    event: ${a.calEvent === "end" ? "end" : "start"}\n` + (+a.calOffset ? `    offset: "${offset(a.calOffset)}"\n` : ""));
+    if (a.onStart) T.push(`  - trigger: homeassistant\n    event: start\n`);
     if (a.sunEvent === "sunrise" || a.sunEvent === "sunset") {
       const m = Math.round(+a.sunOffset || 0), hh = String(Math.floor(Math.abs(m) / 60)).padStart(2, "0"), mm = String(Math.abs(m) % 60).padStart(2, "0");
       T.push(`  - trigger: sun\n    event: ${a.sunEvent}\n` + (m ? `    offset: "${m < 0 ? "-" : ""}${hh}:${mm}:00"\n` : ""));
@@ -95,7 +119,7 @@ const SCHED = (() => {
     if (a.watch) T.push(`  - trigger: state\n    entity_id: ${a.watch}\n` + (a.watchAttr ? `    attribute: ${a.watchAttr}\n` : "") + (a.watchTo ? `    to: ${q(a.watchTo)}\n` : "") + (+a.watchFor > 0 ? `    for:\n      seconds: ${Math.round(+a.watchFor)}\n` : ""));
     return T;
   }
-  const hasTrigger = a => !!(a && ((+a.every > 0) || isTime(a.at) || (a.atMore || []).some(isTime) || a.sunEvent || a.watch));
+  const hasTrigger = a => !!(a && ((+a.every > 0) || isTime(a.at) || (a.atMore || []).some(isTime) || timedList(a).length || a.atEntity || (a.arrive || []).length || (a.leave || []).length || a.calEnt || a.onStart || a.sunEvent || a.watch));
 
   /* ---------- plain-words summary ---------- */
   function when(a) {
@@ -103,6 +127,12 @@ const SCHED = (() => {
     if (+a.every > 0) p.push("every " + Math.round(+a.every) + (a.unit === "hours" ? " h" : " min"));
     const times = [a.at, ...(a.atMore || [])].filter(isTime);
     if (times.length) p.push("daily at " + times.join(", "));
+    timedList(a).forEach(t => p.push(dayText(t.days) + " at " + t.at));
+    if (a.atEntity) p.push(beforeAfter(a.atOffset) + "the time in " + name(a.atEntity));
+    if ((a.arrive || []).length) p.push("when " + a.arrive.map(name).join(" or ") + " gets home");
+    if ((a.leave || []).length) p.push("when " + a.leave.map(name).join(" or ") + " leaves");
+    if (a.calEnt) p.push(beforeAfter(a.calOffset) + "an event " + (a.calEvent === "end" ? "ends" : "starts") + " in " + name(a.calEnt));
+    if (a.onStart) p.push("when Home Assistant starts");
     if (a.sunEvent) { const m = Math.round(+a.sunOffset || 0); p.push((m ? Math.abs(m) + " min " + (m < 0 ? "before " : "after ") : "at ") + a.sunEvent); }
     if (a.watch) p.push("when " + a.watch + (a.watchTo ? " changes to " + a.watchTo : " changes"));
     return p;
@@ -112,6 +142,9 @@ const SCHED = (() => {
     if (n) p.push((a.homeMode === "all" ? "all of " : a.homeMode === "none" ? "none of " : "any of ") + (n <= 3 ? a.home.map(name).join(", ") : n + " people/places") + " home");
     if (isTime(a.from) || isTime(a.to)) p.push((a.from || "00:00") + " to " + (a.to || "24:00") + (a.win2 && (isTime(a.win2.from) || isTime(a.win2.to)) ? " or " + (a.win2.from || "00:00") + " to " + (a.win2.to || "24:00") : ""));
     if ((a.months || []).length && a.months.length < 12) p.push([...a.months].sort((x, y) => x - y).map(m => MONTHS[m - 1]).join(" "));
+    const md = monthDays(a.dom);
+    if (md.length) p.push("on day " + md.join(", ") + " of the month");
+    if (a.weeks) p.push(a.weeks + " weeks");
     if ((a.days || []).length && a.days.length < 7) p.push(DAYS.filter(d => a.days.includes(d[0])).map(d => d[1]).join(" "));
     if (a.sun) p.push(a.sun === "day" ? "daytime" : "after dark");
     const o = (a.only || []).filter(x => x.entity && x.state !== "" && x.state != null).length;
@@ -184,13 +217,24 @@ const SCHED = (() => {
     function drawWhen() {
       const un = el("select", {style: "width:auto"}, el("option", {value: "minutes"}, "minutes"), el("option", {value: "hours"}, "hours"));
       un.value = a.unit === "minutes" ? "minutes" : "hours"; un.onchange = () => { a.unit = un.value; change(); };
-      const at = el("input", {type: "time", value: a.at || "", style: "max-width:150px"}); at.onchange = () => { a.at = at.value; change(); };
-      const more = el("div", {});
-      const drawMore = () => more.replaceChildren(...a.atMore.map((t, i) => {
-        const inp = el("input", {type: "time", value: t || "", style: "max-width:150px"}); inp.onchange = () => { a.atMore[i] = inp.value; change(); };
-        return el("div", {class: "inline", style: "margin-top:6px"}, inp, el("button", {type: "button", class: "btn sm", onclick: () => { a.atMore.splice(i, 1); change(); drawMore(); }}, "Remove"));
+      /* one list on screen. Every-day times are saved in at / atMore as before, times with their own days in timed. */
+      const rows = [...[a.at, ...a.atMore].filter((t, i) => i > 0 || t).map(t => ({at: t, days: []})), ...a.timed.map(t => ({at: t.at, days: [...(t.days || [])], pick: partDays(t.days) && !["weekdays", "weekends"].includes(dayText(t.days))}))];
+      const save = () => {
+        const every = rows.filter(r => !partDays(r.days)).map(r => r.at);
+        a.at = every[0] || ""; a.atMore = every.slice(1); a.timed = rows.filter(r => partDays(r.days)).map(r => ({at: r.at, days: r.days})); change();
+      };
+      const times = el("div", {});
+      const drawTimes = () => times.replaceChildren(...rows.map((r, i) => {
+        const inp = el("input", {type: "time", value: r.at || "", style: "max-width:150px"}); inp.onchange = () => { r.at = inp.value; save(); };
+        const kind = el("select", {style: "width:auto"}, [["all", "Every day"], ["weekdays", "Weekdays"], ["weekends", "Weekends"], ["pick", "Pick days"]].map(([v, l]) => el("option", {value: v}, l)));
+        kind.value = r.pick ? "pick" : !partDays(r.days) ? "all" : ["weekdays", "weekends"].includes(dayText(r.days)) ? dayText(r.days) : "pick";
+        kind.onchange = () => { r.pick = kind.value === "pick"; r.days = kind.value === "weekdays" ? [...WEEKDAYS] : kind.value === "weekends" ? [...WEEKEND] : kind.value === "all" ? [] : r.days; save(); drawTimes(); };
+        const chips = kind.value === "pick" ? el("div", {class: "chips", style: "margin-top:6px"}, DAYS.map(([id, label]) => el("button", {type: "button", class: "chip" + (r.days.includes(id) ? " on" : ""), onclick: ev => {
+          r.days = r.days.includes(id) ? r.days.filter(x => x !== id) : [...r.days, id]; ev.currentTarget.classList.toggle("on"); save(); }}, label))) : "";
+        return el("div", {style: "margin-top:6px"}, el("div", {class: "inline"}, inp, kind, el("button", {type: "button", class: "btn sm", onclick: () => { rows.splice(i, 1); save(); drawTimes(); }}, "Remove")), chips);
       }));
-      drawMore();
+      drawTimes();
+      const addTimes = list => { rows.push(...list); save(); drawTimes(); };
       const sunEv = el("select", {style: "width:auto"}, [["", "Off"], ["sunrise", "Sunrise"], ["sunset", "Sunset"]].map(([v, l]) => el("option", {value: v}, l)));
       sunEv.value = a.sunEvent || ""; sunEv.onchange = () => { a.sunEvent = sunEv.value; change(); };
       const watchOpts = el("div", {class: "inline", style: "margin-top:8px"});
@@ -201,14 +245,33 @@ const SCHED = (() => {
         watchOpts.append(to, attr, el("span", {class: "dim small"}, "after it has held for"), num(() => a.watchFor, v => a.watchFor = Math.max(0, Math.round(v))), el("span", {class: "dim small"}, "seconds"));
       };
       drawWatchOpts();
+      const offsetBox = key => el("input", {type: "number", step: 5, value: a[key] || 0, style: "width:90px", oninput: ev => { a[key] = ev.target.value === "" ? 0 : +ev.target.value; change(); }});
+      const who = key => {
+        const people = (typeof ENT !== "undefined" ? ENT : []).filter(e => e.id.startsWith("person."));
+        return el("div", {class: "chips"}, people.map(p => el("button", {type: "button", class: "chip" + (a[key].includes(p.id) ? " on" : ""), onclick: ev => {
+          a[key] = a[key].includes(p.id) ? a[key].filter(x => x !== p.id) : [...a[key], p.id]; ev.currentTarget.classList.toggle("on"); change(); }}, p.name || p.id)));
+      };
+      const calEv = el("select", {style: "width:auto"}, [["start", "starts"], ["end", "ends"]].map(([v, l]) => el("option", {value: v}, l)));
+      calEv.value = a.calEvent || "start"; calEv.onchange = () => { a.calEvent = calEv.value; change(); };
+      const start = el("input", {type: "checkbox", checked: !!a.onStart}); start.onchange = () => { a.onStart = start.checked; change(); };
       body.replaceChildren(
         el("p", {class: "help"}, "Pick one or more ways to start it. They all work at the same time."),
         field("Repeat every", el("div", {class: "inline"}, num(() => a.every, v => a.every = v), un), el("p", {class: "help"}, "0 turns the repeat off. Minutes up to 59, hours up to 23.")),
-        field("At this time every day", el("div", {class: "inline"}, at, el("button", {type: "button", class: "btn sm", onclick: () => { a.at = ""; at.value = ""; change(); }}, "Clear"))),
-        field("More times every day", more, el("button", {type: "button", class: "btn sm", style: "margin-top:6px", onclick: () => { a.atMore.push(""); change(); drawMore(); }}, "Add a time")),
+        field("At these times", times, el("div", {class: "inline", style: "margin-top:6px"},
+          el("button", {type: "button", class: "btn sm", onclick: () => addTimes([{at: "", days: []}])}, "Add a time"),
+          el("button", {type: "button", class: "btn sm", onclick: () => addTimes([{at: "07:00", days: [...WEEKDAYS]}, {at: "10:00", days: [...WEEKEND]}])}, "Add weekday + weekend times")),
+          el("p", {class: "help"}, "Each time can have its own days, like 07:00 on weekdays and 10:00 on weekends. Leave the days on the Only if tab empty when you use this, because those limit every trigger.")),
         field("At sunrise or sunset", el("div", {class: "inline"}, sunEv, el("input", {type: "number", step: 5, value: a.sunOffset || 0, style: "width:90px", oninput: ev => { a.sunOffset = ev.target.value === "" ? 0 : +ev.target.value; change(); }}), el("span", {class: "dim small"}, "minutes (negative = before)")),
           el("p", {class: "help"}, "Example: sunset with -30 runs half an hour before sunset.")),
-        field("When this entity changes", picker(null, false, () => a.watch ? [a.watch] : [], v => { a.watch = v[0] || ""; drawWatchOpts(); change(); }), watchOpts));
+        field("When someone gets home", who("arrive")),
+        field("When someone leaves", who("leave")),
+        field("Around a calendar event", picker(["calendar"], false, () => a.calEnt ? [a.calEnt] : [], v => { a.calEnt = v[0] || ""; change(); }),
+          el("div", {class: "inline", style: "margin-top:6px"}, el("span", {class: "dim small"}, "when an event"), calEv, offsetBox("calOffset"), el("span", {class: "dim small"}, "minutes (negative = before)"))),
+        field("At a time held in an entity", picker(["input_datetime", "sensor"], false, () => a.atEntity ? [a.atEntity] : [], v => { a.atEntity = v[0] || ""; change(); }),
+          el("div", {class: "inline", style: "margin-top:6px"}, offsetBox("atOffset"), el("span", {class: "dim small"}, "minutes (negative = before)")),
+          el("p", {class: "help"}, "A time helper, or a timestamp sensor such as your phone's next alarm.")),
+        field("When this entity changes", picker(null, false, () => a.watch ? [a.watch] : [], v => { a.watch = v[0] || ""; drawWatchOpts(); change(); }), watchOpts),
+        field("Restarts", el("label", {class: "check"}, start, el("span", {}, "Also run when Home Assistant starts"))));
     }
 
     function drawOnly() {
@@ -250,7 +313,12 @@ const SCHED = (() => {
       drawRows();
       const extraBox = field("Other things that must be true", rows, el("button", {type: "button", class: "btn sm", style: "margin-top:8px", onclick: () => { a.only.push({entity: "", state: "", not: false}); drawRows(); }}, "+ Add a check"),
         el("p", {class: "help"}, "For example a switch is on, a media player is not playing, or a temperature is above 75. All of them must be true."));
-      body.replaceChildren(homeBox, timeBox, sunBox, extraBox);
+      const dom = el("input", {value: a.dom || "", placeholder: "like 1, 15", style: "max-width:200px"}); dom.oninput = () => { a.dom = dom.value; change(); };
+      const weeks = el("select", {style: "width:auto"}, [["", "Every week"], ["odd", "Odd week numbers"], ["even", "Even week numbers"]].map(([v, l]) => el("option", {value: v}, l)));
+      weeks.value = a.weeks || ""; weeks.onchange = () => { a.weeks = weeks.value; change(); };
+      const dateBox = field("Days of the month", dom, el("p", {class: "help"}, "Empty means every day."));
+      const weekBox = field("Every other week", weeks, el("p", {class: "help"}, "Uses the calendar week number. A 53-week year gives two odd weeks in a row."));
+      body.replaceChildren(homeBox, timeBox, dateBox, weekBox, sunBox, extraBox);
     }
 
     function drawLimits() {
