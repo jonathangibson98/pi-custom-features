@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0 - 2026-12-16
+
+- **Pick whose debt it is.** Money you add as I owe or Owed to me now has a **Who owes** / **Who is owed** dropdown: Me, or anyone in your Personalized Info sensor (found automatically, no setup; Home Assistant's People if you don't use it). The same names are suggested for the other side of the debt. Someone else's debt is shown as theirs ("MJ owes Jill $300"), stays out of your totals, and the sensor lists it under `other_peoples_debts`.
+
 ## 1.9.0 - 2026-12-03
 
 - **Much lighter on the Pi.** Duty Hub used to read every to-do list from Home Assistant every 15 seconds, all day and night. Now it takes a quick look every 20 seconds (one tiny request per list) and only does the full sync when something changed:

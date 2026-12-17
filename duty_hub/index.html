@@ -829,7 +829,7 @@ async function load(){
   if(j.error){ if(!S){$("#v-due").innerHTML='<div class="empty">'+esc(j.error)+'</div>';} else toast(j.error); return }
   S=j;
   $("#cats").innerHTML=[...new Set(S.items.map(i=>i.category).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join("");
-  $("#people").innerHTML=[...new Set(S.items.map(i=>i.person).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join("");
+  $("#people").innerHTML=[...new Set([...(S.people||[]),...S.items.map(i=>i.person)].filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join("");
   render();
 }
 function nav(){
@@ -863,7 +863,8 @@ function stats(){
 function rowHtml(v){
   const k=S.kinds[v.kind];
   let sub=[];
-  if(k.person)sub.push((v.kind==="owed_to_me"?"From ":"To ")+v.person);
+  if(v.who)sub.push(v.kind==="owed_to_me"?v.person+" owes "+v.who:v.who+" owes "+v.person);
+  else if(k.person)sub.push((v.kind==="owed_to_me"?"From ":"To ")+v.person);
   if(v.kind==="bill"&&v.autopay)sub.push("Autopay");
   const cald=v.source==="calendar";
   if(cald)sub.push("From calendar");
@@ -885,7 +886,7 @@ function section(title,list,extra){return list.length?`<h2>${title}<em>${extra||
 function renderDue(){
   const act=S.items.filter(i=>i.state!=="done").sort(byDue);
   const g=s=>act.filter(i=>s.includes(i.state));
-  const out=v=>money(v.filter(i=>S.kinds[i.kind].sign<0).reduce((a,i)=>a+i.remaining,0));
+  const out=v=>money(v.filter(i=>S.kinds[i.kind].sign<0&&!i.who).reduce((a,i)=>a+i.remaining,0));
   const od=g(["overdue"]),td=g(["today"]),so=g(["soon"]),la=g(["later"]),nd=g(["nodate"]);
   let h=section("Overdue",od,out(od)+" to pay")+section("Today",td)+section("Coming up",so)+section("Later",la)+section("No date",nd);
   if(!h)h=S.items.length?'<div class="empty">Nothing waiting on you. 🎉</div>':'<div class="empty">Nothing here yet.<br>Tap <b>+</b> to add a bill, money you owe, or money someone owes you.</div>';
@@ -893,20 +894,25 @@ function renderDue(){
 }
 function renderMoney(){
   const act=S.items.filter(i=>S.kinds[i.kind].debt&&i.state!=="done");
-  const grp=kind=>{
-    const list=act.filter(i=>i.kind===kind);
+  const grp=(kind,who)=>{
+    const list=act.filter(i=>i.kind===kind&&(i.who||"")===who);
     if(!list.length)return "";
     const by={};list.forEach(i=>(by[i.person]=by[i.person]||[]).push(i));
     return Object.keys(by).sort().map(p=>{
       const tot=by[p].reduce((a,i)=>a+i.remaining,0);
-      return `<div class="person"><span>${esc(p)}</span><span>${money(tot)} <button class="s" data-act="settle" data-person="${esc(p)}" data-dir="${kind}" style="min-height:32px;margin-left:8px">Settle up</button></span></div><div class="list">${by[p].sort(byDue).map(rowHtml).join("")}</div>`;
+      return `<div class="person"><span>${esc(p)}</span><span>${money(tot)} <button class="s" data-act="settle" data-person="${esc(p)}" data-dir="${kind}" data-who="${esc(who)}" style="min-height:32px;margin-left:8px">Settle up</button></span></div><div class="list">${by[p].sort(byDue).map(rowHtml).join("")}</div>`;
     }).join("");
   };
-  const a=grp("owed_to_me"),b=grp("i_owe");
+  const a=grp("owed_to_me",""),b=grp("i_owe","");
   let h="";
   if(a)h+=`<h2>Owed to me<em>${money(S.summary.owed_to_me_total)}</em></h2>${a}`;
   if(b)h+=`<h2>I owe<em>${money(S.summary.i_owe_total)}</em></h2>${b}`;
   if(a&&b)h+=`<h2>Net<em>${money(S.summary.net_owed)}</em></h2><div class="hint">Positive means people owe you more than you owe.</div>`;
+  [...new Set(act.map(i=>i.who).filter(Boolean))].sort().forEach(w=>{
+    const x=grp("i_owe",w),y=grp("owed_to_me",w);
+    if(x)h+=`<h2>${esc(w)} owes</h2>${x}`;
+    if(y)h+=`<h2>Owed to ${esc(w)}</h2>${y}`;
+  });
   $("#v-money").innerHTML=h||'<div class="empty">No one owes you and you owe no one.<br>Tap <b>+</b> to add money you owe or are owed.</div>';
 }
 /* ---------- stuff to buy ---------- */
@@ -983,7 +989,8 @@ function editSheet(it,kind){
   openSheet(`<h3>${isNew?"Add a responsibility":"Edit"}</h3><form id="f" autocomplete="off">${kinds}
    <label for="f-title">Name</label><input id="f-title" maxlength="120" placeholder="${k.person?"What is it for?":it.kind==="bill"?"Electric bill":"Renew car registration"}" value="${esc(it.title)}">
    <div id="f-money" class="two"><div><label for="f-amount">Amount</label><input id="f-amount" inputmode="decimal" placeholder="0.00" value="${it.amount===""?"":esc(it.amount)}"></div><div id="f-paidbox"><label for="f-paid">Paid so far</label><input id="f-paid" inputmode="decimal" placeholder="0.00" value="${esc(it.paid||"")}"></div></div>
-   <div id="f-personbox"><label for="f-person">Who</label><input id="f-person" list="people" maxlength="80" placeholder="Name" value="${esc(it.person)}"></div>
+   <div id="f-whobox"><label for="f-who" id="f-wholabel">Who owes</label><select id="f-who"><option value="">Me</option>${[...new Set([...(S.people||[]),...S.items.map(i=>i.who),it.who].filter(Boolean))].map(n=>`<option value="${esc(n)}" ${n===it.who?"selected":""}>${esc(n)}</option>`).join("")}</select></div>
+   <div id="f-personbox"><label for="f-person" id="f-personlabel">Who</label><input id="f-person" list="people" maxlength="80" placeholder="Name" value="${esc(it.person)}"></div>
    <label for="f-due">${it.kind==="owed_to_me"?"Expected by":"Due date"}</label><input id="f-due" type="date" value="${esc(it.due||"")}">
    <label for="f-rep">Repeats</label><select id="f-rep">${Object.entries(PRESETS).map(([x,v])=>`<option value="${x}" ${x===p?"selected":""}>${v[0]}</option>`).join("")}</select>
    <div id="f-custom" class="two ${p==="custom"?"":"hid"}"><div><label for="f-every">Every</label><input id="f-every" type="number" min="1" inputmode="numeric" value="${esc((it.repeat||{}).every||1)}"></div><div><label for="f-unit">Unit</label><select id="f-unit">${["day","week","month","year"].map(u=>`<option value="${u}" ${(it.repeat||{}).unit===u?"selected":""}>${u}s</option>`).join("")}</select></div></div>
@@ -1024,12 +1031,15 @@ function sheetKind(kind){
   $("#f-paidbox").classList.toggle("hid",!k.debt);
   $("#f-money").style.gridTemplateColumns=k.debt?"1fr 1fr":"1fr";
   $("#f-personbox").classList.toggle("hid",!k.person);
+  $("#f-whobox").classList.toggle("hid",!k.debt);
+  $("#f-wholabel").textContent=kind==="owed_to_me"?"Who is owed":"Who owes";
+  $("#f-personlabel").textContent=kind==="owed_to_me"?"Owed by":kind==="i_owe"?"Owed to":"Who";
   $("#f-autobox").classList.toggle("hid",kind!=="bill");
 }
 async function saveItem(){
   const kind=editing.kind,g=id=>$("#"+id).value,pr=g("f-rep");
   const rep=pr==="custom"?{unit:g("f-unit"),every:parseInt(g("f-every"),10)||1}:PRESETS[pr][1];
-  const body={kind,title:g("f-title"),amount:g("f-amount")||0,paid:g("f-paid")||0,person:g("f-person"),due:g("f-due"),repeat:rep,autopay:$("#f-auto").checked,category:g("f-cat"),notes:g("f-notes"),remind_days:g("f-remind")};
+  const body={kind,title:g("f-title"),amount:g("f-amount")||0,paid:g("f-paid")||0,person:g("f-person"),who:g("f-who"),due:g("f-due"),repeat:rep,autopay:$("#f-auto").checked,category:g("f-cat"),notes:g("f-notes"),remind_days:g("f-remind")};
   const btn=$("#f button[type=submit]");btn.disabled=true;
   const r=editing.id?await api("items/"+editing.id,"PUT",body):await api("items","POST",body);
   btn.disabled=false;
@@ -1131,7 +1141,7 @@ document.addEventListener("click",e=>{
   if(a.dataset.act==="buycopy"){copyText(buyText()).then(ok=>toast(ok?"Copied ✓":"Could not copy"));return}
   if(a.dataset.act==="settle"){
     if(!a.dataset.sure){a.dataset.sure=1;a.textContent="Tap again to settle";setTimeout(()=>{if(a.isConnected){delete a.dataset.sure;a.textContent="Settle up"}},3500);return}
-    api("settle","POST",{person:a.dataset.person,kind:a.dataset.dir}).then(r=>{toast(r.error||"Settled with "+a.dataset.person+" ✓");load()});return}
+    api("settle","POST",{person:a.dataset.person,kind:a.dataset.dir,who:a.dataset.who||""}).then(r=>{toast(r.error||"Settled with "+a.dataset.person+" ✓");load()});return}
   if(a.dataset.act==="buyclear"){e.preventDefault();api("buy/clear_got","POST").then(()=>{toast("Cleared");load()});return}
   const it=S.items.find(i=>i.id===a.dataset.id);
   if(a.dataset.act==="pay"){e.stopPropagation();if(it)paySheet(it)}

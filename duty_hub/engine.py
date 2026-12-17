@@ -164,6 +164,10 @@ def clean_item(raw, existing=None, now_iso=""):
         out["person"] = person
     else:
         out["person"] = ""
+    who = str(raw.get("who", (existing or {}).get("who", "")) or "").strip()[:80] if k["debt"] else ""
+    out["who"] = "" if who.lower() == "me" else who  # whose debt it is; blank means yours
+    if out["who"] and out["who"].lower() == out["person"].lower():
+        raise ValueError("Pick two different people")
     if k["money"]:
         out["amount"] = money(raw.get("amount"), "Amount")
         if k["debt"] and out["amount"] <= 0:
@@ -391,20 +395,20 @@ def summary(items, today, soon_days):
 
     def slim(v):
         return {"id": v["id"], "title": v["title"], "kind": v["kind"], "amount": v["remaining"] if v["kind"] in
-                ("i_owe", "owed_to_me") else v["amount"], "person": v["person"], "due": v["due"], "days": v["days"]}
+                ("i_owe", "owed_to_me") else v["amount"], "person": v["person"], "who": v.get("who", ""), "due": v["due"], "days": v["days"]}
 
     overdue = [v for v in dated if v["state"] == "overdue"]
     soon = [v for v in dated if v["state"] in ("today", "soon")]
-    out_week = [v for v in dated if KINDS[v["kind"]]["sign"] < 0 and v["days"] is not None and 0 <= v["days"] <= 7]
-    owe = sum(v["remaining"] for v in views if v["kind"] == "i_owe")
-    owed = sum(v["remaining"] for v in views if v["kind"] == "owed_to_me")
+    out_week = [v for v in dated if not v.get("who") and KINDS[v["kind"]]["sign"] < 0 and v["days"] is not None and 0 <= v["days"] <= 7]
+    owe = sum(v["remaining"] for v in views if v["kind"] == "i_owe" and not v.get("who"))  # totals are your money only
+    owed = sum(v["remaining"] for v in views if v["kind"] == "owed_to_me" and not v.get("who"))
     nxt = dated[0] if dated else None
     return {
         "today": today.isoformat(),
         "next_due": nxt["due"] if nxt else None,
         "next": slim(nxt) if nxt else None,
         "overdue_count": len(overdue), "overdue": [slim(v) for v in overdue][:25],
-        "overdue_total": round(sum(v["remaining"] for v in overdue if KINDS[v["kind"]]["sign"] < 0), 2),
+        "overdue_total": round(sum(v["remaining"] for v in overdue if KINDS[v["kind"]]["sign"] < 0 and not v.get("who")), 2),
         "due_soon_count": len(soon), "due_soon": [slim(v) for v in soon][:25],
         "due_7d_total": round(sum(v["remaining"] for v in out_week), 2),
         "i_owe_total": round(owe, 2), "owed_to_me_total": round(owed, 2), "net_owed": round(owed - owe, 2),
@@ -436,6 +440,9 @@ def fmt_money(n, symbol):
 
 def describe(v, symbol):
     """One item in plain words: "Electric $82.50 (autopay)", "Pay Sam $20.00 (Lunch)", "Alex owes you $60.00 (Dinner)"."""
+    if v.get("who"):  # someone else's debt: name both sides, never "you"
+        a, b = (v["who"], v["person"]) if v["kind"] == "i_owe" else (v["person"], v["who"])
+        return "%s owes %s %s" % (a, b, fmt_money(v["remaining"], symbol)) + (" (%s)" % v["title"] if v["title"] else "")
     if v["kind"] == "owed_to_me":
         what = "%s owes you %s" % (v["person"], fmt_money(v["remaining"], symbol))
         return what + (" (%s)" % v["title"] if v["title"] else "")
@@ -495,7 +502,7 @@ def friendly(items, today, settings, buy=None):
     def entry(v):
         amt = v["remaining"] if KINDS[v["kind"]]["debt"] else v["amount"]
         return {"name": v["title"], "amount": fmt_money(amt, sym) if amt else None, "person": v["person"] or None,
-                "due": v["due"], "when": phrase(v)}
+                "who": v.get("who") or None, "due": v["due"], "when": phrase(v)}
 
     def text(vs):
         return "; ".join(line(v) for v in vs) if vs else "None"
@@ -503,8 +510,9 @@ def friendly(items, today, settings, buy=None):
     over = [v for v in dated if v["state"] == "overdue"]
     tod = [v for v in dated if v["state"] == "today"]
     soon = [v for v in dated if v["state"] == "soon"]
-    owe = sorted((v for v in views if v["kind"] == "i_owe"), key=lambda v: (v["person"].lower(), v["due"] or "9999"))
-    owed = sorted((v for v in views if v["kind"] == "owed_to_me"), key=lambda v: (v["person"].lower(), v["due"] or "9999"))
+    theirs = sorted((v for v in views if v.get("who")), key=lambda v: (v["who"].lower(), v["due"] or "9999"))
+    owe = sorted((v for v in views if v["kind"] == "i_owe" and not v.get("who")), key=lambda v: (v["person"].lower(), v["due"] or "9999"))
+    owed = sorted((v for v in views if v["kind"] == "owed_to_me" and not v.get("who")), key=lambda v: (v["person"].lower(), v["due"] or "9999"))
 
     def owe_text(vs, empty):
         by = {}
@@ -517,7 +525,7 @@ def friendly(items, today, settings, buy=None):
 
     owe_total = round(sum(v["remaining"] for v in owe), 2)
     owed_total = round(sum(v["remaining"] for v in owed), 2)
-    out_week = round(sum(v["remaining"] for v in dated if KINDS[v["kind"]]["sign"] < 0 and v["days"] is not None
+    out_week = round(sum(v["remaining"] for v in dated if not v.get("who") and KINDS[v["kind"]]["sign"] < 0 and v["days"] is not None
                          and 0 <= v["days"] <= 7), 2)
     nxt = next((v for v in dated if v["state"] not in ("overdue",)), None) or (dated[0] if dated else None)
 
@@ -536,6 +544,10 @@ def friendly(items, today, settings, buy=None):
     if owed_total:
         parts.append("People owe you %s in total: %s." % (fmt_money(owed_total, sym), owe_text(owed, "")))
 
+    others = "; ".join(describe(v, sym) for v in theirs) if theirs else "Nobody"
+    if theirs:
+        parts.append("Other people's debts, not yours: %s." % others)
+
     bits = []
     for n, word in ((len(over), "overdue"), (len(tod), "due today"), (len(soon), "coming up")):
         if n:
@@ -551,7 +563,7 @@ def friendly(items, today, settings, buy=None):
         "shopping": shop["summary"],
         "overdue": text(over), "due_today": text(tod), "coming_up": text(soon),
         "next_due": line(nxt) if nxt else "Nothing scheduled",
-        "you_owe": owe_text(owe, "Nobody"), "owed_to_you": owe_text(owed, "Nobody"),
+        "you_owe": owe_text(owe, "Nobody"), "owed_to_you": owe_text(owed, "Nobody"), "other_peoples_debts": others,
         "overdue_count": len(over), "due_today_count": len(tod), "coming_up_count": len(soon),
         "you_owe_total": owe_total, "owed_to_you_total": owed_total,
         "net_owed_to_you": round(owed_total - owe_total, 2), "going_out_next_7_days": out_week,
