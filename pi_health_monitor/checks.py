@@ -10,6 +10,7 @@ so the add-on stays light.
 - network: internet and DNS response time
 - 24-hour history of CPU, temperature and memory
 """
+import fnmatch
 import json
 import os
 import re
@@ -26,6 +27,8 @@ LOG = os.path.join(CONF, "home-assistant.log")
 DB_SCAN_EVERY = 6 * 3600  # the database scan reads the whole table, so not often
 DB_TIME_LIMIT = 120  # seconds before a database scan gives up
 
+IGNORE_FILE = os.environ.get("IGNORE_FILE", "/data/ignored_entities.json")
+IGNORE_RE = re.compile(r"^[a-z0-9_*?]+\.[a-z0-9_*?]+$")
 history = deque(maxlen=24 * 60)  # one point a minute for 24 hours: (t, cpu, temp, mem%)
 state = {"checks": [], "db": None, "db_running": False, "updated": 0, "score": None}
 
@@ -67,6 +70,29 @@ def folder_size(path, limit=200000):
     return total
 
 
+def ignored():
+    """Entity ids (or patterns with *) you told the unavailable-entities check to leave alone."""
+    try:
+        with open(IGNORE_FILE) as f:
+            return [x for x in json.load(f) if isinstance(x, str)]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def set_ignored(entity, on):
+    entity = str(entity or "").strip().lower()
+    if not IGNORE_RE.match(entity):
+        raise ValueError("Use an entity id like sensor.name, or a pattern like sensor.name_*")
+    items = [x for x in ignored() if x != entity] + ([entity] if on else [])
+    with open(IGNORE_FILE, "w") as f:
+        json.dump(sorted(items), f)
+
+
+def cant_fix(item):
+    """Raspberry Pi firmware notices: Home Assistant raises them, but there is nothing to do about them from here."""
+    return "firmware" in json.dumps(item).lower()
+
+
 # ---------------------------------------------------------------- the checks
 def check_resolution(out):
     try:
@@ -75,9 +101,9 @@ def check_resolution(out):
         add(out, "resolution", "Home Assistant health", "unknown", "Couldn't ask the Supervisor: %s" % e)
         return
     bad = r.get("unhealthy") or []
-    uns = r.get("unsupported") or []
-    issues = r.get("issues") or []
-    sugg = r.get("suggestions") or []
+    uns = [x for x in r.get("unsupported") or [] if not cant_fix(x)]
+    issues = [x for x in r.get("issues") or [] if not cant_fix(x)]
+    sugg = [x for x in r.get("suggestions") or [] if not cant_fix(x)]
     if bad:
         add(out, "resolution", "Home Assistant says the system is unhealthy", "bad", ", ".join(bad),
             "Settings > System > Repairs shows what to do. Unhealthy systems stop getting updates.")
@@ -216,10 +242,14 @@ def check_entities(out):
     except Exception as e:  # noqa: BLE001
         add(out, "entities", "Entities", "unknown", "Couldn't read Home Assistant's entities: %s" % e)
         return
+    skip = ignored()
+    state["entity_ids"] = sorted(s["entity_id"] for s in states)
+    states = [s for s in states if not any(fnmatch.fnmatchcase(s["entity_id"], p) for p in skip)]
     bad = [s for s in states if s.get("state") == "unavailable"]
     by = Counter(s["entity_id"].split(".")[0] for s in bad)
     state["unavailable"] = [s["entity_id"] for s in bad][:200]
     state["entity_count"] = len(states)
+    state["ignored"] = skip
     if not bad:
         add(out, "entities", "%d entities, none unavailable" % len(states), "ok", "")
         return
@@ -389,6 +419,7 @@ def view():
     return {"checks": state["checks"], "score": state["score"], "updated": state["updated"], "db": state["db"],
             "db_running": state["db_running"], "config_sizes": state.get("config_sizes") or [],
             "log_sources": state.get("log_sources") or [], "unavailable": state.get("unavailable") or [],
+            "ignored": ignored(), "entity_ids": state.get("entity_ids") or [],
             "history": h[::max(1, len(h) // 288)]}  # about 5-minute points for the page
 
 
