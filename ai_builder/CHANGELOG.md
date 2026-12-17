@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.23.0 - 2026-12-17
+
+- **Schedules: each time can have its own days** (every day, weekdays, weekends or picked days), with a button that adds a weekday and a weekend time.
+- **New ways to start:** someone gets home or leaves, before or after a calendar event, a time held in an entity (such as your phone alarm), and Home Assistant starting.
+- **New limits:** days of the month, and every other week.
+
 ## 3.22.2 - 2026-12-17
 
 - **Fixed: a calendar picked as a single entity only gave its one next event.** Scripts now read the calendar's events for the coming days.

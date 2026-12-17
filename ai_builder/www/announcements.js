@@ -104,7 +104,7 @@ function makeAuto(s0, sid) {
   const y = "alias: " + JSON.stringify((s0.name || "Announcement") + " (auto)") + "\ndescription: " + ASK + "\nmode: single\nmax_exceeded: silent\ntriggers:\n" + T.join("") + SCHED.conditionsYaml(a);
   return y + "actions:\n  - action: script." + sid + "\n";
 }
-const autoProblem = s => s.auto && s.auto.on && !makeAuto(s, "x") ? "The schedule needs a repeat time, a time of day or an entity to watch." : "";
+const autoProblem = s => s.auto && s.auto.on && !makeAuto(s, "x") ? "The schedule needs something to start it. Pick one on the When tab." : "";
 const autoState = () => Object.assign(SCHED.clone(AUTO), {on: $("#auto-on").checked});
 function drawAuto() {
   $("#schedpanel").replaceChildren(SCHED.panel(AUTO, {defaultHome: FACT.home, defaultMode: FACT.mode, onChange: () => { gen(); markDirty(); }}));
