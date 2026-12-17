@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.22.1 - 2026-12-16
+
+- **New tick: Include music preferences**, beside Include everyone's info, when a Household sensor is picked. It reads `music_text` (Personalized Info 2.2.0 or newer) and is off until you tick it.
+
 ## 3.22.0 - 2026-12-16
 
 - **New setting: Household sensor** (Settings, General). Pick the sensor about your people. Build, Cards and the AI helpers are told its attributes and person keys, and Household info reads everyone from it.
