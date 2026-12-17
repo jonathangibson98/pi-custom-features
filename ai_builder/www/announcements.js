@@ -292,9 +292,10 @@ function st() {
   return {name: $("#name").value, auto: autoState(), src: $$("[data-s]:checked").map(c => c.dataset.s), outs: $$("[data-o]:checked").map(c => c.dataset.o),
     json: $$('[data-o^="n:"]:checked').length > 0, pers: Object.fromEntries($$("[data-p]").map(t => [t.dataset.p, t.value])),
     usePers: $("#usePers").checked && !!O.personality_select, followPers: $("#followPers").checked, one: $("#one").value, len: +$("#len").value || 1000,
-    task: $("#task").value.trim(), ai: AIPICK, vol: +$("#vol").value / 100, pause: $("#pause").checked,
+    task: $("#task").value.trim(), ai: AIPICK, vol: +$("#vol").value / 100, pause: $("#musmode").value !== "leave", lower: $("#musmode").value === "lower", lowTo: +$("#lowto").value / 100,
     cardSw: CARD.sw, cardWhen: $("#cardwhen").value || "talk", cardOff: $("#cardoff").checked, cardHold: Math.max(0, Math.round(+$("#cardhold").value || 0)), acts: JSON.parse(JSON.stringify(ACTS))};
 }
+$("#musmode").addEventListener("change", () => { $("#lowwrap").hidden = $("#musmode").value !== "lower"; });
 function drawAi() {
   $("#aibox").replaceChildren(aiChoice(() => AIPICK, v => { AIPICK = v; }, O.ai_task_entity || "", () => { gen(); markDirty(); }));
 }
@@ -325,7 +326,8 @@ function applyState(s) {
   AIPICK = s.ai || ""; drawAi();
   $("#task").value = s.task ?? s.extra ?? "";
   if (s.vol != null) $("#vol").value = Math.round(s.vol * 100);
-  if (s.pause != null) $("#pause").checked = s.pause;
+  if (s.pause != null) $("#musmode").value = !s.pause ? "leave" : s.lower ? "lower" : "pause";
+  $("#lowto").value = Math.round((s.lowTo ?? 0.15) * 100); $("#lowv").textContent = $("#lowto").value; $("#lowwrap").hidden = $("#musmode").value !== "lower";
   CARD.sw = s.cardSw || ""; drawCardPick();
   $("#cardwhen").value = s.cardWhen === "start" ? "start" : "talk";
   $("#cardoff").checked = s.cardOff != null ? !!s.cardOff : true;
@@ -521,15 +523,23 @@ function makeYaml(s0, o) {
     const sp = s.json ? "{{ (announcement.data | from_json).speech }}" : "{{ announcement.data }}";
     y += `  - variables:\n      speech: '${sp}'\n`;
   }
-  /* music pauses, talking flag, volume: only now that the AI answer is in hand, so the music keeps playing while it generates */
-  /* remember first, so music that was already paused is not started again at the end */
-  if (speak && s.pause && players.length) y += `  - alias: Remember if music was playing\n    variables:\n      was_playing: "{{ is_state('${players[0]}', 'playing') }}"\n`;
-  if (speak && s.pause && players.length) y += "  - alias: Pause music if playing\n    if:\n      - condition: state\n        entity_id:\n" + players.map(p => "          - " + p).join("\n") + "\n        state: playing\n        match: any\n    then:\n      - action: media_player.media_pause\n        continue_on_error: true\n        target:\n          entity_id: " + players[0] + "\n";
-  if (musPause) y += `  - alias: Pause the music while it talks\n    action: media_player.media_pause\n    target:\n      entity_id: ${mus.player}\n`;
+  /* The AI answer is in hand by now. The music is only paused or turned down right before the speech, so there is no silent wait. */
   if (speak && flag) y += `  - action: input_boolean.turn_on\n    target:\n      entity_id: ${flag}\n`;
-  if (sp_on) y += `  - delay:\n      seconds: 3\n  - action: media_player.volume_set\n    target:\n      entity_id: ${A}\n    data:\n      volume_level: ${s.vol}\n`;
+  if (sp_on) y += `  - delay:\n      seconds: 3\n`;
   if (tx) y += "  - alias: Save announcement " + (F ? "fields" : "text") + "\n    action: mqtt.publish\n    data:\n      topic: " + JSON.stringify(txtTopicOf(tx, s0.name || "Announcement")) + "\n      payload: '" + (F ? "{{ ann_fields | tojson }}" : "{{ speech }}") + "'\n";
   if (cardOn && s.cardWhen !== "start") y += cardStep("Show dashboard card");
+  /* remember first, so music that was already paused is not started again at the end */
+  const pausing = speak && s.pause && !s.lower && players.length;
+  /* turning down instead: each player, but never the speaker that does the talking */
+  const low = Math.max(0, Math.min(1, +(s.lowTo ?? 0.15))), ducks = speak && s.lower ? [...new Set([...(s.pause ? players : []), ...(mus ? [mus.player] : [])])].filter(p => p !== A || !sp_on) : [];
+  if (pausing) y += `  - alias: Remember if music was playing\n    variables:\n      was_playing: "{{ is_state('${players[0]}', 'playing') }}"\n`;
+  if (pausing) y += "  - alias: Pause music if playing\n    if:\n      - condition: state\n        entity_id:\n" + players.map(p => "          - " + p).join("\n") + "\n        state: playing\n        match: any\n    then:\n      - action: media_player.media_pause\n        continue_on_error: true\n        target:\n          entity_id: " + players[0] + "\n";
+  if (musPause && !s.lower) y += `  - alias: Pause the music while it talks\n    action: media_player.media_pause\n    target:\n      entity_id: ${mus.player}\n`;
+  ducks.forEach((p, i) => {
+    y += `  - alias: Remember music volume ${i + 1}\n    variables:\n      music_vol_${i}: "{{ (state_attr('${p}', 'volume_level') | float(-1)) if is_state('${p}', 'playing') else -1 }}"\n`
+      + `  - alias: Turn music down if playing ${i + 1}\n    if:\n      - condition: template\n        value_template: "{{ music_vol_${i} | float(-1) > ${low} }}"\n    then:\n      - alias: Lower music volume\n        action: media_player.volume_set\n        continue_on_error: true\n        target:\n          entity_id: ${p}\n        data:\n          volume_level: ${low}\n`;
+  });
+  if (sp_on) y += `  - action: media_player.volume_set\n    target:\n      entity_id: ${A}\n    data:\n      volume_level: ${s.vol}\n`;
   if (speak) y += "  - variables:\n      deliver_t: \"{{ now().timestamp() }}\"\n";
   y += "  - alias: Deliver\n    parallel:\n";
   if (sp_on) y += `      - action: tts.speak\n        target:\n          entity_id: ${O.tts_entity}\n        data:\n          message: '{{ speech }}'\n          media_player_entity_id: ${A}\n`;
@@ -556,8 +566,11 @@ function makeYaml(s0, o) {
   }
   else if (al.length) y += alexaWait + "  - delay:\n      seconds: 3\n";
   if (speak && flag) y += `  - action: input_boolean.turn_off\n    target:\n      entity_id: ${flag}\n`;
-  if (speak && s.pause && players.length) y += "  - alias: Resume music this announcement paused\n    if:\n      - condition: template\n        value_template: \"{{ was_playing }}\"\n    then:\n      - action: media_player.media_play\n        continue_on_error: true\n        target:\n          entity_id: " + players[0] + "\n";
-  if (musPause) y += `  - alias: Carry on with the music\n    action: media_player.media_play\n    target:\n      entity_id: ${mus.player}\n`;
+  ducks.forEach((p, i) => {
+    y += `  - alias: Turn the music back up ${i + 1}\n    if:\n      - condition: template\n        value_template: "{{ music_vol_${i} | float(-1) > ${low} }}"\n    then:\n      - alias: Restore music volume\n        action: media_player.volume_set\n        continue_on_error: true\n        target:\n          entity_id: ${p}\n        data:\n          volume_level: "{{ music_vol_${i} }}"\n`;
+  });
+  if (pausing) y += "  - alias: Resume music this announcement paused\n    if:\n      - condition: template\n        value_template: \"{{ was_playing }}\"\n    then:\n      - action: media_player.media_play\n        continue_on_error: true\n        target:\n          entity_id: " + players[0] + "\n";
+  if (musPause && !s.lower) y += `  - alias: Carry on with the music\n    action: media_player.media_play\n    target:\n      entity_id: ${mus.player}\n`;
   if (!o.silent) aAfter.forEach(a => { y += actSteps(a) });
   if (cardOn && s.cardOff) {  /* off after the speech is done (and the extra hold), or never if nothing waits and no hold is set */
     const hold = Math.max(0, Math.round(+s.cardHold || 0));
@@ -582,10 +595,12 @@ function recover(cfg) {
   const ok = new Set(usable().map(x => x.id)), lost = [];
   acts.forEach(x => { if (x.variables) Object.keys(x.variables).filter(k => k.startsWith("src_")).forEach(k => { const id = k.slice(4); (ok.has(id) ? s.src : lost).push(id) }) });
   if (lost.length) notes.push("These data sources no longer exist in Settings and were dropped: " + lost.join(", ") + ".");
-  s.pause = acts.some(x => x.alias === "Pause music if playing");
+  const lowStep = acts.find(x => x.alias === "Lower music volume");
+  s.lower = !!lowStep; s.pause = s.lower || acts.some(x => x.alias === "Pause music if playing");
+  if (lowStep) s.lowTo = +(lowStep.data || {}).volume_level;
   acts.forEach(x => {
     const a = x.action || "", d = x.data || {};
-    if (a === "media_player.volume_set" && d.volume_level != null) s.vol = +d.volume_level;
+    if (a === "media_player.volume_set" && d.volume_level != null && !/^(Lower|Restore) music volume$/.test(x.alias || "")) s.vol = +d.volume_level;
     if (a === "tts.speak") s.outs.push("tts");
     if (a === "notify.alexa_media") [].concat(d.target || []).forEach(t => s.outs.push("a:" + t));
     if (a === "notify.send_message") [].concat((x.target || {}).entity_id || []).forEach(t => s.outs.push("n:" + t));

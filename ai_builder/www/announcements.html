@@ -829,7 +829,11 @@ window.__hbAddon = "ai_builder";
           <div class="pickgrid" id="outs"></div>
           <label class="l" for="vol">Speaker volume: <b id="volv"></b>%</label>
           <input type="range" id="vol" min="10" max="100">
-          <label class="check" style="margin-top:6px"><input type="checkbox" id="pause" checked> Pause music while talking, then resume</label>
+          <label class="l" for="musmode">Music while it talks</label>
+          <select id="musmode"><option value="pause">Pause it, then resume</option><option value="lower">Turn it down, then back up</option><option value="leave">Leave it alone</option></select>
+          <div id="lowwrap" hidden><label class="l" for="lowto">Turn music down to: <b id="lowv">15</b>%</label>
+            <input type="range" id="lowto" min="0" max="50" value="15" oninput="document.getElementById('lowv').textContent = this.value">
+            <p class="help">Uses the music players in Settings. If the music plays on the same speaker that talks, it can't be turned down separately.</p></div>
         </section>
 
         <section class="card" id="actcard" data-fold="closed">
