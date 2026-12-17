@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.27.0 - 2026-12-17
+
+- **Converting a script to an automation (or back) in Build now removes the old one**, with a tick to keep it. A copy is saved. A script that other things still run is left alone.
+- Converting an automation into an announcement removes the old automation once the new schedule is pushed (it was only turned off).
+- **The personality dropdown keeps its pick over restarts:** the add-on remembers it and puts it back if a restart reset it.
+
 ## 3.26.0 - 2026-12-17
 
 - **New in Build: Template to copy.** Ask for a template and get just the code, a Copy button and what it shows right now. Nothing is created.
