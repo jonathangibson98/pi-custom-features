@@ -522,7 +522,9 @@ function makeYaml(s0, o) {
     y += `  - variables:\n      speech: '${sp}'\n`;
   }
   /* music pauses, talking flag, volume: only now that the AI answer is in hand, so the music keeps playing while it generates */
-  if (speak && s.pause && players.length) y += "  - alias: Pause music if playing\n    if:\n      - condition: state\n        entity_id:\n" + players.map(p => "          - " + p).join("\n") + "\n        state: playing\n        match: any\n    then:\n      - action: media_player.media_pause\n        target:\n          entity_id: " + players[0] + "\n";
+  /* remember first, so music that was already paused is not started again at the end */
+  if (speak && s.pause && players.length) y += `  - alias: Remember if music was playing\n    variables:\n      was_playing: "{{ is_state('${players[0]}', 'playing') }}"\n`;
+  if (speak && s.pause && players.length) y += "  - alias: Pause music if playing\n    if:\n      - condition: state\n        entity_id:\n" + players.map(p => "          - " + p).join("\n") + "\n        state: playing\n        match: any\n    then:\n      - action: media_player.media_pause\n        continue_on_error: true\n        target:\n          entity_id: " + players[0] + "\n";
   if (musPause) y += `  - alias: Pause the music while it talks\n    action: media_player.media_pause\n    target:\n      entity_id: ${mus.player}\n`;
   if (speak && flag) y += `  - action: input_boolean.turn_on\n    target:\n      entity_id: ${flag}\n`;
   if (sp_on) y += `  - delay:\n      seconds: 3\n  - action: media_player.volume_set\n    target:\n      entity_id: ${A}\n    data:\n      volume_level: ${s.vol}\n`;
@@ -554,7 +556,7 @@ function makeYaml(s0, o) {
   }
   else if (al.length) y += alexaWait + "  - delay:\n      seconds: 3\n";
   if (speak && flag) y += `  - action: input_boolean.turn_off\n    target:\n      entity_id: ${flag}\n`;
-  if (speak && s.pause && players.length) y += "  - if:\n      - condition: state\n        entity_id: " + players[0] + "\n        state: paused\n    then:\n      - action: media_player.media_play\n        target:\n          entity_id: " + players[0] + "\n";
+  if (speak && s.pause && players.length) y += "  - alias: Resume music this announcement paused\n    if:\n      - condition: template\n        value_template: \"{{ was_playing }}\"\n    then:\n      - action: media_player.media_play\n        continue_on_error: true\n        target:\n          entity_id: " + players[0] + "\n";
   if (musPause) y += `  - alias: Carry on with the music\n    action: media_player.media_play\n    target:\n      entity_id: ${mus.player}\n`;
   if (!o.silent) aAfter.forEach(a => { y += actSteps(a) });
   if (cardOn && s.cardOff) {  /* off after the speech is done (and the extra hold), or never if nothing waits and no hold is set */

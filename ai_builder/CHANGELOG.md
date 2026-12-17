@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.22.2 - 2026-12-17
+
+- **Fixed: a calendar picked as a single entity only gave its one next event.** Scripts now read the calendar's events for the coming days.
+- **Fixed: music you had paused yourself could start again** after an announcement. Only music the announcement paused is resumed, and a failed pause or resume no longer stops the script.
+- Push your announcements again (Update all in Home Assistant) to get these.
+
 ## 3.22.1 - 2026-12-16
 
 - **New tick: Include music preferences**, beside Include everyone's info, when a Household sensor is picked. It reads `music_text` (Personalized Info 2.2.0 or newer) and is off until you tick it.
