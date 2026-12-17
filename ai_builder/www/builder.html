@@ -916,6 +916,10 @@ function itemCard(it) {
   const isEdit = it.edit_id || (it.kind === "template" && it.config.unique_id && targets.some(t => t.id === it.config.unique_id));
   const btn = el("button", {class: "btn good", onclick: () => make(it, btn, status)}, isEdit ? "Save changes" : "Create");
   const copy = el("button", {class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(it.yaml); copy.textContent = "Copied"; } catch (e) { copy.textContent = "Press and hold the code to copy"; } }}, "Copy");
+  if (it.replaces) {
+    const box = el("input", {type: "checkbox", checked: true}); it.removeOld = true; box.onchange = () => { it.removeOld = box.checked; };
+    card.append(el("label", {class: "check", style: "margin-top:10px"}, box, el("span", {}, "Remove the old " + it.replaces.kind + " when I create this (a copy is kept)")));
+  }
   card.append(el("div", {class: "row", style: "margin-top:12px"}, btn, copy), status);
   it._btn = btn; it._status = status;
   return card;
@@ -923,11 +927,12 @@ function itemCard(it) {
 
 async function make(it, btn, status, overwrite) {
   btn.disabled = true; status.replaceChildren(el("span", {class: "spin"}), "Creating...");
-  const r = await api("create", {overwrite: !!overwrite, item: {kind: it.kind, id: it.id, edit_id: it.edit_id, edit_src: it.edit_src, config: it.config}});
+  const r = await api("create", {overwrite: !!overwrite, item: {kind: it.kind, id: it.id, edit_id: it.edit_id, edit_src: it.edit_src, config: it.config, replaces: it.removeOld ? it.replaces : null}});
   if (r.ok) {
     btn.textContent = "Done";
     status.replaceChildren(el("div", {class: "ok"}, "Done" + (r.entity ? ": " + r.entity : "") + "."));
     if (r.note) status.append(el("div", {class: "dim"}, r.note));
+    if (r.removed) status.append(el("div", {class: "dim"}, r.removed));
     if (r.needs_setup) status.append(el("div", {class: "warn"}, "It won't show up until you add the one-time packages line (see the top of this page) and restart Home Assistant."));
     return true;
   }

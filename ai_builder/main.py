@@ -692,6 +692,9 @@ def build_prompt(text, kind, ctx, existing, target, previous, feedback, cfg):
             + "\nApply their change and return the FULL updated config as a single item of the same kind. "
             "Keep everything they did not ask to change.\n"
         )
+        if target["kind"] in CONVERTIBLE:
+            p += ("Only if they ask to turn this %s into %s %s (or picked that kind), return it as that kind instead, "
+                  "doing the same job.\n" % (target["kind"], "an" if CONVERTIBLE[target["kind"]] == "automation" else "a", CONVERTIBLE[target["kind"]]))
     if existing is not None and target and str(target["id"]).startswith("ui:"):
         p += ("This is a template helper made in Home Assistant's Helpers page. Return the same keys it has now (for example state, unit_of_measurement, "
               "device_class), with the value of each one changed as needed. Do not add keys that are not in the current config.\n")
@@ -754,6 +757,51 @@ def find_unknown(config, known_ids, domains, services):
     return sorted(found)
 
 
+CONVERTIBLE = {"script": "automation", "automation": "script"}
+
+
+def mark_replaced(items, target, used_target):
+    """A script turned into an automation, or the other way round: note the old one, so creating can remove it.
+    Not when the answer keeps the old one, or still refers to it (an automation that only runs the script)."""
+    if not target or used_target or target.get("kind") not in CONVERTIBLE:
+        return
+    old = "%s.%s" % (target["kind"], target["id"])
+    if target["kind"] == "script" and re.search(re.escape(old) + r"(?![a-z0-9_])", json.dumps([i["config"] for i in items])):
+        return
+    new = next((i for i in items if i["kind"] == CONVERTIBLE[target["kind"]]), None)
+    if new:
+        new["replaces"] = {"kind": target["kind"], "id": str(target["id"])}
+
+
+async def remove_replaced(app, old):
+    """Delete the script or automation that was just converted, keeping a copy. Returns what happened, in words."""
+    kind, tid = str((old or {}).get("kind")), str((old or {}).get("id"))
+    if kind not in CONVERTIBLE or not re.match(r"^[A-Za-z0-9_\-]{1,80}$", tid):
+        return ""
+    name = "script.%s" % tid if kind == "script" else "automation %s" % tid
+    try:
+        code, cfg = await ha(app, "GET", f"/config/{kind}/config/{tid}", timeout=10)
+        if code != 200 or not isinstance(cfg, dict):
+            return "The old %s was left in place: it is not one Home Assistant lets add-ons edit." % name
+        if kind == "script":  # deleting a script something else runs would break that thing
+            r = await ws_call(app, {"type": "search/related", "item_type": "script", "item_id": "script." + tid})
+            if not r.get("success"):
+                return "The old %s was left in place: I couldn't check whether anything else runs it." % name
+            found = r.get("result") or {}
+            users = [e for e in (found.get("automation") or []) + (found.get("script") or []) if e != "script." + tid]
+            if users:
+                return "The old %s was left in place because these still use it: %s." % (name, ", ".join(users[:6]))
+        fact_backup_automation("%s-%s" % (kind, tid), cfg)
+        code, text = await ha_text(app, "DELETE", f"/config/{kind}/config/{tid}")
+        if code != 200:
+            return "Couldn't remove the old %s: HA said %s." % (name, code)
+        await ha_text(app, "POST", f"/services/{kind}/reload", {})
+        return "Removed the old %s (a copy is kept)." % name
+    except Exception as e:  # noqa: BLE001 - the new one is already made, so only report
+        log.exception("could not remove %s", name)
+        return "Couldn't remove the old %s: %s" % (name, e)
+
+
 def normalize(parsed, target):
     if isinstance(parsed, list):
         parsed = {"items": parsed}
@@ -788,6 +836,7 @@ def normalize(parsed, target):
             elif kind == "helper":
                 item["edit_src"], item["edit_id"] = "helper", tid
         out.append(item)
+    mark_replaced(out, target, used_target)
     return {"summary": parsed.get("summary", ""), "warnings": parsed.get("warnings") or [], "items": out}
 
 
@@ -1210,6 +1259,9 @@ async def create(request):
         log.exception("create failed")
         return web.json_response({"ok": False, "error": str(e)})
     add_history({"kind": kind, "name": res.get("name"), "entity": res.get("entity")})
+    old = it.get("replaces")
+    if isinstance(old, dict) and CONVERTIBLE.get(old.get("kind")) == kind:
+        res["removed"] = await remove_replaced(app, old)
     return web.json_response({"ok": True, **res})
 
 
@@ -1583,6 +1635,43 @@ async def ann_update_dropdown(app, ent, names):
     return False, (r.get("error") or {}).get("message", "Home Assistant would not update it.")
 
 
+PERSONA_STATE = DATA / "personality_state.json"
+
+
+async def ann_check_personality(app, restarted):
+    """One look at the personality dropdown. restarted = Home Assistant or this add-on just came up. Returns the next
+    value of restarted."""
+    ent = str(ann_settings().get("personality_select") or "")
+    if not ent.startswith("input_select."):
+        return restarted
+    code, st = await ha(app, "GET", "/states/" + ent, timeout=10)
+    cur = st.get("state") if code == 200 and isinstance(st, dict) else None
+    if cur in (None, "unknown", "unavailable"):
+        return True
+    options = (st.get("attributes") or {}).get("options") or []
+    saved = load_json(PERSONA_STATE, {}).get(ent)
+    # a reset lands on the first choice; anything else is a real pick and wins
+    if restarted and saved in options and saved != cur and cur == options[0]:
+        code, _t = await ha_text(app, "POST", "/services/input_select/select_option", {"entity_id": ent, "option": saved})
+        if code != 200:
+            return True
+        log.info("%s was reset by a restart; put it back to %s", ent, saved)
+    elif saved != cur:
+        save_json(PERSONA_STATE, {ent: cur})
+    return False
+
+
+async def ann_remember_personality(app):
+    restarted = True
+    while True:
+        try:
+            restarted = await ann_check_personality(app, restarted)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Couldn't check the personality dropdown: %s", e)
+            restarted = True
+        await asyncio.sleep(10)
+
+
 async def ann_keep_helper_state(app):
     """Older versions gave the dropdown and speech time helpers a start value, which reset them on every restart."""
     s = ann_settings()
@@ -1593,6 +1682,10 @@ async def ann_keep_helper_state(app):
         for _ in range(10):  # Home Assistant may still be starting
             try:
                 item = await ann_helper_item(app, domain, ent)
+                if not item:
+                    code, _s = await ha(app, "GET", "/states/" + ent, timeout=10)
+                    if code != 200:
+                        raise RuntimeError("Home Assistant has not loaded it yet")
                 if item and "initial" in item:
                     r = await ann_save_helper(app, domain, item)
                     if r.get("success"):
@@ -2293,16 +2386,22 @@ async def ann_push(request):
     if body.get("new"):  # the editor says so the first time a script is created
         add_history({"kind": "announcement", "name": name, "entity": f"script.{sid}"})
     state = clean_ann_state(body.get("state"))
-    replaced = ""
+    replaced, how = "", "off"
     rid = str(body.get("replace_auto") or "")
-    if ANN_ID_RE.match(rid) and rid != aid:  # an imported automation this announcement now does the job of: turn it off, keep a copy
+    if ANN_ID_RE.match(rid) and rid != aid:  # an imported automation this announcement now does the job of: remove it, keep a copy
+        # without the new schedule in place it is only turned off
         code, old = await ha(app, "GET", f"/config/automation/config/{rid}", timeout=10)
         if code == 200 and isinstance(old, dict) and old.get("description") != ANN_MARK:
             fact_backup_automation(rid, old)
             st_, states = await ha(app, "GET", "/states")
             ent = next((e["entity_id"] for e in (states if st_ == 200 and isinstance(states, list) else [])
                         if e["entity_id"].startswith("automation.") and str((e.get("attributes") or {}).get("id")) == rid), "")
-            if ent:
+            if auto == "pushed":
+                code, _t = await ha_text(app, "DELETE", f"/config/automation/config/{rid}")
+                if code == 200:
+                    await ha_text(app, "POST", "/services/automation/reload", {})
+                    replaced, how = ent or rid, "removed"
+            if ent and not replaced:
                 await ha_text(app, "POST", "/services/automation/turn_off", {"entity_id": ent})
                 replaced = ent
         if isinstance(state, dict):
@@ -2310,7 +2409,7 @@ async def ann_push(request):
     if state is not None or sid in ann_library():
         ann_store(sid, name, state, pushed=True)
     id_note = await match_ids_after_push(app, name, sid, aid if auto == "pushed" else None) if body.get("match_id") else ""
-    return web.json_response({"ok": True, "entity": f"script.{sid}", "auto": auto, "replaced": replaced, "id_note": id_note})
+    return web.json_response({"ok": True, "entity": f"script.{sid}", "auto": auto, "replaced": replaced, "replaced_how": how, "id_note": id_note})
 
 
 async def ann_found(app, skip):
@@ -4289,7 +4388,7 @@ async def convert_route(request):
             notes.append("Your automation %s still runs its own steps. Turn it off in Home Assistant once the new one works, or it will run twice." % (auto_id or name))
         if replaces:
             state["replaces"] = replaces
-            notes.append("When you push, your old automation %s is turned off (a copy is kept) so it does not run twice." % replaces)
+            notes.append("When you push, your old automation %s is removed (a copy is kept) so it does not run twice." % replaces)
         return web.json_response({"ok": True, "target": target, "id": sid, "name": name, "state": state, "sources": srcs,
                                   "settings_add": {"alexa_targets": list(dict.fromkeys(add_alexa)), "notify_targets": list(dict.fromkeys(add_notify))},
                                   "notes": notes, "used_ai": used_ai, "original": original, "kind": kind})
@@ -4589,6 +4688,7 @@ async def on_startup(app):
     app["name_sync"] = asyncio.create_task(name_sync_loop(app))
     app["card_sync"] = asyncio.create_task(CARD_SYNC.loop(app))
     app["helper_state"] = asyncio.create_task(ann_keep_helper_state(app))
+    app["persona_state"] = asyncio.create_task(ann_remember_personality(app))
     render_package(load_json(STORE, {}))
     log.info("Creator & AI Builder ready - using %s, template file /config/%s, AppDaemon dir %s, backups %s", ENTITY, TEMPLATE_REL, AD_DIR, BACKUP_PATH)
 
@@ -4600,6 +4700,8 @@ async def on_cleanup(app):
         app["card_sync"].cancel()
     if app.get("helper_state"):
         app["helper_state"].cancel()
+    if app.get("persona_state"):
+        app["persona_state"].cancel()
     if app.get("files_api"):
         await app["files_api"].cleanup()
     await app["http"].close()
