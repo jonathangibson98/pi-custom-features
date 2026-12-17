@@ -279,6 +279,37 @@ def today():
     return local_now().date()
 
 
+# ------------------------------------------------------------------ people for the "who owes" dropdown
+_people = {"t": 0.0, "names": []}
+
+
+def people_names(states):
+    """Everyone in the Personalized Info sensor (found by its attributes, whatever it is called; pets left out),
+    or Home Assistant's People when there is no such sensor."""
+    for s in states:
+        a = s.get("attributes") or {}
+        if isinstance(a.get("everyone"), dict) and "everyone_text" in a:
+            names = [str(p["name"])[:80] for p in a["everyone"].values()
+                     if isinstance(p, dict) and p.get("name") and not (p.get("breed") or p.get("species"))]
+            if names:
+                return sorted(set(names), key=str.lower)
+    return sorted((s.get("attributes") or {}).get("friendly_name") or s["entity_id"].split(".", 1)[1]
+                  for s in states if str(s.get("entity_id", "")).startswith("person."))
+
+
+def ha_people():
+    """The names to pick from, asked at most every five minutes."""
+    if time.time() - _people["t"] > 300:
+        _people["t"] = time.time()
+        try:
+            r = requests.get(API + "/states", headers=HEADERS, timeout=8)
+            r.raise_for_status()
+            _people["names"] = people_names(r.json())
+        except Exception:  # noqa: BLE001 - the dropdown still has Me and names already used
+            pass
+    return _people["names"]
+
+
 # ------------------------------------------------------------------ state for the page and the sensors
 def soon_days():
     return int(data["settings"].get("remind_days", 3))
@@ -296,7 +327,7 @@ def build_state():
     kinds = {k: {"label": v["label"], "money": v["money"], "person": v["person"], "debt": v["debt"], "sign": v["sign"]}
              for k, v in engine.KINDS.items()}
     return {"items": items, "buy": engine.buy_sort(data["buy"]), "summary": summ, "settings": settings, "kinds": kinds, "today": t.isoformat(),
-            "version": VERSION, "mqtt": mq["ready"], "calendar": calendar, "todo": dict(todo_st), "card": dict(card_st)}
+            "version": VERSION, "people": ha_people(), "mqtt": mq["ready"], "calendar": calendar, "todo": dict(todo_st), "card": dict(card_st)}
 
 
 def err(msg, code=400):
@@ -487,10 +518,11 @@ def api_settle():
     kind, person = body.get("kind"), str(body.get("person") or "").strip().lower()
     if kind not in ("i_owe", "owed_to_me") or not person:
         return err("Pick who to settle up with")
+    who = str(body.get("who") or "").strip().lower()
     n = 0
     with lock:
         for i, it in enumerate(data["items"]):
-            if it["kind"] == kind and it.get("status") != "done" and it["person"].strip().lower() == person and engine.remaining(it) > 0:
+            if it["kind"] == kind and str(it.get("who") or "").lower() == who and it.get("status") != "done" and it["person"].strip().lower() == person and engine.remaining(it) > 0:
                 data["items"][i] = engine.pay(it, None, today(), "Settled up")
                 n += 1
         if not n:
