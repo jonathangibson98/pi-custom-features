@@ -2031,7 +2031,7 @@ async def ask_route(request):
     mode = body.get("mode") if body.get("mode") in ("check", "suggest", "ask") else "ask"
     question = str(body.get("question", "")).strip()[:2000]
     name = str(body.get("name", ""))[:80]
-    content = str(body.get("content", ""))[:30000]
+    content = str(body.get("content", ""))[:files_hub.MAX_EDIT_BYTES if section == "files" else 30000]
     yamls = [(str(l)[:40] or "YAML", str(t)) for l, t in ((x.get("label", "YAML"), x.get("text", "")) for x in (body.get("yamls") or [])[:6] if isinstance(x, dict))]
     if mode == "ask" and not question:
         return web.json_response({"ok": False, "error": "Type your question first."})
