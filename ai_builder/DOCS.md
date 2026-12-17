@@ -299,7 +299,7 @@ Each announcement has an optional **Run it automatically** section (step 6, or s
   - **Other things that must be true**: any entity that is, or is not, a state you type.
 - **Limits** (third tab): at most once every N minutes.
 
-**Save and push** then makes a second Home Assistant automation, `<script id>_auto`, that calls the announcement's script. The script is not changed, so your own automations that call it keep working.
+**Save and push** then makes the announcement **one automation** and removes its script. Switch the schedule off and push to turn it back into a script. If another automation or script runs it, it stays a script and a second automation, `<script id>_auto`, calls it. Dashboard buttons are not checked: point any that run the script at the automation.
 
 - If the announcement is still talking when the next trigger comes, the new trigger is skipped.
 

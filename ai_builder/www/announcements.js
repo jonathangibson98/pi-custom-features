@@ -215,7 +215,7 @@ function libCard(it) {
   const status = !it.pushed_at && !it.in_ha ? ["warn", "Draft, not in Home Assistant"] : it.in_ha ? ["ok", "In Home Assistant"] : ["bad", "Missing in Home Assistant"];
   const msg = el("div", {class: "msg", style: "margin:0"});
   const del = el("button", {class: "btn danger sm"}, "Delete");
-  confirmTap(del, it.in_ha ? "Tap again: removes the script" + (it.auto_in_ha ? " and schedule" : "") + " too" : "Tap again to delete", () => removeAnn(it.id, !!it.in_ha));
+  confirmTap(del, it.in_ha ? "Tap again: removes it from Home Assistant too" : "Tap again to delete", () => removeAnn(it.id, !!it.in_ha));
   const run = el("button", {class: "btn sm", disabled: !it.in_ha, title: it.in_ha ? "Run it now" : "Push it to Home Assistant first", onclick: async () => {
     run.disabled = true; msg.className = "msg"; msg.textContent = "Starting...";
     const r = await ann("run", {id: it.id}); msg.className = "msg " + (r.ok ? "ok" : "bad"); msg.textContent = r.ok ? "Started." : (r.detail || r.error); run.disabled = false;
@@ -226,14 +226,14 @@ function libCard(it) {
     if (r.ok) { flash("Copied as a draft: " + id, "ok"); loadLib(); } else flash(r.error, "bad");
   }}, "Duplicate");
   return el("div", {class: "card ann"},
-    el("div", {class: "top"}, el("div", {style: "min-width:0"}, el("h3", {}, it.name || it.id), el("div", {class: "dim small mono"}, "script." + it.id)), el("span", {class: "pill " + status[0]}, status[1])),
+    el("div", {class: "top"}, el("div", {style: "min-width:0"}, el("h3", {}, it.name || it.id), el("div", {class: "dim small mono"}, it.entity || "script." + it.id)), el("span", {class: "pill " + status[0]}, status[1])),
     el("div", {class: "clamp"}, st.raw != null ? "Your own script, kept exactly as you wrote it. Open it to convert it to the normal form." : (st.task || "No instructions yet.")),
     el("div", {class: "meta"}, st.raw != null ? el("span", {class: "pill plain"}, "Own script") : [el("span", {class: "pill plain"}, (st.src || []).length + " data source" + ((st.src || []).length === 1 ? "" : "s")), el("span", {class: "pill plain"}, outsSummary(st))],
       st.cardSw ? el("span", {class: "pill plain", title: st.cardSw}, "Card switch") : null,
       st.auto && st.auto.on ? (!it.auto_in_ha ? el("span", {class: "pill warn"}, "Schedule not pushed") : it.auto_on ? el("span", {class: "pill ok"}, "Runs " + autoSummary(st.auto)) : el("span", {class: "pill warn"}, "Schedule is off in HA")) : null,
       el("span", {class: "pill plain"}, "Edited " + ago(it.updated))),
     el("div", {class: "acts"}, el("button", {class: "btn primary sm", onclick: () => openItem(it)}, "Edit"), run, dup,
-      renameButton(it.name || it.id, (n, m) => api("rename", {match_id: m, lib: "ann", id: it.id, name: n}), r => { flash(r.in_ha ? "Renamed in Home Assistant too. The script id stays " + it.id + "." + (r.note ? " " + r.note : "") : "Renamed. Push it to use the new name in Home Assistant.", "ok"); loadLib(); }), del), msg);
+      renameButton(it.name || it.id, (n, m) => api("rename", {match_id: m, lib: "ann", id: it.id, name: n}), r => { flash(r.in_ha ? "Renamed in Home Assistant too. The id stays " + it.id + "." + (r.note ? " " + r.note : "") : "Renamed. Push it to use the new name in Home Assistant.", "ok"); loadLib(); }), del), msg);
 }
 
 async function removeAnn(id, alsoScript, found) {
@@ -668,8 +668,8 @@ function paintState() {
   else { p.className = "pill plain"; p.textContent = "New"; }
   $("#etitle").textContent = $("#name").value.trim() || "New announcement";
   const id = cur.id || slug($("#name").value);
-  $("#idhelp").textContent = cur.id ? "Script id: script." + cur.id + ". It stays the same if you rename this, so automations that call it keep working."
-    : "It will be created as script." + id + (takenIds().has(id) ? " (a number is added because that name is taken)." : ".");
+  $("#idhelp").textContent = cur.id ? "Id: " + cur.id + ". It stays the same if you rename this. With a schedule it is one automation; without one it is script." + cur.id + "."
+    : "It will be created with the id " + id + (takenIds().has(id) ? " (a number is added because that name is taken)." : ".");
   $("#presetwrap").hidden = !cur.isNew || rawMode;
 }
 function openEditor(state, c, note) {
@@ -727,7 +727,7 @@ async function persist(push) {
   cur.saved = true; cur.isNew = false; if (push) cur.pushed = true; dirty = false; paintState(); notifyChanged("ann");
   if (push && r.replaced) IMPORT.done = true;
   const am = push ? (s.auto.on ? " It runs " + autoSummary(s.auto) + "." : r.auto === "removed" ? " The old schedule was removed." : "") : "";
-  say(push ? "Done. script." + cur.id + " is up to date in Home Assistant." + am + (r.replaced ? " Your old automation " + r.replaced + (r.replaced_how === "removed" ? " was removed (a copy is kept)" : " was turned off") + " so it doesn't run twice." : "") : "Saved. Home Assistant still has the previous version." + (cur.pushed ? " Push to update it." : ""), "ok");
+  say(push ? "Done. " + r.entity + " is up to date in Home Assistant." + (r.note ? " " + r.note : "") + am + (r.replaced ? " Your old automation " + r.replaced + (r.replaced_how === "removed" ? " was removed (a copy is kept)" : " was turned off") + " so it doesn't run twice." : "") : "Saved. Home Assistant still has the previous version." + (cur.pushed ? " Push to update it." : ""), "ok");
   if (r.id_note) say($("#msg").textContent + " " + r.id_note, "ok");
   if (r.name_warning) say($("#msg").textContent + " " + r.name_warning, "bad");
 }
@@ -782,7 +782,7 @@ document.addEventListener("change", e => { if (e.target.closest("#v-edit")) { ge
 $("#run").onclick = async () => {
   if (!cur.id) { say("Push it to Home Assistant first.", "warn"); return; }
   say("Starting...");
-  const r = await ann("run", {id: cur.id}); say(r.ok ? "Started the saved script." : (r.detail || r.error), r.ok ? "ok" : "bad");
+  const r = await ann("run", {id: cur.id}); say(r.ok ? "Started it." : (r.detail || r.error), r.ok ? "ok" : "bad");
 };
 $("#copy").onclick = async () => {
   try { await navigator.clipboard.writeText($("#out").textContent); say("Copied.", "ok"); }
