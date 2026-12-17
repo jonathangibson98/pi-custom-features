@@ -339,8 +339,8 @@ function build() {
   const prev = editorReady ? st() : null;
   O = S; if (!Array.isArray(S.sources)) S.sources = migrate(S);
   ["srcs", "people", "persbox", "presets", "outs"].forEach(i => $("#" + i).replaceChildren());
-  $("#peoplebox").hidden = !peopleBuiltIn();
-  usable().forEach(s => pickBox($(S.household_sensor && s.type === "household" ? "#people" : "#srcs"), "s", s.id, s.label + (s.ai ? " (AI)" : ""), s.type === "household"));
+  $("#peoplebox").hidden = !builtIns().length;
+  usable().forEach(s => pickBox($(s.builtin ? "#people" : "#srcs"), "s", s.id, s.tick || s.label + (s.ai ? " (AI)" : ""), s.type === "household"));
   if (!$("#srcs").children.length) $("#srcs").append(el("p", {class: "dim small"}, "No data sources yet. Add some in Settings."));
   if (O.speaker && O.tts_entity) pickBox($("#outs"), "o", "tts", "Main speaker (TTS)", 1);
   (O.alexa_targets || []).forEach(a => pickBox($("#outs"), "o", "a:" + a, "Alexa: " + a, 1));

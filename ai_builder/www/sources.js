@@ -31,11 +31,12 @@ const SCOPES = [["shared", "Shared (announcements and facts)"], ["ann", "Announc
 const scopeOf = s => (s.scope === "ann" || s.scope === "fact") ? s.scope : "shared";
 const pageScope = () => (typeof SCOPE === "string" ? SCOPE : "");
 const seesScope = (s, sc) => !sc || scopeOf(s) === "shared" || scopeOf(s) === sc;
-/* With a Household sensor picked, people are not a data source you set up: they are one built-in tick, shown in its own section. */
-const peopleBuiltIn = () => { if (!S.household_sensor) return null;
+/* With a Household sensor picked, people and their music are not data sources you set up: they are built-in ticks in their own section. */
+const builtIns = () => { const H = S.household_sensor; if (!H) return [];
   const old = (S.sources || []).find(x => x.type === "household");  /* keep its id, so scripts already made stay ticked */
-  return {id: old ? old.id : "household", type: "household", label: "Include everyone's info", text: old ? old.text || "" : ""}; };
-const usable = () => { const P = peopleBuiltIn(); return (P ? [P] : []).concat((S.sources || []).filter(s => !(P && s.type === "household"))).filter(s => seesScope(s, pageScope())).filter(s => {
+  return [{id: old ? old.id : "household", type: "household", label: "Everyone's info", tick: "Include everyone's info", builtin: true, text: old ? old.text || "" : ""},
+    {id: "music_prefs", type: "template", label: "Music preferences", tick: "Include music preferences", builtin: true, template: `{{ state_attr('${H}', 'music_text') or '' }}`}]; };
+const usable = () => { const B = builtIns(); return B.concat((S.sources || []).filter(s => !(B.length && s.type === "household"))).filter(s => seesScope(s, pageScope())).filter(s => {
   if (["weather", "news", "todo", "trash", "entity"].includes(s.type)) return !!s.entity;
   if (s.type === "calendar") return (s.entities || []).length > 0;
   if (s.type === "template") return !!(s.template || "").trim();
@@ -375,7 +376,7 @@ function srcManager(host, o) {
   shown.forEach(x => { counts[scopeOf(x)]++; if (x.ai) counts.ai++; });
   const q = el("input", {type: "search", placeholder: "Search your sources", value: SRC_Q, autocomplete: "off"});
   q.oninput = () => { SRC_Q = q.value; const pos = q.selectionStart; o.redraw(); const n = host.querySelector("input[type=search]"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* ignore */ } } };
-  if (S.household_sensor) host.append(el("p", {class: "help"}, "People are built in from your Household sensor (" + S.household_sensor + "), so they need no source here. Tick Include everyone's info when you make something."));
+  if (S.household_sensor) host.append(el("p", {class: "help"}, "People are built in from your Household sensor (" + S.household_sensor + "), so they need no source here. Tick Include everyone's info or Include music preferences when you make something."));
   host.append(q, el("div", {class: "chips", style: "margin-top:8px"}, [["all", "All"], ["shared", "Both"], ["ann", "Announcements"], ["fact", "Facts"], ["ai", "Made by AI"]].map(([k, l]) =>
     el("button", {type: "button", class: "chip" + (SRC_F === k ? " on" : ""), onclick: () => { SRC_F = k; o.redraw(); }}, l + " " + counts[k]))));
   const t = SRC_Q.trim().toLowerCase();
