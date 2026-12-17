@@ -48,6 +48,11 @@ configuration:
   files_scan_interval:
     name: Files scan interval (seconds)
     description: How often the Files folder is checked for changes made outside the add-on (Samba, File editor). Default 30.
+  spotify_playlist:
+    name: Spotify playlist to save
+    description: >-
+      Optional. Paste a public playlist's share link. Its songs are saved to spotify_<playlist name>.txt in the Files
+      folder, which is also a sensor. Checked at start and every 6 hours.
   files_api_token:
     name: Files REST API token
     description: >-

@@ -1,5 +1,5 @@
 name: "Creator & AI Builder"
-version: "3.29.0"
+version: "3.30.0"
 slug: ai_builder
 "image": "ghcr.io/jonathangibson98/{arch}-addon-ai_builder"
 description: "Build automations, dashboards, cards, helpers and more from plain English, edit whole dashboards sized for your TV or tablet, make voice announcements and facts, manage text-file sensors, and back it all up."
@@ -54,6 +54,7 @@ options:
   wallpaper: ""
   files_path: /share/file_reader
   files_scan_interval: 30
+  spotify_playlist: ""
 schema:
   log_level: list(debug|info|warning|error)
   ai_task_entity: str
@@ -70,6 +71,7 @@ schema:
   wallpaper: str?
   files_path: "match(^/(data|share|media|homeassistant|config|addon_configs)(/.*)?$)"
   files_scan_interval: int(5,3600)
+  spotify_playlist: str?
   files_api_token: password?
   mqtt_host: str?
   mqtt_port: port?

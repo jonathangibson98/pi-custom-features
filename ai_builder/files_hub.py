@@ -43,6 +43,28 @@ T_APPEND = "file_reader/append/"
 T_OVERWRITE = "file_reader/overwrite/"
 
 
+def spotify_id(link):
+    """The playlist id from a share link, a spotify:playlist: URI or a bare id. "" if it isn't one."""
+    link = str(link or "").strip()
+    m = re.search(r"playlist[/:]([A-Za-z0-9]{22})", link) or re.fullmatch(r"([A-Za-z0-9]{22})", link)
+    return m.group(1) if m else ""
+
+
+def spotify_list(page):
+    """(playlist name, ["Song - Artists", ...]) from the page of Spotify's embedded player. The Web API no longer
+    hands out Spotify's own playlists (New Music Friday and the like), the player still shows them."""
+    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
+    if not m:
+        raise ValueError("Spotify's page has changed: no track data on it")
+    entity = json.loads(m.group(1))["props"]["pageProps"]["state"]["data"]["entity"]
+    clean = lambda t: " ".join(str(t or "").split())  # also turns non-breaking spaces into plain ones
+    songs = [" - ".join(x for x in (clean(t.get("title")), clean(t.get("subtitle"))) if x)
+             for t in entity.get("trackList") or []]
+    if not songs:
+        raise ValueError("Spotify returned no songs for that playlist")
+    return clean(entity.get("name") or entity.get("title")) or "Spotify playlist", songs
+
+
 class Files:
     def __init__(self, opts, ask_ai=None):
         self.opts = opts
@@ -279,6 +301,42 @@ class Files:
 
     def start(self):
         threading.Thread(target=self._run, daemon=True).start()
+        if str(self.opts.get("spotify_playlist") or "").strip():
+            threading.Thread(target=self._spotify, daemon=True).start()
+
+    # ---------------------------------------------------------------- Spotify playlist to a file
+    def save_playlist(self, pid):
+        """Write the playlist to spotify_<name>.txt. Left alone while the songs are the same, so the sensor's time only
+        moves when the list does. Returns the file name."""
+        req = urllib.request.Request("https://open.spotify.com/embed/playlist/" + pid, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            name, songs = spotify_list(r.read().decode("utf-8", errors="replace"))
+        rel = "spotify_%s.txt" % (re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:60] or pid)
+        body = "\n".join("%d. %s" % (i, s) for i, s in enumerate(songs, 1))
+        path = self.resolve(rel)
+        old = ""
+        if path and os.path.isfile(path):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                old = f.read().partition("\n")[2]
+        if old != body:
+            self.write(rel, "%s (updated %s)\n%s" % (name, datetime.now().strftime("%Y-%m-%d"), body), "overwrite")
+            log.info("Spotify: saved %d songs to %s", len(songs), rel)
+        return rel
+
+    def _spotify(self):
+        link = str(self.opts.get("spotify_playlist") or "")
+        pid = spotify_id(link)
+        if not pid:
+            log.error("Spotify: that is not a playlist link: %s", link[:120])
+            return
+        while True:
+            wait = 6 * 3600
+            try:
+                self.save_playlist(pid)
+            except Exception as e:  # noqa: BLE001 - keep the last good file and try again
+                log.warning("Spotify: couldn't get the playlist: %s", e)
+                wait = 1800
+            time.sleep(wait)
 
     def _run(self):
         if mqtt is None:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.30.0 - 2026-12-17
+
+- **Save a Spotify playlist to a file.** Paste a playlist link in the new `spotify_playlist` option (New Music Friday works): the songs go to `spotify_<name>.txt`, which is a sensor. Checked every 6 hours. It reads Spotify's embedded player, not the official API, so Spotify can break it.
+
 ## 3.29.0 - 2026-12-17
 
 - **Announcements are one thing in Home Assistant.** With a schedule, pushing makes a single automation and removes the script and the `_auto` helper. Turn the schedule off and push: it becomes a script and the automation is removed. Copies are saved.
