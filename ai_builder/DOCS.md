@@ -552,6 +552,8 @@ Moving to a new Home Assistant: install the add-on, set the same `backup_path` (
 
 # Files
 
+**Spotify playlist to a file:** put a playlist's share link in the `spotify_playlist` option on the Configuration tab and restart. The songs are saved as `spotify_<playlist name>.txt` and checked every 6 hours. This uses Spotify's embedded player, so it may show only the first 50 to 100 songs and can stop working if Spotify changes it.
+
 **Files** is the old **File Reader** add-on, built in. Create and edit text files from the page; every text file in the folder (and its subfolders) is a Home Assistant sensor over MQTT. The sensor's state is the time the file last changed; the text is in the `content` attribute (last 8000 characters), plus `last_line`, `path`, `line_count` and `truncated`. Files changed outside the add-on (Samba, File editor) are picked up within the scan interval.
 
 **Coming from File Reader:** your sensors keep working with the same entity IDs. Files uses the same MQTT topics, unique IDs and device. If File Reader used a folder this add-on can see (`/share`, `/media`, `/homeassistant`), that folder is used. If it used its private `/data/files`, the files are copied over from File Reader's newest backup (`/share/addon_backups/file_reader`) on first start, or with the button on the Files page. Then uninstall File Reader.
