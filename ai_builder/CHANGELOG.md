@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.25.0 - 2026-12-17
+
+- **New: Which players to turn down.** Pick them per announcement; leave it empty to use the music players in Settings.
+
 ## 3.24.0 - 2026-12-17
 
 - **New: Music while it talks** can pause it, turn it down and back up to where it was, or leave it alone.
