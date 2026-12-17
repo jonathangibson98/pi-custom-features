@@ -981,6 +981,49 @@ async def generate(request):
     return web.json_response(result)
 
 
+async def template_only(request):
+    """A Jinja template to copy and paste. It is rendered once as a preview; nothing is created or changed."""
+    app = request.app
+    b = await request.json()
+    text = str(b.get("request") or "").strip()[:2000]
+    previous = str(b.get("previous") or "")[:6000]
+    feedback = str(b.get("feedback") or "").strip()[:1000]
+    if not text:
+        return web.json_response({"error": "Type what you want first."})
+    st, states = await ha(app, "GET", "/states")
+    if st != 200 or not isinstance(states, list):
+        return web.json_response({"error": f"Could not read Home Assistant states: {errmsg(states)}"})
+    prompt = ("You write Home Assistant Jinja2 templates that the owner will copy and paste. Nothing is created from your "
+              "answer. Write only the template itself, exactly what was asked for: no YAML around it and no entity "
+              "definition, unless the request asks for YAML. Use only entity ids listed below.\n\nENTITIES:\n%s\n\n%s\n\n"
+              "REQUEST:\n%s\n" % (build_context(states, set(), text + " " + feedback) + made_context(), household_guide(states), text))
+    if previous:
+        prompt += "\nYOUR LAST TEMPLATE:\n%s\nCHANGE IT LIKE THIS:\n%s\n" % (previous, feedback or "fix it")
+    prompt += '\nReply with ONLY JSON, no code fences: {"template": "the template", "note": "one short sentence on what it does"}'
+    tmpl, note, preview, problem = "", "", "", ""
+    for attempt in range(2):
+        ask = prompt if not problem else prompt + "\nYour last answer failed: %s\nLast template:\n%s\nFix it." % (problem, tmpl)
+        try:
+            parsed = extract_json(await ask_ai(app, ask))
+        except ValueError:
+            problem = "the reply was not the JSON asked for"
+            continue
+        except Exception as e:  # noqa: BLE001
+            return web.json_response({"error": str(e)})
+        tmpl, note = str(parsed.get("template") or "").strip(), str(parsed.get("note") or "")[:300]
+        if not tmpl:
+            problem = "the template was empty"
+            continue
+        code, out = await ha_text(app, "POST", "/template", {"template": tmpl})
+        if code == 200:
+            preview, problem = str(out)[:2000], ""
+            break
+        problem = str(out)[:500]
+    if not tmpl:
+        return web.json_response({"error": "The AI didn't give a template. Try again or reword it."})
+    return web.json_response({"template": tmpl, "note": note, "preview": preview, "problem": problem})
+
+
 async def create_automation(app, it):
     cfg = dict(it["config"])
     aid = str(it.get("edit_id") or int(time.time() * 1000))
@@ -4960,6 +5003,7 @@ def main():
         web.post("/api/rename", rename_route),
         web.post("/api/convert", convert_route),
         web.post("/api/generate", generate),
+        web.post("/api/template", template_only),
         web.post("/api/create", create),
         web.post("/api/delete_template", delete_template),
         # announcement maker
