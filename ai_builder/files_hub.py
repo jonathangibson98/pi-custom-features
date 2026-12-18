@@ -16,7 +16,7 @@ import threading
 import time
 import urllib.request
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from aiohttp import web
 
@@ -323,20 +323,42 @@ class Files:
             log.info("Spotify: saved %d songs to %s", len(songs), rel)
         return rel
 
+    @staticmethod
+    def next_friday(now, hhmm):
+        """The next Friday at hh:mm (local time) after now, or None if hhmm isn't a time like 00:03."""
+        m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(hhmm or ""))
+        if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+            return None
+        day = now.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=0, microsecond=0)
+        day += timedelta(days=(4 - day.weekday()) % 7)  # Friday is weekday 4
+        return day if day > now else day + timedelta(days=7)
+
     def _spotify(self):
         link = str(self.opts.get("spotify_playlist") or "")
         pid = spotify_id(link)
         if not pid:
             log.error("Spotify: that is not a playlist link: %s", link[:120])
             return
+        at = str(self.opts.get("spotify_friday_refresh") or "").strip()
+        if at and not self.next_friday(datetime.now(), at):
+            log.error("Spotify: spotify_friday_refresh must look like 00:03, not %r", at)
+            at = ""
+        poll = 0.0  # when the regular check is next due (now)
         while True:
-            wait = 6 * 3600
-            try:
-                self.save_playlist(pid)
-            except Exception as e:  # noqa: BLE001 - keep the last good file and try again
-                log.warning("Spotify: couldn't get the playlist: %s", e)
-                wait = 1800
-            time.sleep(wait)
+            fri = self.next_friday(datetime.now(), at) if at else None
+            wake = min(poll, fri.timestamp()) if fri else poll
+            time.sleep(max(0.0, wake - time.time()))
+            friday = bool(fri) and time.time() >= fri.timestamp()
+            for attempt in range(3 if friday else 1):  # on Friday try again a minute later if Spotify can't be reached
+                try:
+                    self.save_playlist(pid)
+                    poll = time.time() + 6 * 3600
+                    break
+                except Exception as e:  # noqa: BLE001 - keep the last good file and try again
+                    log.warning("Spotify: couldn't get the playlist: %s", e)
+                    poll = time.time() + 1800
+                    if friday and attempt < 2:
+                        time.sleep(60)
 
     def _run(self):
         if mqtt is None:
