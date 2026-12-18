@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.30.1 - 2026-12-18
+
+- **Spotify playlist refreshes at a set time on Fridays.** New `spotify_friday_refresh` option (default `00:03`, empty turns it off): on top of the 6 hour check, the playlist is fetched at that time every Friday, trying again a minute later (up to 3 times) if Spotify can't be reached. The file is still only rewritten when the songs change.
+
 ## 3.30.0 - 2026-12-17
 
 - **Save a Spotify playlist to a file.** Paste a playlist link in the new `spotify_playlist` option (New Music Friday works): the songs go to `spotify_<name>.txt`, which is a sensor. Checked every 6 hours. It reads Spotify's embedded player, not the official API, so Spotify can break it.
