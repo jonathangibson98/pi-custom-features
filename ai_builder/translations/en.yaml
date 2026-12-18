@@ -53,6 +53,11 @@ configuration:
     description: >-
       Optional. Paste a public playlist's share link. Its songs are saved to spotify_<playlist name>.txt in the Files
       folder, which is also a sensor. Checked at start and every 6 hours.
+  spotify_friday_refresh:
+    name: Spotify Friday refresh time
+    description: >-
+      Optional, like 00:03. Also refreshes the saved playlist at this time every Friday (Home Assistant's time zone),
+      for playlists that change at midnight Friday. Leave empty to only use the 6 hour check.
   files_api_token:
     name: Files REST API token
     description: >-
