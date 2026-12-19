@@ -457,6 +457,24 @@ async def post_link_interval(request):
     return web.json_response({"ok": isinstance(d, dict) and d.get("type") == "create_entry", "error": err_text(d)})
 
 
+async def post_rename(request):
+    """Rename a calendar Calendar Plus made (a link or a copy): new title, then reload so the name shows everywhere."""
+    b = await request.json()
+    eid, name = str(b.get("entry_id") or ""), str(b.get("name") or "").strip()
+    if not eid or not name:
+        return web.json_response({"ok": False, "error": "Type a name."})
+    r = await ws_call({"type": "config_entries/update", "entry_id": eid, "title": name})
+    if r is None:
+        return web.json_response({"ok": False, "error": "Home Assistant didn't accept the new name."})
+    await ha("POST", "/config/config_entries/entry/" + eid + "/reload")
+    cfg = load()
+    for c in (cfg.get("calendars") or {}).values():
+        if isinstance(c.get("mirror"), dict) and c["mirror"].get("entry_id") == eid:
+            c["mirror"]["name"] = name
+            save(cfg)
+    return web.json_response({"ok": True, "name": name})
+
+
 async def post_mirror(request):
     """Make a Calendar Plus copy of a calendar that can't be changed from outside (a local calendar, Holidays...)."""
     b = await request.json()
@@ -487,7 +505,7 @@ async def post_mirror(request):
     cfg = load()
     c = cfg["calendars"][src]
     c["enabled"] = True
-    c["mirror"] = {"entry_id": entry_id, "entity": ent}
+    c["mirror"] = {"entry_id": entry_id, "entity": ent, "name": name}
     save(cfg)
     await ha("DELETE", "/states/" + sensor_id(src))
     try:
@@ -554,6 +572,8 @@ async def get_state(request):
         c["sensor"] = sensor_id(c["entity"])
         c["live"] = c["entity"] in state.get("live", [])
         c["mirror"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("entity")
+        c["mirror_entry"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("entry_id")
+        c["mirror_name"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("name", "")
     return web.json_response({"calendars": cals, "kinds": KINDS, "last": state["last"], "errors": state["errors"], "tz": state["tz"]})
 
 
@@ -643,6 +663,7 @@ def make_app():
     app.router.add_post("/api/link/remove", post_link_remove)
     app.router.add_get("/api/link/options", get_link_options)
     app.router.add_post("/api/link/interval", post_link_interval)
+    app.router.add_post("/api/rename", post_rename)
     app.router.add_post("/api/mirror", post_mirror)
     app.router.add_post("/api/mirror/remove", post_mirror_remove)
     app.router.add_post("/api/original", post_original)

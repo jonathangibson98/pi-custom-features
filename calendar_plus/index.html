@@ -796,6 +796,7 @@ function card(c) {
     k.append(el("div", {class: "row", style: "margin-top:10px"}, el("div", {class: "grow"}, el("div", {class: "small dim"}, "What kind of calendar is it?"), kindSel)));
     k.append(c.mirror
       ? el("div", {}, el("p", {class: "small"}, "The extras are in a copy of this calendar: ", el("code", {}, c.mirror), ". Its event titles say how old they are turning (or how long), the description has the details, and it has attributes like ", el("code", {}, "turning_age"), " and ", el("code", {}, "duration"), "."),
+          c.mirror_entry ? nameEditor(c.mirror_entry, c.mirror_name) : null,
           el("button", {class: "quiet", onclick: async () => { const r = await api("mirror/remove", {entity: c.entity}); flash(r.ok ? "Removed the copy." : r.error, !r.ok); load(); }}, "Remove the copy"))
       : c.live
       ? el("p", {class: "small"}, "The extras are inside this calendar: the event titles say how old they are turning, the description has the details, and ", el("code", {}, c.entity), " has attributes like ", el("code", {}, "turning_age"), ". No sensor.")
@@ -907,11 +908,22 @@ function linkRow(e) {
     confirmBtn("Remove", async () => { const r = await api("link/remove", {entry_id: e.entry_id}); if (!r.ok) flash(r.error, true); else { flash("Removed."); load(); loadLinks(); } })), info);
   return k;
 }
+function nameEditor(entryId, current) {
+  const inp = el("input", {type: "text", value: current || "", style: "width:100%"});
+  const m = el("span", {class: "small"});
+  return el("div", {}, el("p", {class: "small dim"}, "Name (how it shows in Home Assistant):"),
+    el("div", {class: "row"}, el("div", {class: "grow"}, inp), el("button", {onclick: async ev => {
+      ev.target.disabled = true; m.className = "small dim"; m.textContent = "Saving…";
+      const r = await api("rename", {entry_id: entryId, name: inp.value});
+      ev.target.disabled = false; m.className = "small " + (r.ok ? "ok" : "bad"); m.textContent = r.ok ? "Renamed." : r.error;
+      if (r.ok) { load(); loadLinks(); }
+    }}, "Save")), m);
+}
 function showOpts(box, e, o) {
   if (!o.ok) { box.replaceChildren(el("p", {class: "bad small"}, o.error)); return; }
   const iv = el("input", {type: "number", value: o.interval || 30, min: 10, max: 3600, style: "width:90px"});
   const m = el("span", {class: "small"});
-  box.replaceChildren(el("p", {class: "small dim"}, "Check for changes every (seconds, 10 to 3600):"),
+  box.replaceChildren(nameEditor(e.entry_id, e.title), el("p", {class: "small dim", style: "margin-top:8px"}, "Check for changes every (seconds, 10 to 3600):"),
     el("div", {class: "row"}, iv, el("button", {onclick: async () => { const r = await api("link/interval", {entry_id: e.entry_id, seconds: iv.value}); m.className = "small " + (r.ok ? "ok" : "bad"); m.textContent = r.ok ? "Saved." : r.error; }}, "Save"), m),
     el("p", {class: "small dim", style: "margin-top:8px"}, "Push URL: call it when your calendar changes and Home Assistant refreshes right away. Treat it like a password."),
     el("code", {}, o.push_url || "not available"));

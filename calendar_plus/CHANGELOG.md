@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 - 2026-12-18
+
+- **Rename a calendar.** Open **Settings** on any calendar link (or look at a copy's card) and there is now a Name box. Saving it changes the calendar's name in Home Assistant (the calendar panel, dashboards, the device). The entity id, like `calendar.our_calendar`, stays the same so your automations keep working.
+
 ## 0.4.0 - 2026-12-18
 
 - **Copies of calendars that can't be changed.** Local calendars, Holidays and other integrations' calendars can't take the extras themselves, so Calendar Plus now makes a real calendar copy of them (for example `calendar.our_anniversary_plus`) that shows the same events with the ages, years and months in the title, description and attributes. The original is never changed.
