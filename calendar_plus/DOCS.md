@@ -3,18 +3,18 @@
 
 ![Version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fcalendar_plus%2Fconfig.yaml&query=%24.version&label=version&color=41BDF5&logo=homeassistant) ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational) ![Sidebar](https://img.shields.io/badge/sidebar-ingress-success) ![Prebuilt image](https://img.shields.io/badge/image-GHCR-2ea44f?logo=docker)
 
-> Add extra info to your calendars, like how old someone is turning on their birthday. Makes a sensor per calendar.
+> Add calendar links (ICS or CalDAV) as real calendars, and add extra info like how old someone is turning on their birthday.
 
 ## At a glance
 
 | | |
 |---|---|
-| Version | `0.1.0` |
+| Version | `0.2.0` |
 | Slug | `calendar_plus` |
 | Architectures | `aarch64`, `amd64` |
 | Opens from | the sidebar (**Calendar Plus**, ingress) |
 | Extra ports | none |
-| Folders it can reach | only its own storage |
+| Folders it can reach | `homeassistant_config` |
 | API access | Home Assistant API |
 | MQTT | not used |
 | Takes commands via `hassio.addon_stdin` | no |
@@ -26,6 +26,7 @@
 
 ## Contents
 
+- [Adding a calendar link](#adding-a-calendar-link)
 - [Using it](#using-it)
 - [What the sensor gives you](#what-the-sensor-gives-you)
 - [Where the age comes from](#where-the-age-comes-from)
@@ -34,6 +35,20 @@
 - [Configuration reference](#configuration-reference)
 - [Help and feedback](#help-and-feedback)
 <!-- /docs:header -->
+
+## Adding a calendar link
+
+Calendar Plus includes the Live Calendar integration, so you don't need to install anything else.
+
+1. Open **Calendar Plus** and tap **＋ Add a calendar link**.
+2. Choose **A calendar link** and paste the `.ics` or `webcal://` address, or choose **A CalDAV server** (iCloud, Nextcloud, Fastmail and similar) and enter the server, username and app password. A server with several calendars asks which one.
+3. Pick what kind of calendar it is (birthday, anniversary or plain) and tap **Add calendar**.
+
+It shows up as a real `calendar.*` entity: it works in the Calendar panel, with `calendar.get_events` and with calendar triggers, and it checks for changes every 30 seconds (change it under **Settings** on the link). The same card shows a **push URL** you can call when your calendar changes so Home Assistant refreshes right away. Treat it like a password.
+
+**First time only:** the add-on copies the integration into your Home Assistant config folder (`custom_components/live_calendar`), and Home Assistant has to restart once to load it. The page shows a **Restart Home Assistant** button when that is needed.
+
+**Already using Live Calendar from HACS?** Calendar Plus won't touch a copy it didn't install. To switch: uninstall Live Calendar in HACS (your linked calendars stay), restart Home Assistant, then restart this add-on. It installs its own copy and your calendars come back on their own.
 
 ## Using it
 
@@ -76,7 +91,7 @@ In this order: the birth year or date you saved for that name, then a year in th
 
 ## Privacy
 
-Everything stays on your Home Assistant. Names and birth years are saved in the add-on's own data folder and nowhere else.
+Names and birth years are saved in the add-on's own data folder. Calendar links and passwords are stored by Home Assistant itself, like any other integration. The add-on only writes to your config folder to install the Live Calendar files (`custom_components/live_calendar`).
 
 <!-- docs:config (generated from config.yaml) -->
 ## Configuration reference

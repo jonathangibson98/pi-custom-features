@@ -722,6 +722,14 @@ window.__hbAddon = "calendar_plus";
   <h1>Calendar Plus</h1>
   <p class="dim">Turn a calendar on, tell it what kind it is, and it makes a sensor with extra info, like how old someone is turning. Last update: <span id="last">…</span></p>
   <div class="row"><button class="primary" id="refresh">Update the sensors now</button><span id="msg" class="small"></span></div>
+  <div class="card" id="links">
+    <h2>Your calendar links</h2>
+    <p class="dim small">Paste a calendar link (an .ics or webcal address) or a CalDAV server and it becomes a real Home Assistant calendar. It checks for changes every 30 seconds and shows in the Calendar panel.</p>
+    <div id="restartbox" hidden class="card" style="border-color:var(--accent)"><b>One restart needed.</b> <span id="restarttxt" class="small"></span><div class="row" style="margin-top:8px"><button class="primary" id="restart">Restart Home Assistant</button></div></div>
+    <div id="linklist"></div>
+    <div id="addbox"></div>
+  </div>
+  <h2 style="margin-top:18px">All calendars in Home Assistant</h2>
   <div id="cals"><p class="dim">Loading…</p></div>
 </div>
 <script>
@@ -808,5 +816,76 @@ function details(c) {
 }
 $("#refresh").addEventListener("click", async () => { flash("Updating…"); const r = await api("refresh", {}); flash(r.ok ? "Sensors updated." : "Something went wrong.", !r.ok); load(); });
 load();
+
+/* ---- calendar links (the bundled Live Calendar integration) ---- */
+let LINKS = null, ADDING = false;
+async function loadLinks() {
+  LINKS = await api("links");
+  const rb = $("#restartbox");
+  rb.hidden = !LINKS.needs_restart;
+  $("#restarttxt").textContent = "Calendar Plus just installed the calendar part into Home Assistant. Restart Home Assistant once so it loads, then come back here and add your link.";
+  drawLinks();
+}
+function drawLinks() {
+  const box = $("#linklist");
+  if (LINKS.note && LINKS.note !== "foreign") { box.replaceChildren(el("p", {class: "bad small"}, LINKS.note)); }
+  else {
+    const rows = (LINKS.entries || []).map(linkRow);
+    box.replaceChildren(
+      LINKS.note === "foreign" ? el("p", {class: "small dim"}, "Live Calendar is already installed in your Home Assistant (from HACS or by hand), so Calendar Plus is leaving that copy alone. The calendars below still work. To let Calendar Plus take over, uninstall Live Calendar in HACS, restart Home Assistant, then restart this add-on.") : null,
+      ...(rows.length ? rows : [el("p", {class: "dim small"}, LINKS.ready ? "No links yet." : "Waiting for Home Assistant to load the calendar part.")]));
+  }
+  const ab = $("#addbox");
+  if (!LINKS.ready) { ab.replaceChildren(); return; }
+  if (!ADDING) { ab.replaceChildren(el("button", {class: "primary", onclick: () => { ADDING = true; drawLinks(); }}, "＋ Add a calendar link")); return; }
+  const f = {source: "ics", kind: "plain", verify_ssl: true};
+  const inp = (k, ph, type) => el("input", {type: type || "text", placeholder: ph, autocomplete: "off", oninput: e => { f[k] = e.target.value; }});
+  const msg = el("p", {class: "small"});
+  const kindSel = el("select", {onchange: e => { f.kind = e.target.value; }}, Object.entries(DATA ? DATA.kinds : {plain: "Plain"}).map(([k, l]) => el("option", {value: k, selected: k === "plain"}, l)));
+  const srcSel = el("select", {onchange: e => { f.source = e.target.value; urlIn.placeholder = f.source === "ics" ? "Calendar link (https:// or webcal://)" : "CalDAV server address"; auth.hidden = false; nameRow.hidden = f.source !== "ics"; }}, el("option", {value: "ics"}, "A calendar link (.ics or webcal)"), el("option", {value: "caldav"}, "A CalDAV server (iCloud, Nextcloud, Fastmail…)"));
+  const urlIn = inp("url", "Calendar link (https:// or webcal://)");
+  const nameRow = el("div", {}, inp("name", "Name (what it's called in Home Assistant)"));
+  const auth = el("div", {class: "row"}, el("div", {class: "grow"}, inp("username", "Username (only if it needs one)")), el("div", {class: "grow"}, inp("password", "Password or app password", "password")));
+  const pickBox = el("div");
+  const go = el("button", {class: "primary", onclick: async () => {
+    go.disabled = true; msg.className = "small dim"; msg.textContent = "Checking the link…";
+    const r = await api("link", f); go.disabled = false;
+    if (!r.ok) { msg.className = "small bad"; msg.textContent = r.error; return; }
+    if (r.pick) { showPick(r); return; }
+    done(r);
+  }}, "Add calendar");
+  const showPick = r => {
+    const s = el("select", {}, r.pick.map(o => el("option", {value: o.value}, o.label)));
+    pickBox.replaceChildren(el("p", {class: "small dim"}, "That server has more than one calendar. Pick one:"), s, el("button", {class: "primary", style: "margin-left:6px", onclick: async () => { const r2 = await api("link/pick", {flow_id: r.flow_id, calendar: s.value}); if (!r2.ok) { msg.className = "small bad"; msg.textContent = r2.error; return; } done(r2); }}, "Use this one"));
+  };
+  const done = r => { ADDING = false; flash("Added " + (r.title || "calendar") + (r.entity ? " as " + r.entity : "") + "."); load(); loadLinks(); };
+  ab.replaceChildren(el("div", {class: "card"}, el("h2", {}, "Add a calendar link"),
+    el("div", {style: "margin-top:8px"}, srcSel), el("div", {style: "margin-top:8px"}, urlIn), el("div", {style: "margin-top:8px"}, nameRow), el("div", {style: "margin-top:8px"}, auth),
+    el("div", {style: "margin-top:8px"}, el("div", {class: "small dim"}, "What kind of calendar is it?"), kindSel),
+    pickBox, msg, el("div", {class: "row", style: "margin-top:10px"}, go, el("button", {class: "quiet", onclick: () => { ADDING = false; drawLinks(); }}, "Cancel"))));
+}
+function linkRow(e) {
+  const k = el("div", {class: "ev"});
+  const info = el("div"), ctl = el("div");
+  k.append(el("div", {class: "row"}, el("div", {class: "grow"}, el("b", {}, e.title), el("span", {class: "small dim"}, (e.entity || "no entity yet") + " · " + e.state)),
+    el("button", {class: "quiet", onclick: async () => { if (!info.childNodes.length) { info.append(el("p", {class: "dim small"}, "Loading…")); const o = await api("link/options?entry_id=" + e.entry_id); showOpts(info, e, o); } else info.replaceChildren(); }}, "Settings"),
+    confirmBtn("Remove", async () => { const r = await api("link/remove", {entry_id: e.entry_id}); if (!r.ok) flash(r.error, true); else { flash("Removed."); load(); loadLinks(); } })), info);
+  return k;
+}
+function showOpts(box, e, o) {
+  if (!o.ok) { box.replaceChildren(el("p", {class: "bad small"}, o.error)); return; }
+  const iv = el("input", {type: "number", value: o.interval || 30, min: 10, max: 3600, style: "width:90px"});
+  const m = el("span", {class: "small"});
+  box.replaceChildren(el("p", {class: "small dim"}, "Check for changes every (seconds, 10 to 3600):"),
+    el("div", {class: "row"}, iv, el("button", {onclick: async () => { const r = await api("link/interval", {entry_id: e.entry_id, seconds: iv.value}); m.className = "small " + (r.ok ? "ok" : "bad"); m.textContent = r.ok ? "Saved." : r.error; }}, "Save"), m),
+    el("p", {class: "small dim", style: "margin-top:8px"}, "Push URL: call it when your calendar changes and Home Assistant refreshes right away. Treat it like a password."),
+    el("code", {}, o.push_url || "not available"));
+}
+function confirmBtn(label, fn) {
+  const b = el("button", {class: "quiet", onclick: () => { if (b.dataset.arm) { fn(); return; } b.dataset.arm = "1"; b.textContent = "Sure?"; setTimeout(() => { delete b.dataset.arm; b.textContent = label; }, 4000); }}, label);
+  return b;
+}
+$("#restart").addEventListener("click", async () => { flash("Restarting Home Assistant. This page will work again in a minute or two."); await api("restart", {}); });
+loadLinks();
 </script>
 </body></html>
