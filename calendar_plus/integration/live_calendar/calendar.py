@@ -8,9 +8,10 @@ import logging
 import os
 from typing import Any
 
-from homeassistant.components.calendar import CalendarEntity, CalendarEvent
+from homeassistant.components.calendar import CalendarEntity, CalendarEntityFeature, CalendarEvent
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change, async_track_time_interval
@@ -340,6 +341,45 @@ class MirrorCalendarEntity(CalendarEntity):
             await self._rules.async_refresh(hass)
         rule, today = self._rule, dt_util.now().date()
         return [plus_event(e, rule, today)[0] for e in await src.async_get_events(hass, start_date, end_date)]
+
+    # Editing: events added, changed or deleted here go straight into the calendar this one reads from.
+    @property
+    def supported_features(self) -> int:
+        src = self._source()
+        return int(getattr(src, "supported_features", 0) or 0) & int(
+            CalendarEntityFeature.CREATE_EVENT | CalendarEntityFeature.DELETE_EVENT | CalendarEntityFeature.UPDATE_EVENT
+        ) if src is not None else 0
+
+    @staticmethod
+    def _untitle(ev: dict[str, Any]) -> dict[str, Any]:
+        """Take the extras (the "(turns 28)" ending and the ✦ lines) back off an event before it is saved."""
+        ev = dict(ev)
+        c = clean(ev)
+        if "summary" in ev:
+            ev["summary"] = c["summary"]
+        if "description" in ev:
+            ev["description"] = c["description"] or None
+        return ev
+
+    def _writable(self) -> CalendarEntity:
+        src = self._source()
+        if src is None:
+            raise HomeAssistantError("The calendar behind this copy is missing")
+        return src
+
+    async def async_create_event(self, **kwargs: Any) -> None:
+        await self._writable().async_create_event(**self._untitle(kwargs))
+        await self._refresh_state()
+
+    async def async_delete_event(self, uid: str, recurrence_id: str | None = None, recurrence_range: str | None = None) -> None:
+        await self._writable().async_delete_event(uid, recurrence_id=recurrence_id, recurrence_range=recurrence_range)
+        await self._refresh_state()
+
+    async def async_update_event(
+        self, uid: str, event: dict[str, Any], recurrence_id: str | None = None, recurrence_range: str | None = None
+    ) -> None:
+        await self._writable().async_update_event(uid, self._untitle(event), recurrence_id=recurrence_id, recurrence_range=recurrence_range)
+        await self._refresh_state()
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

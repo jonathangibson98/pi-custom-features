@@ -164,13 +164,13 @@ async def served(cfg):
     mm = mirrors_of(cfg)
     mirror_ents = {m.get("entity") for m in mm.values()}
     state["all_live"] = every
-    state["hidden"] = sorted(e for e in mirror_ents if e)
+    state["hidden"] = sorted(e for e in mirror_ents | {m.get("backing") for m in mm.values()} if e)
     return [e for e in every if e not in mirror_ents] + list(mm), every, mirror_ents
 
 
 def write_rules(cfg, live):
     """The settings the Live Calendar integration reads so it can add the extras to its own events."""
-    cals = {e: {"kind": c.get("kind") or "plain", "people": c.get("people") or []}
+    cals = {(c.get("mirror") or {}).get("backing") or e: {"kind": c.get("kind") or "plain", "people": c.get("people") or []}
             for e, c in (cfg.get("calendars") or {}).items() if c.get("enabled") and e in live}
     data = json.dumps({"tz": state["tz"], "lookahead": LOOKAHEAD, "upcoming": UPCOMING, "calendars": cals}, indent=1, sort_keys=True)
     try:
@@ -475,8 +475,115 @@ async def post_rename(request):
     return web.json_response({"ok": True, "name": name})
 
 
+def slug(t):
+    return re.sub(r"[^a-z0-9]+", "_", str(t).lower()).strip("_")
+
+
+async def ws_many(msgs):
+    """Send many websocket commands over one connection. Returns how many succeeded."""
+    ok = 0
+    async with ClientSession(timeout=ClientTimeout(total=300)) as s:
+        async with s.ws_connect(WS) as ws:
+            await ws.receive_json()
+            await ws.send_json({"type": "auth", "access_token": TOKEN})
+            if (await ws.receive_json()).get("type") != "auth_ok":
+                raise RuntimeError("Home Assistant auth failed")
+            for i, msg in enumerate(msgs, 1):
+                await ws.send_json(dict(msg, id=i))
+                while True:
+                    m = await ws.receive()
+                    if m.type != WSMsgType.TEXT:
+                        raise RuntimeError("Websocket closed early")
+                    d = json.loads(m.data)
+                    if d.get("id") == i:
+                        ok += 1 if d.get("success") else 0
+                        break
+    return ok
+
+
+async def make_local_calendar(name):
+    """Create a brand new Local Calendar (Home Assistant's own) and return (entry_id, error)."""
+    st, d = await start_flow("local_calendar")
+    for _ in range(5):
+        if not isinstance(d, dict) or not d.get("flow_id") and d.get("type") != "create_entry":
+            return None, "Home Assistant wouldn't start a new Local Calendar. Is the Local Calendar integration installed?"
+        if d.get("type") == "create_entry":
+            return d.get("result"), ""
+        fid = d["flow_id"]
+        if d.get("type") == "menu":
+            opts = d.get("menu_options") or []
+            opts = list(opts.keys()) if isinstance(opts, dict) else opts
+            pick = next((o for o in opts if "import" not in o), opts[0] if opts else "")
+            st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"next_step_id": pick})
+        elif d.get("type") == "form" and "calendar_name" in {x.get("name") for x in d.get("data_schema") or []}:
+            st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"calendar_name": name})
+        else:
+            await ha("DELETE", "/config/config_entries/flow/" + fid)
+            return None, "The Local Calendar setup asked something I don't know how to answer."
+    return None, "The Local Calendar setup didn't finish."
+
+
+async def entity_of_entry(entry_id):
+    for _ in range(10):
+        try:
+            for r in await ws_call({"type": "config/entity_registry/list"}) or []:
+                if r.get("config_entry_id") == entry_id and str(r.get("entity_id", "")).startswith("calendar."):
+                    return r["entity_id"]
+        except Exception:  # noqa: BLE001
+            log.exception("registry lookup failed")
+        await asyncio.sleep(1)
+    return None
+
+
+def _day(v):
+    return v.get("date") or v.get("dateTime") if isinstance(v, dict) else v
+
+
+async def fill_calendar(src, src_platform, src_entry, new_entity, new_name):
+    """Put every event of src into the new calendar. Local calendars are copied file-for-file (keeps repeats and
+    ids); other calendars have their coming and recent events added one by one. Returns (how many, how)."""
+    store = os.path.join(os.path.dirname(RULES), ".storage")
+    if src_platform == "local_calendar":
+        st, entries = await ha("GET", "/config/config_entries/entry")
+        title = next((e.get("title") for e in entries or [] if e.get("entry_id") == src_entry), "") if isinstance(entries, list) else ""
+        for cand in dict.fromkeys([slug(title), src.split(".", 1)[1]]):
+            fn = os.path.join(store, f"local_calendar.{cand}.ics")
+            if cand and os.path.exists(fn):
+                dst = os.path.join(store, f"local_calendar.{slug(new_name)}.ics")
+                try:
+                    with open(fn, encoding="utf-8") as f:
+                        text = f.read()
+                    with open(dst, "w", encoding="utf-8") as f:
+                        f.write(text)
+                    return text.count("BEGIN:VEVENT"), "file"
+                except OSError as e:
+                    log.warning("file copy failed: %s", e)
+    now = dt.datetime.now(dt.timezone.utc)
+    st, d = await ha("GET", f"/calendars/{src}?start={(now - dt.timedelta(days=366)).strftime('%Y-%m-%dT%H:%M:%SZ')}&end={(now + dt.timedelta(days=1100)).strftime('%Y-%m-%dT%H:%M:%SZ')}")
+    msgs, seen = [], set()
+    for e in d if isinstance(d, list) else []:
+        a, b = _day(e.get("start")), _day(e.get("end"))
+        k = (e.get("summary"), a, b)
+        if not a or not b or k in seen:
+            continue
+        seen.add(k)
+        ev = {"summary": e.get("summary") or "Event", "dtstart": a, "dtend": b}
+        for f in ("description", "location"):
+            if e.get(f):
+                ev[f] = e[f]
+        msgs.append({"type": "calendar/event/create", "entity_id": new_entity, "event": ev})
+    return (await ws_many(msgs[:2000])) if msgs else 0, "events"
+
+
+async def count_events(entity):
+    now = dt.datetime.now(dt.timezone.utc)
+    st, d = await ha("GET", f"/calendars/{entity}?start={(now - dt.timedelta(days=366)).strftime('%Y-%m-%dT%H:%M:%SZ')}&end={(now + dt.timedelta(days=1100)).strftime('%Y-%m-%dT%H:%M:%SZ')}")
+    return len(d) if isinstance(d, list) else 0
+
+
 async def post_mirror(request):
-    """Make a Calendar Plus copy of a calendar that can't be changed from outside (a local calendar, Holidays...)."""
+    """Make a Calendar Plus copy of a calendar that can't be changed from outside. The events are copied into a new
+    calendar of its own, so the original can be hidden or deleted without emptying the copy."""
     b = await request.json()
     src = str(b.get("entity") or "")
     cfg = load()
@@ -485,37 +592,64 @@ async def post_mirror(request):
         return web.json_response({"ok": False, "error": "That calendar already has a copy." if c.get("mirror") else "Pick a calendar."})
     st, d = await ha("GET", "/states/" + src)
     name = str(b.get("name") or "").strip() or ((d or {}).get("attributes") or {}).get("friendly_name", src) + " Plus"
+    # 1. is the new calendar part loaded in Home Assistant?
     st, d = await start_flow(DOMAIN)
     if st != 200 or not isinstance(d, dict) or not d.get("flow_id"):
         return web.json_response({"ok": False, "error": "Home Assistant hasn't loaded the calendar part yet. Restart Home Assistant first."})
     fid = d["flow_id"]
     st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"next_step_id": "mirror"})
+    await ha("DELETE", "/config/config_entries/flow/" + fid)
     if not isinstance(d, dict) or d.get("step_id") != "mirror":
-        await ha("DELETE", "/config/config_entries/flow/" + fid)
         return web.json_response({"ok": False, "error": "Home Assistant is still running the old calendar part. Restart Home Assistant once (use the Restart box at the top), then try again."})
-    st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"name": name, "mirror_entity": src})
+    # 2. a new calendar of its own to hold the events
+    reg = {r.get("entity_id"): r for r in await ws_call({"type": "config/entity_registry/list"}) or []}
+    srcreg = reg.get(src) or {}
+    local_name = name + " (events)"
+    local_entry, err = await make_local_calendar(local_name)
+    if not local_entry:
+        return web.json_response({"ok": False, "error": err})
+    local_ent = await entity_of_entry(local_entry)
+    if not local_ent:
+        await ha("DELETE", "/config/config_entries/entry/" + str(local_entry))
+        return web.json_response({"ok": False, "error": "Home Assistant made the new calendar but I couldn't find it. Nothing was kept; try again."})
+    # 3. copy the events in
+    try:
+        copied, how = await fill_calendar(src, srcreg.get("platform"), srcreg.get("config_entry_id"), local_ent, local_name)
+        if how == "file":
+            await ha("POST", "/config/config_entries/entry/" + str(local_entry) + "/reload")
+            await asyncio.sleep(2)
+    except Exception:  # noqa: BLE001
+        log.exception("copying the events failed")
+        copied, how = 0, "failed"
+    want = await count_events(src)
+    got = await count_events(local_ent)
+    if want and not got:
+        await ha("DELETE", "/config/config_entries/entry/" + str(local_entry))
+        return web.json_response({"ok": False, "error": "I couldn't copy the events (the new calendar stayed empty), so I undid it. Nothing was changed. Check the add-on Log tab."})
+    # 4. the Calendar Plus copy that reads from it
+    st, d = await start_flow(DOMAIN)
+    fid = d["flow_id"]
+    await ha("POST", "/config/config_entries/flow/" + fid, {"next_step_id": "mirror"})
+    st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"name": name, "mirror_entity": local_ent})
     if not isinstance(d, dict) or d.get("type") != "create_entry":
         if isinstance(d, dict) and d.get("type") == "form":
             await ha("DELETE", "/config/config_entries/flow/" + fid)
+        await ha("DELETE", "/config/config_entries/entry/" + str(local_entry))
         return web.json_response({"ok": False, "error": err_text(d) or "Couldn't make the copy. Restart Home Assistant and try again."})
-    entry_id, ent = d.get("result"), None
-    try:
-        for r in await ws_call({"type": "config/entity_registry/list"}) or []:
-            if r.get("config_entry_id") == entry_id and r["entity_id"].startswith("calendar."):
-                ent = r["entity_id"]
-    except Exception:  # noqa: BLE001
-        log.exception("could not look up the new copy")
+    entry_id = d.get("result")
+    ent = await entity_of_entry(entry_id)
     cfg = load()
     c = cfg["calendars"][src]
     c["enabled"] = True
-    c["mirror"] = {"entry_id": entry_id, "entity": ent, "name": name}
+    c["mirror"] = {"entry_id": entry_id, "entity": ent, "name": name, "backing": local_ent, "backing_entry": local_entry}
     save(cfg)
     await ha("DELETE", "/states/" + sensor_id(src))
+    await ws_call({"type": "config/entity_registry/update", "entity_id": local_ent, "hidden_by": "user"})
     try:
         await refresh_all()
     except Exception:  # noqa: BLE001
         log.exception("refresh after mirroring failed")
-    return web.json_response({"ok": True, "entity": ent, "title": name})
+    return web.json_response({"ok": True, "entity": ent, "title": name, "copied": copied, "how": how})
 
 
 async def post_mirror_remove(request):
@@ -530,8 +664,10 @@ async def post_mirror_remove(request):
         return web.json_response({"ok": False, "error": err_text(d)})
     cfg["calendars"][src].pop("mirror", None)
     save(cfg)
+    if m.get("backing"):
+        await ws_call({"type": "config/entity_registry/update", "entity_id": m["backing"], "hidden_by": None})
     await refresh_all()
-    return web.json_response({"ok": True})
+    return web.json_response({"ok": True, "kept": m.get("backing")})
 
 
 async def post_original(request):
