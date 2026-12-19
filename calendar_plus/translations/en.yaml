@@ -1,0 +1,10 @@
+configuration:
+  lookahead_days:
+    name: Look ahead (days)
+    description: How far into the future to look for events. A year catches every birthday.
+  upcoming_count:
+    name: Upcoming events to list
+    description: How many events each sensor lists in its "upcoming" attribute.
+  refresh_minutes:
+    name: Refresh every (minutes)
+    description: How often the sensors are updated. They also update when you change something here.
