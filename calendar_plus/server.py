@@ -24,6 +24,7 @@ HA = os.environ.get("CP_HA", "http://supervisor/core/api")
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 WS = os.environ.get("CP_WS", "ws://supervisor/core/websocket")
 STORE = os.environ.get("CP_STORE", "/data/calendar_plus.json")
+RULES = os.environ.get("CP_RULES", "/homeassistant/calendar_plus_rules.json")
 SRC_INT = os.environ.get("CP_INT_SRC", os.path.join(os.path.dirname(os.path.abspath(__file__)), "integration", "live_calendar"))
 DST_INT = os.environ.get("CP_INT_DST", "/homeassistant/custom_components/live_calendar")
 DOMAIN = "live_calendar"
@@ -72,123 +73,16 @@ def today():
     return dt.datetime.now(ZoneInfo(state["tz"])).date()
 
 
-# ---------- names, years and wording ----------
-SUFFIX = re.compile(r"\s*(?:['’]s?\s+)?(?:\d{1,3}(?:st|nd|rd|th)\s+)?(?:birthday|bday|b-day|anniversary)\b.*$", re.I)
-PREFIX = re.compile(r"^\s*(?:birthday|bday|anniversary)\s*[:\-–]\s*", re.I)
-YEAR = re.compile(r"\b(19\d\d|20\d\d)\b")
-AGE_IN_TEXT = re.compile(r"\b(?:turns?|turning|age)\s+(\d{1,3})\b|\b(\d{1,3})(?:st|nd|rd|th)\s+(?:birthday|bday)", re.I)
+import sys  # noqa: E402
 
-
-def person_of(message):
-    """'Sam’s Birthday' -> 'Sam'."""
-    m = PREFIX.sub("", str(message or ""))
-    m = SUFFIX.sub("", m).strip(" -–:")
-    return m or str(message or "").strip()
-
-
-def key(name):
-    return re.sub(r"[^a-z0-9]+", " ", str(name).lower().replace("’", "'")).strip()
-
-
-def parse_born(v):
-    """'1995' or '1995-06-14' -> (year, month|None, day|None) or None."""
-    v = str(v or "").strip()
-    m = re.match(r"^(\d{4})(?:-(\d{1,2})-(\d{1,2}))?$", v)
-    if not m:
-        return None
-    return int(m.group(1)), int(m.group(2)) if m.group(2) else None, int(m.group(3)) if m.group(3) else None
-
-
-def when_words(days, date):
-    if days == 0:
-        return "today"
-    if days == 1:
-        return "tomorrow"
-    if days < 7:
-        return "on " + date.strftime("%A")
-    return "on " + date.strftime("%B ") + str(date.day)
-
-
-def plural(n, word):
-    return f"{n} {word}" + ("" if n == 1 else "s")
+sys.path.insert(0, SRC_INT)
+from plus import (  # noqa: E402
+    clean, enrich as _enrich, key, parse_born, person_of,
+)
 
 
 def enrich(kind, people, ev, now):
-    """One calendar event in, the same event with the extras out."""
-    s = ev.get("start") or {}
-    all_day = "date" in s
-    raw = s.get("date") or s.get("dateTime") or ""
-    try:
-        if all_day:
-            start = dt.date.fromisoformat(raw)
-            start_dt = None
-        else:
-            start_dt = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
-            if start_dt.tzinfo is None:
-                start_dt = start_dt.replace(tzinfo=ZoneInfo(state["tz"]))
-            start_dt = start_dt.astimezone(ZoneInfo(state["tz"]))
-            start = start_dt.date()
-    except Exception:  # noqa: BLE001
-        return None
-    e = ev.get("end") or {}
-    msg = str(ev.get("summary") or "")
-    desc = str(ev.get("description") or "")
-    days = (start - now).days
-    out = {"message": msg, "date": start.isoformat(), "all_day": all_day, "days_until": days,
-           "start": raw, "end": e.get("date") or e.get("dateTime") or "", "weekday": start.strftime("%A"),
-           "location": ev.get("location") or "", "description": desc}
-    if start_dt:
-        out["time"] = start_dt.strftime("%H:%M")
-    when = when_words(days, start)
-    if kind == "plain":
-        out["text"] = f"{msg} {when}"
-        return out
-    name = person_of(msg)
-    out["person"] = name
-    p = people.get(key(name)) or {}
-    if p.get("note"):
-        out["note"] = p["note"]
-    born = parse_born(p.get("born"))
-    source = "list" if born else ""
-    if not born:  # a year written in the event itself, like "Sam (1995)"
-        for text in (msg, desc):
-            m = YEAR.search(text)
-            if m:
-                born = (int(m.group(1)), None, None)
-                source = "event"
-                break
-    if kind == "birthday":
-        age = None
-        if born:
-            age = start.year - born[0]
-        else:
-            for text in (msg, desc):
-                m = AGE_IN_TEXT.search(text)
-                if m:
-                    age = int(m.group(1) or m.group(2))
-                    source = "event"
-                    break
-        if age is not None and age >= 0:
-            out["turning_age"] = age
-            out["current_age"] = age if days <= 0 else age - 1
-            out["age_source"] = source
-            if born and born[1] and born[2]:
-                out["born"] = f"{born[0]:04d}-{born[1]:02d}-{born[2]:02d}"
-            elif born:
-                out["born"] = str(born[0])
-            out["text"] = f"{name} turns {age} {when}" if days >= 0 else f"{name} turned {age}"
-        else:
-            out["text"] = f"{name}'s birthday {when}"
-            out["needs_year"] = True
-    else:
-        if born:
-            years = start.year - born[0]
-            out["years"] = years
-            out["text"] = f"{name}: {plural(years, 'year')} {when}" if years > 0 else f"{name} {when}"
-        else:
-            out["text"] = f"{name} {when}"
-            out["needs_year"] = True
-    return out
+    return _enrich(kind, people, ev, now, state["tz"])
 
 
 async def events_of(entity):
@@ -196,12 +90,14 @@ async def events_of(entity):
     a = now.isoformat() + "T00:00:00"
     b = (now + dt.timedelta(days=LOOKAHEAD)).isoformat() + "T23:59:59"
     tz = ZoneInfo(state["tz"])
-    a = dt.datetime.fromisoformat(a).replace(tzinfo=tz).isoformat()
-    b = dt.datetime.fromisoformat(b).replace(tzinfo=tz).isoformat()
-    st, d = await ha("GET", f"/calendars/{entity}?start={a.replace('+', '%2B')}&end={b.replace('+', '%2B')}")
+    # UTC with a Z: no "+" in the address, so nothing can turn it into a space on the way (that gave a 400)
+    utc = dt.timezone.utc
+    a = dt.datetime.fromisoformat(a).replace(tzinfo=tz).astimezone(utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    b = dt.datetime.fromisoformat(b).replace(tzinfo=tz).astimezone(utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    st, d = await ha("GET", f"/calendars/{entity}?start={a}&end={b}")
     if st != 200 or not isinstance(d, list):
         raise RuntimeError(f"Home Assistant answered {st} for {entity}")
-    return d
+    return [clean(e) for e in d]
 
 
 def people_map(cfg):
@@ -247,13 +143,52 @@ async def publish(entity, cfg, friendly):
     return evs
 
 
+async def live_entities():
+    """Calendar entities that belong to the bundled Live Calendar integration (they get the extras inside the calendar itself)."""
+    try:
+        return sorted(r["entity_id"] for r in await ws_call({"type": "config/entity_registry/list"}) or []
+                      if r.get("platform") == DOMAIN and str(r.get("entity_id", "")).startswith("calendar."))
+    except Exception:  # noqa: BLE001
+        return state.get("live", [])
+
+
+def write_rules(cfg, live):
+    """The settings the Live Calendar integration reads so it can add the extras to its own events."""
+    cals = {e: {"kind": c.get("kind") or "plain", "people": c.get("people") or []}
+            for e, c in (cfg.get("calendars") or {}).items() if c.get("enabled") and e in live}
+    data = json.dumps({"tz": state["tz"], "lookahead": LOOKAHEAD, "upcoming": UPCOMING, "calendars": cals}, indent=1, sort_keys=True)
+    try:
+        with open(RULES) as f:
+            if f.read() == data:
+                return False
+    except OSError:
+        pass
+    tmp = RULES + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(data)
+    os.replace(tmp, RULES)
+    return True
+
+
 async def refresh_all():
     async with _lock:
         cfg = load()
+        live = await live_entities()
+        state["live"] = live
+        try:
+            changed = write_rules(cfg, live)
+        except OSError as e:
+            log.warning("Couldn't write the rules file: %s", e)
+            changed = False
+        if changed and live:
+            await ha("POST", "/services/homeassistant/update_entity", {"entity_id": live})
         st, states = await ha("GET", "/states")
         names = {s["entity_id"]: (s.get("attributes") or {}).get("friendly_name") or s["entity_id"] for s in states or [] if s["entity_id"].startswith("calendar.")}
         errs = {}
         for ent, c in (cfg.get("calendars") or {}).items():
+            if ent in live:
+                await ha("DELETE", "/states/" + sensor_id(ent))  # old sensor from before: the calendar itself has the info now
+                continue
             if not c.get("enabled"):
                 continue
             try:
@@ -512,6 +447,7 @@ async def get_state(request):
     for c in cals:
         c["cfg"] = saved.get(c["entity"]) or {"enabled": False, "kind": "plain", "people": []}
         c["sensor"] = sensor_id(c["entity"])
+        c["live"] = c["entity"] in state.get("live", [])
     return web.json_response({"calendars": cals, "kinds": KINDS, "last": state["last"], "errors": state["errors"], "tz": state["tz"]})
 
 
@@ -548,6 +484,11 @@ async def post_calendar(request):
             err = str(e)
     else:
         await ha("DELETE", "/states/" + sensor_id(ent))
+        try:
+            write_rules(cfg, await live_entities())
+            await ha("POST", "/services/homeassistant/update_entity", {"entity_id": state.get("live", [])})
+        except Exception:  # noqa: BLE001
+            pass
     return web.json_response({"ok": not err, "error": err})
 
 

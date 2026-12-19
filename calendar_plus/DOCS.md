@@ -56,11 +56,13 @@ It shows up as a real `calendar.*` entity: it works in the Calendar panel, with 
 2. Turn on the ones you want and pick what kind each is: **Birthday**, **Anniversary** or **Just add days until and a sentence**.
 3. For a birthday calendar, tap the names that show up and type each person's birth year (`1995`) or full birth date (`1995-06-14`). Tap **Save**.
 
-Each enabled calendar gets a sensor named `sensor.calendar_plus_<calendar name>`, for example `sensor.calendar_plus_birthdays`. It updates every few minutes and again whenever you save here. It comes back by itself after Home Assistant restarts.
+**Calendars you add with a link in this add-on** get the extras inside the calendar itself: the event title becomes `Gabi's Birthday (turns 28)` in the Calendar panel, the description gets the details, and the calendar entity (for example `calendar.birthdays`) gets attributes like `turning_age`. No sensor is made for them.
 
-## What the sensor gives you
+**Calendars from other integrations** (Holidays, Google, Local Calendar and so on) can't be changed from outside, so each enabled one gets a sensor named `sensor.calendar_plus_<calendar name>`, for example `sensor.calendar_plus_birthdays`. It updates every few minutes and again whenever you save here. It comes back by itself after Home Assistant restarts.
 
-The state is a sentence about the next event, like `Sam turns 36 on Monday`. The attributes hold the pieces:
+## What you get
+
+The attributes below are on the calendar entity (linked calendars) or on the sensor (other calendars). A sensor's state is a sentence about the next event, like `Sam turns 36 on Monday`. The attributes hold the pieces:
 
 | Attribute | Example |
 |---|---|
