@@ -609,13 +609,28 @@ async def count_events(entity):
     return len(d) if isinstance(d, list) else 0
 
 
+async def clean_orphans(name, cfg):
+    """A copy that failed halfway in an older version can leave its two entries behind. Remove the ones with this
+    copy's names that no saved copy points at, so a retry starts clean."""
+    st, entries = await ha("GET", "/config/config_entries/entry")
+    if not isinstance(entries, list):
+        return
+    known = {m.get("entry_id") for m in mirrors_of(cfg).values()} | {m.get("backing_entry") for m in mirrors_of(cfg).values()}
+    plus = [e for e in entries if e.get("domain") == DOMAIN and e.get("title") == name and e.get("entry_id") not in known]
+    local = [e for e in entries if e.get("domain") == "local_calendar" and e.get("title") == name + " (events)" and e.get("entry_id") not in known]
+    if plus and local:  # both halves of a failed copy, so it is certainly ours
+        for e in plus + local:
+            log.info("removing leftover %s", e.get("title"))
+            await ha("DELETE", "/config/config_entries/entry/" + e["entry_id"])
+
+
 async def post_mirror(request):
     """Make a Calendar Plus copy of a calendar that can't be changed from outside. The events are copied into a new
     calendar of its own, so the original can be hidden or deleted without emptying the copy."""
     b = await request.json()
     src = str(b.get("entity") or "")
     cfg = load()
-    c = cfg.setdefault("calendars", {}).setdefault(src, {"enabled": False, "kind": "plain", "people": []})
+    c = (cfg.get("calendars") or {}).get(src) or {}
     if not src.startswith("calendar.") or c.get("mirror"):
         return web.json_response({"ok": False, "error": "That calendar already has a copy." if c.get("mirror") else "Pick a calendar."})
     st, d = await ha("GET", "/states/" + src)
@@ -629,6 +644,18 @@ async def post_mirror(request):
     await ha("DELETE", "/config/config_entries/flow/" + fid)
     if not isinstance(d, dict) or d.get("step_id") != "mirror":
         return web.json_response({"ok": False, "error": "Home Assistant is still running the old calendar part. Restart Home Assistant once (use the Restart box at the top), then try again."})
+    created = []  # config entries made so far, removed again if anything goes wrong
+    try:
+        await clean_orphans(name, cfg)
+        return await copy_into_own_calendar(src, name, created)
+    except Exception as e:  # noqa: BLE001
+        log.exception("making the copy failed")
+        for eid in reversed(created):
+            await ha("DELETE", "/config/config_entries/entry/" + str(eid))
+        return web.json_response({"ok": False, "error": "Something went wrong while making the copy, so I undid it (" + str(e)[:120] + "). Check the add-on Log tab."})
+
+
+async def copy_into_own_calendar(src, name, created):
     # 2. a new calendar of its own to hold the events
     reg = {r.get("entity_id"): r for r in await ws_call({"type": "config/entity_registry/list"}) or []}
     srcreg = reg.get(src) or {}
@@ -636,10 +663,10 @@ async def post_mirror(request):
     local_entry, err = await make_local_calendar(local_name)
     if not local_entry:
         return web.json_response({"ok": False, "error": err})
+    created.append(local_entry)
     local_ent = await entity_of_entry(local_entry)
     if not local_ent:
-        await ha("DELETE", "/config/config_entries/entry/" + str(local_entry))
-        return web.json_response({"ok": False, "error": "Home Assistant made the new calendar but I couldn't find it. Nothing was kept; try again."})
+        raise RuntimeError("couldn't find the new calendar")
     # 3. copy the events in
     try:
         copied, how = await fill_calendar(src, srcreg.get("platform"), srcreg.get("config_entry_id"), local_ent, local_name)
@@ -652,8 +679,7 @@ async def post_mirror(request):
     want = await count_events(src)
     got = await count_events(local_ent)
     if want and not got:
-        await ha("DELETE", "/config/config_entries/entry/" + str(local_entry))
-        return web.json_response({"ok": False, "error": "I couldn't copy the events (the new calendar stayed empty), so I undid it. Nothing was changed. Check the add-on Log tab."})
+        raise RuntimeError("the new calendar stayed empty")
     # 4. the Calendar Plus copy that reads from it
     st, d = await start_flow(DOMAIN)
     fid = d["flow_id"]
@@ -662,12 +688,12 @@ async def post_mirror(request):
     if not isinstance(d, dict) or d.get("type") != "create_entry":
         if isinstance(d, dict) and d.get("type") == "form":
             await ha("DELETE", "/config/config_entries/flow/" + fid)
-        await ha("DELETE", "/config/config_entries/entry/" + str(local_entry))
-        return web.json_response({"ok": False, "error": err_text(d) or "Couldn't make the copy. Restart Home Assistant and try again."})
+        raise RuntimeError(err_text(d) or "Home Assistant wouldn't make the Plus calendar")
     entry_id = eid_of(d.get("result"))
+    created.append(entry_id)
     ent = await entity_of_entry(entry_id)
     cfg = load()
-    c = cfg["calendars"][src]
+    c = cfg.setdefault("calendars", {}).setdefault(src, {"enabled": True, "kind": "plain", "people": []})
     c["enabled"] = True
     c["mirror"] = {"entry_id": entry_id, "entity": ent, "name": name, "backing": local_ent, "backing_entry": local_entry}
     save(cfg)
