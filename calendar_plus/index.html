@@ -799,7 +799,7 @@ function details(c) {
   const rows = () => {
     list.replaceChildren(...people.map((p, i) => el("div", {class: "person"},
       el("input", {placeholder: "Name (as in the event)", value: p.name, oninput: e => { p.name = e.target.value; }}),
-      el("input", {placeholder: cfg.kind === "birthday" ? "Born: 1995 or 1995-06-14" : "Year: 2015", value: p.born, oninput: e => { p.born = e.target.value; }}),
+      el("input", {placeholder: cfg.kind === "birthday" ? "Born: 1995 or 1995-06-14" : "Started: 2022-08-19 (or just 2022)", value: p.born, oninput: e => { p.born = e.target.value; }}),
       el("input", {class: "note", placeholder: "Note (optional)", value: p.note, oninput: e => { p.note = e.target.value; }}),
       el("button", {class: "x quiet", title: "Remove", onclick: () => { people.splice(i, 1); rows(); chips(); }}, "✕"))));
   };
@@ -820,7 +820,7 @@ function details(c) {
   };
   if (cfg.kind !== "plain") {
     box.append(el("h2", {}, cfg.kind === "birthday" ? "Birth years" : "Start years"),
-      el("p", {class: "small dim"}, cfg.kind === "birthday" ? "Home Assistant's birthday calendar doesn't know the year. Add it here and the calendar says how old they are turning. A year written in the event, like “Sam (1990)”, or “30th Birthday”, works too." : "Add the year it started and the calendar counts the years."),
+      el("p", {class: "small dim"}, cfg.kind === "birthday" ? "Home Assistant's birthday calendar doesn't know the year. Add it here and the calendar says how old they are turning. A year written in the event, like “Sam (1990)”, or “30th Birthday”, works too." : "Add the date it started (2022-08-19) and it counts \u201c3 years 4 months\u201d. A year alone (2022) counts whole years."),
       list, seen, el("div", {class: "row", style: "margin-top:6px"}, el("button", {onclick: () => { people.push({name: "", born: "", note: ""}); rows(); }}, "＋ Add a person"),
         el("button", {class: "primary", onclick: async () => { const r = await post(c, {people}); if (r.ok) { c.cfg.people = people; showPrev(); } }}, "Save")));
     rows();

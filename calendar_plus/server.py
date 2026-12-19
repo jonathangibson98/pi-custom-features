@@ -39,7 +39,7 @@ LOOKAHEAD = int(OPTS.get("lookahead_days") or 365)
 UPCOMING = int(OPTS.get("upcoming_count") or 10)
 EVERY = max(1, int(OPTS.get("refresh_minutes") or 5)) * 60
 
-KINDS = {"birthday": "Birthday (how old they are turning)", "anniversary": "Anniversary (how many years)", "plain": "Just add days until and a sentence"}
+KINDS = {"birthday": "Birthday (how old they are turning)", "anniversary": "Anniversary (how long, like 3 years 4 months)", "plain": "Just add days until and a sentence"}
 state = {"tz": "UTC", "last": "", "errors": {}, "int_note": "", "flows": {}}
 _lock = asyncio.Lock()
 
