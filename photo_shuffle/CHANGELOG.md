@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.3.2 - 2026-12-19
+
+- Pin vtracer<1 (1.0.0 removed convert_image_to_svg_py and broke the SVG Maker and Photo Hub builds)
+- Calendar Plus 0.5.1: fix links list failing after a copy (entry id is a dict in HA), repair old copies
+
 ## 5.3.1 - 2026-12-18
 
 - **The page no longer scrolls sideways on a phone.** Only up and down now.
