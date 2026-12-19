@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 - 2026-12-19
+
+- **Fix:** after deleting the original calendar, its copy disappeared from the add-on. The copy now keeps its own card (marked "original deleted") with the events editor, people and settings.
+
 ## 0.6.0 - 2026-12-19
 
 - **Add and remove events right in the add-on.** Calendars Calendar Plus made a copy of (and Home Assistant Local Calendars) get an **Add or remove events** button. It lists events from a month back to a year ahead with a Delete button, and an Add form: title, date (with the date popup), all day or from/to times, repeat (never, every day, week, month, year) and notes. Changes show up in the Plus calendar right away.
