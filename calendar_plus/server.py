@@ -155,12 +155,35 @@ async def live_entities():
 
 def mirrors_of(cfg):
     """{source calendar: {"entry_id", "entity"}} for calendars that have a Calendar Plus copy."""
-    return {src: c["mirror"] for src, c in (cfg.get("calendars") or {}).items() if isinstance(c.get("mirror"), dict)}
+    out = {}
+    for src, c in (cfg.get("calendars") or {}).items():
+        m = c.get("mirror")
+        if isinstance(m, dict):
+            m["entry_id"] = eid_of(m.get("entry_id"))
+            m["backing_entry"] = eid_of(m.get("backing_entry"))
+            out[src] = m
+    return out
+
+
+async def repair_mirrors(cfg):
+    """Older copies saved their entity id wrongly; find it again from Home Assistant."""
+    need = [m for m in mirrors_of(cfg).values() if m.get("entry_id") and not m.get("entity")]
+    if not need:
+        return
+    try:
+        for r in await ws_call({"type": "config/entity_registry/list"}) or []:
+            for m in need:
+                if r.get("config_entry_id") == m["entry_id"] and str(r.get("entity_id", "")).startswith("calendar."):
+                    m["entity"] = r["entity_id"]
+        save(cfg)
+    except Exception:  # noqa: BLE001
+        log.exception("could not repair the copy")
 
 
 async def served(cfg):
     """Calendars whose extras live inside a calendar entity. Returns (served sources, every live_calendar entity, mirror entities)."""
     every = await live_entities()
+    await repair_mirrors(cfg)
     mm = mirrors_of(cfg)
     mirror_ents = {m.get("entity") for m in mm.values()}
     state["all_live"] = every
@@ -367,7 +390,7 @@ async def post_link(request):
         state["flows"][fid] = {"kind": b.get("kind") or "plain"}
         return web.json_response({"ok": True, "pick": opts, "flow_id": fid})
     if d.get("type") == "create_entry":
-        ent = await finish_link(d.get("result"), b.get("kind") or "plain", True)
+        ent = await finish_link(eid_of(d.get("result")), b.get("kind") or "plain", True)
         return web.json_response({"ok": True, "entity": ent, "title": d.get("title")})
     if d.get("type") == "form":
         await ha("DELETE", "/config/config_entries/flow/" + fid)
@@ -382,7 +405,7 @@ async def post_link_pick(request):
         return web.json_response({"ok": False, "error": "That step expired. Start again."})
     st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"calendar": b.get("calendar")})
     if isinstance(d, dict) and d.get("type") == "create_entry":
-        ent = await finish_link(d.get("result"), info["kind"], True)
+        ent = await finish_link(eid_of(d.get("result")), info["kind"], True)
         return web.json_response({"ok": True, "entity": ent, "title": d.get("title")})
     return web.json_response({"ok": False, "error": err_text(d)})
 
@@ -475,6 +498,11 @@ async def post_rename(request):
     return web.json_response({"ok": True, "name": name})
 
 
+def eid_of(r):
+    """Home Assistant gives the new config entry back either as its id or as a dict describing it."""
+    return (r.get("entry_id") if isinstance(r, dict) else r) or None
+
+
 def slug(t):
     return re.sub(r"[^a-z0-9]+", "_", str(t).lower()).strip("_")
 
@@ -508,7 +536,7 @@ async def make_local_calendar(name):
         if not isinstance(d, dict) or not d.get("flow_id") and d.get("type") != "create_entry":
             return None, "Home Assistant wouldn't start a new Local Calendar. Is the Local Calendar integration installed?"
         if d.get("type") == "create_entry":
-            return d.get("result"), ""
+            return eid_of(d.get("result")), ""
         fid = d["flow_id"]
         if d.get("type") == "menu":
             opts = d.get("menu_options") or []
@@ -636,7 +664,7 @@ async def post_mirror(request):
             await ha("DELETE", "/config/config_entries/flow/" + fid)
         await ha("DELETE", "/config/config_entries/entry/" + str(local_entry))
         return web.json_response({"ok": False, "error": err_text(d) or "Couldn't make the copy. Restart Home Assistant and try again."})
-    entry_id = d.get("result")
+    entry_id = eid_of(d.get("result"))
     ent = await entity_of_entry(entry_id)
     cfg = load()
     c = cfg["calendars"][src]
@@ -713,6 +741,7 @@ async def get_state(request):
         c["mirror"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("entity")
         c["mirror_entry"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("entry_id")
         c["mirror_name"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("name", "")
+        c["mirror_backing"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("backing")
     return web.json_response({"calendars": cals, "kinds": KINDS, "last": state["last"], "errors": state["errors"], "tz": state["tz"]})
 
 

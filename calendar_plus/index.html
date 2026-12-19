@@ -814,6 +814,8 @@ function card(c) {
     k.append(c.mirror
       ? el("div", {}, el("p", {class: "small"}, "The events were copied into their own calendar: ", el("code", {}, c.mirror), ". Edits you make there are saved. Its event titles say how old they are turning (or how long), the description has the details, and it has attributes like ", el("code", {}, "turning_age"), " and ", el("code", {}, "duration"), "."),
           c.mirror_entry ? nameEditor(c.mirror_entry, c.mirror_name) : null,
+          c.mirror_backing ? null : el("div", {}, el("p", {class: "small dim", style: "margin-top:8px"}, "This is an older copy that reads straight from the original. Move its events into a calendar of their own so you can hide or delete the original."),
+            el("button", {onclick: async e => { e.target.disabled = true; e.target.textContent = "Working…"; const r = await api("mirror/remove", {entity: c.entity}); if (!r.ok) { flash(r.error, true); load(); return; } const m = el("p", {class: "small dim"}, "Making the new copy…"); e.target.after(m); await makeCopy(c, m); }}, "Move its events into their own calendar")),
           el("button", {class: "quiet", onclick: async () => { const r = await api("mirror/remove", {entity: c.entity}); flash(r.ok ? "Removed the copy." + (r.kept ? " Your events are still in " + r.kept + "." : "") : r.error, !r.ok); load(); }}, "Remove the copy"))
       : c.live
       ? el("p", {class: "small"}, "The extras are inside this calendar: the event titles say how old they are turning, the description has the details, and ", el("code", {}, c.entity), " has attributes like ", el("code", {}, "turning_age"), ". No sensor.")
