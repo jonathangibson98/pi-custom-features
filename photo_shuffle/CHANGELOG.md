@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.3.1 - 2026-12-18
+
+- **The page no longer scrolls sideways on a phone.** Only up and down now.
+
 ## 5.3.0 - 2026-12-04
 
 - **Better AI logos.** The AI now builds with professionally drawn symbols (Material Design Icons, Phosphor and Tabler, through iconify.design) instead of inventing every object, and is held to a higher design standard. Words from your description are sent to iconify.design to search; turn it off with `svg_ai_icon_library`. Not used with a reference photo.

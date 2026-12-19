@@ -1,5 +1,5 @@
 name: Release Tracker
-version: "1.10.0"
+version: "1.10.1"
 slug: release_tracker
 description: "Moved into the Personalized Info add-on (Releases tab). Update Personalized Info, then uninstall this. Track anything with a release date, like shows, movies, games, albums, celebrities, tech launches, and merch drops"
 arch:

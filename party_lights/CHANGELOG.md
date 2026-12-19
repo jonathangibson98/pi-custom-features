@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1 - 2026-12-18
+
+- **The page no longer scrolls sideways on a phone.** Only up and down now.
+
 ## 1.5.0 - 2026-11-20
 
 - **Make as many music modes as you want, named whatever you like.** On the Music tab, tap **+ New mode** (Movie night, Dinner, Kitchen only…), pick an icon, and start blank or as a copy of the mode you're on. Each mode has its own lights, players, per-light edits, condition and options. **Music sync** stays as the first one.

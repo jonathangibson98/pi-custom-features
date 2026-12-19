@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1 - 2026-12-18
+
+- **The page no longer scrolls sideways on a phone.** Only up and down now.
+
 ## 1.10.0 - 2026-12-16
 
 - **Pick whose debt it is.** Money you add as I owe or Owed to me now has a **Who owes** / **Who is owed** dropdown: Me, or anyone in your Personalized Info sensor (found automatically, no setup; Home Assistant's People if you don't use it). The same names are suggested for the other side of the debt. Someone else's debt is shown as theirs ("MJ owes Jill $300"), stays out of your totals, and the sensor lists it under `other_peoples_debts`.

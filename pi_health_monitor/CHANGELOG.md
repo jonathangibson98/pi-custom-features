@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1 - 2026-12-18
+
+- **The page no longer scrolls sideways on a phone.** Only up and down now.
+
 ## 1.10.0 - 2026-12-16
 
 - **Ignore entities.** Open **Unavailable entities** and tap **Ignore** next to one, or add any entity (or a pattern with `*`) for things that only show up while in use. Ignored ones are not counted or scored.

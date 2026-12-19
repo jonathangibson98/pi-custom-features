@@ -469,9 +469,9 @@ button.ghost{background:#ffffff14;color:inherit}.row{display:flex;gap:8px;flex-w
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.spark{width:100%;height:60px;display:block;margin:6px 0}
 details.card{margin-bottom:8px}summary{cursor:pointer;font-weight:600}.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px;word-break:break-all}
 pre{white-space:pre-wrap;background:#00000040;border-radius:8px;padding:10px;font-size:12px}.aiout{white-space:pre-wrap;margin-top:10px;line-height:1.5}
-</style><!-- ha-mobile v1.0.0: copied from .shared/ha-mobile.css, edit it there -->
+</style><!-- ha-mobile v1.1.0: copied from .shared/ha-mobile.css, edit it there -->
 <style id="ha-mobile">
-/* HA Mobile v1.0.0
+/* HA Mobile v1.1.0
  * Shared phone fixes for every add-on page, tuned for the Home Assistant iPhone app.
  * Copied into each page by .shared/sync_mobile.py: edit it here, then run .shared/sync.sh.
  * Rules use :where() (no specificity), so a page's own styles always win; only the
@@ -488,7 +488,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   /* iOS zooms the whole page into any text field under 16px; this stops it */
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=button]):not([type=submit]),
   select,textarea{font-size:16px!important}
-  :where(body){overflow-x:hidden}
+  /* the page never scrolls sideways: only up and down (and pinch) */
+  html,body{max-width:100%;overflow-x:hidden}
+  html{touch-action:pan-y pinch-zoom}
   /* wide tables scroll sideways instead of stretching the page */
   :where(table){display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
   /* rows of tabs scroll sideways instead of getting cut off */
