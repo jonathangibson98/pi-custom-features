@@ -1,0 +1,101 @@
+<!-- docs:header (generated, edit .github/docsgen) -->
+# Calendar Plus
+
+![Version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fcalendar_plus%2Fconfig.yaml&query=%24.version&label=version&color=41BDF5&logo=homeassistant) ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational) ![Sidebar](https://img.shields.io/badge/sidebar-ingress-success) ![Prebuilt image](https://img.shields.io/badge/image-GHCR-2ea44f?logo=docker)
+
+> Add extra info to your calendars, like how old someone is turning on their birthday. Makes a sensor per calendar.
+
+## At a glance
+
+| | |
+|---|---|
+| Version | `0.1.0` |
+| Slug | `calendar_plus` |
+| Architectures | `aarch64`, `amd64` |
+| Opens from | the sidebar (**Calendar Plus**, ingress) |
+| Extra ports | none |
+| Folders it can reach | only its own storage |
+| API access | Home Assistant API |
+| MQTT | not used |
+| Takes commands via `hassio.addon_stdin` | no |
+| Install | prebuilt image from GHCR |
+
+**You'll need:**
+
+- A calendar in Home Assistant (Google Calendar, Local Calendar, Birthdays, any)
+
+## Contents
+
+- [Using it](#using-it)
+- [What the sensor gives you](#what-the-sensor-gives-you)
+- [Where the age comes from](#where-the-age-comes-from)
+- [Troubleshooting](#troubleshooting)
+- [Privacy](#privacy)
+- [Configuration reference](#configuration-reference)
+- [Help and feedback](#help-and-feedback)
+<!-- /docs:header -->
+
+## Using it
+
+1. Open **Calendar Plus** from the sidebar. Every calendar in Home Assistant is listed.
+2. Turn on the ones you want and pick what kind each is: **Birthday**, **Anniversary** or **Just add days until and a sentence**.
+3. For a birthday calendar, tap the names that show up and type each person's birth year (`1995`) or full birth date (`1995-06-14`). Tap **Save**.
+
+Each enabled calendar gets a sensor named `sensor.calendar_plus_<calendar name>`, for example `sensor.calendar_plus_birthdays`. It updates every few minutes and again whenever you save here. It comes back by itself after Home Assistant restarts.
+
+## What the sensor gives you
+
+The state is a sentence about the next event, like `Sam turns 36 on Monday`. The attributes hold the pieces:
+
+| Attribute | Example |
+|---|---|
+| `message` | `Sam's Birthday` |
+| `person` | `Sam` |
+| `turning_age` | `36` (birthday calendars) |
+| `current_age` | `35` before the birthday, `36` on the day |
+| `years` | years since the start year (anniversary calendars) |
+| `days_until` | `3` (`0` is today) |
+| `next_date` | `2026-12-21` |
+| `text` | `Sam turns 36 on Monday` |
+| `today_text` | everything happening today, in one line |
+| `today_count` | how many events are today |
+| `upcoming` | a list of the next events, each with the same fields |
+| `missing_years` | people whose birth year you haven't added yet |
+
+Use it in a template, for example `{{ state_attr('sensor.calendar_plus_birthdays', 'turning_age') }}`, or on a card with `{{ states('sensor.calendar_plus_birthdays') }}`.
+
+## Where the age comes from
+
+In this order: the birth year or date you saved for that name, then a year in the event itself (`Sam (1990)`), then an age in the event (`turns 30`, `30th Birthday`). Names are matched without caring about capital letters, and extra words like `'s Birthday` are ignored. If no year is found, the sensor still works and lists the name under `missing_years`.
+
+## Troubleshooting
+
+- **No calendars listed:** add a calendar integration in Home Assistant first.
+- **The age is missing:** add the person's birth year in the add-on, or check the name matches the event (see the **Coming up** list on the add-on page, which shows exactly what it reads).
+- **Sensor not showing:** turn the calendar on in the add-on, then check the **Log** tab.
+
+## Privacy
+
+Everything stays on your Home Assistant. Names and birth years are saved in the add-on's own data folder and nowhere else.
+
+<!-- docs:config (generated from config.yaml) -->
+## Configuration reference
+
+Every option on the add-on's **Configuration** tab, with its default. Change them there, then restart the add-on.
+
+| Option | Default | Type | What it does |
+|---|---|---|---|
+| `lookahead_days` | `365` | whole number (30–730) | **Look ahead (days).** How far into the future to look for events. A year catches every birthday. |
+| `upcoming_count` | `10` | whole number (1–50) | **Upcoming events to list.** How many events each sensor lists in its "upcoming" attribute. |
+| `refresh_minutes` | `5` | whole number (1–60) | **Refresh every (minutes).** How often the sensors are updated. They also update when you change something here. |
+<!-- /docs:config -->
+
+<!-- docs:footer (generated) -->
+## Help and feedback
+
+- **Logs:** the add-on's **Log** tab shows what it's doing and most errors in plain words.
+- **Changes:** see the [changelog](CHANGELOG.md) (also on the add-on's **Changelog** tab).
+- **Problems or ideas:** [open an issue](https://github.com/jonathangibson98/pi-custom-features/issues) and include the add-on version and the log.
+- **Pages follow your theme:** every page in this repository picks up your Home Assistant theme and wallpaper automatically.
+- **On your phone:** the pages are built for the Home Assistant iPhone and Android apps. Turn on **Show in sidebar** to reach them from the app's menu.
+<!-- /docs:footer -->

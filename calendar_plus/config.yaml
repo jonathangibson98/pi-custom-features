@@ -1,0 +1,22 @@
+name: "Calendar Plus"
+version: "0.1.0"
+slug: calendar_plus
+image: "ghcr.io/jonathangibson98/{arch}-addon-calendar_plus"
+description: "Add extra info to your calendars, like how old someone is turning on their birthday. Makes a sensor per calendar."
+url: "https://github.com/jonathangibson98/pi-custom-features"
+arch:
+  - aarch64
+  - amd64
+init: false
+homeassistant_api: true
+ingress: true
+panel_icon: mdi:calendar-star
+panel_title: "Calendar Plus"
+options:
+  lookahead_days: 365
+  upcoming_count: 10
+  refresh_minutes: 5
+schema:
+  lookahead_days: "int(30,730)"
+  upcoming_count: "int(1,50)"
+  refresh_minutes: "int(1,60)"

@@ -4,13 +4,14 @@ REPO = "jonathangibson98/pi-custom-features"
 RAW = "https://raw.githubusercontent.com/" + REPO + "/main"
 
 ORDER = ["ai_builder", "photo_shuffle", "party_lights", "voice_chat", "personal_ai_speech", "pi_health_monitor",
-         "release_tracker", "team_tracker_lite", "sleep_tracker", "work_hours", "zone_creator", "svg_maker"]
+         "release_tracker", "team_tracker_lite", "sleep_tracker", "work_hours", "zone_creator", "svg_maker", "calendar_plus"]
 
 CATEGORY = {
     "ai_builder": "Build & create", "photo_shuffle": "Build & create", "svg_maker": "Build & create",
     "party_lights": "Fun & media", "voice_chat": "Voice & AI", "personal_ai_speech": "Voice & AI",
     "pi_health_monitor": "System", "release_tracker": "Tracking", "team_tracker_lite": "Tracking",
     "sleep_tracker": "Tracking", "work_hours": "Tracking", "zone_creator": "Build & create",
+    "calendar_plus": "Tracking",
 }
 
 META = {
@@ -138,6 +139,17 @@ META = {
             "Grace time so a quick trip out doesn't split the day, and a minimum visit length",
         ],
         "needs": ["`person` entities with location", "MQTT (Mosquitto add-on or your own broker)"],
+    },
+    "calendar_plus": {
+        "tagline": "Add extra info to your calendars, like how old someone is turning on their birthday. Makes a sensor per calendar.",
+        "features": [
+            "Pick any calendar in Home Assistant and turn it on",
+            "Birthday calendars: add each person's birth year and the sensor says how old they are turning",
+            "Anniversary calendars: counts the years",
+            "Reads a year or an age written in the event too, like \u201cSam (1990)\u201d or \u201c30th Birthday\u201d",
+            "One sensor per calendar with the next event, a ready-made sentence, days until, and an upcoming list",
+        ],
+        "needs": ["A calendar in Home Assistant (Google Calendar, Local Calendar, Birthdays, any)"],
     },
     "zone_creator": {
         "tagline": "Search an address, drop a pin and create a Home Assistant zone, with optional AI name and icon suggestions.",
