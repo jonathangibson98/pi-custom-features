@@ -5,6 +5,7 @@
 - **The extra info now lives in the calendar itself**, not in a sensor, for calendars added with a link here. The Calendar panel shows `Gabi's Birthday (turns 28)`, the event description has the details, and the calendar entity gets `turning_age`, `current_age`, `years`, `days_until`, `text`, `today_text`, `upcoming` and `missing_years` attributes. Old sensors for those calendars are removed. Calendars from other integrations still get a sensor, because they can't be changed from outside.
 - Needs the updated Live Calendar part: Home Assistant restarts once after the update.
 - Fixed: "Home Assistant answered 400" when reading a calendar. The dates sent to Home Assistant are now UTC, with no `+` that could get lost.
+- **Only your calendars are listed.** Calendars you didn't add (Holidays, local calendars, Trash...) no longer show up. A new "Add a calendar that's already in Home Assistant" box lets you pick one when you want it.
 - Fixed: a stray "null" line in the calendar links box.
 
 ## 0.2.0 - 2026-12-18

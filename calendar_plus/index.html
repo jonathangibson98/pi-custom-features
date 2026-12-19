@@ -729,7 +729,7 @@ window.__hbAddon = "calendar_plus";
     <div id="linklist"></div>
     <div id="addbox"></div>
   </div>
-  <h2 style="margin-top:18px">All calendars in Home Assistant</h2>
+  <h2 style="margin-top:18px">Your calendars</h2>
   <div id="cals"><p class="dim">Loading…</p></div>
 </div>
 <script>
@@ -745,7 +745,7 @@ async function api(path, body) {
   } catch (e) { return {ok: false, error: "Couldn't reach the add-on: " + e.message}; }
 }
 const flash = (t, bad) => { const m = $("#msg"); m.textContent = t; m.className = "small " + (bad ? "bad" : "ok"); };
-let DATA = null; const OPEN = new Set();
+let DATA = null; const OPEN = new Set(), SHOWN = new Set();
 
 async function load() {
   DATA = await api("state");
@@ -755,8 +755,18 @@ async function load() {
 }
 function draw() {
   const box = $("#cals");
-  if (!DATA.calendars.length) { box.replaceChildren(el("p", {class: "dim"}, "No calendars found in Home Assistant yet. Add a calendar integration (like Google Calendar, Local Calendar or the built-in Birthdays) and come back.")); return; }
-  box.replaceChildren(...DATA.calendars.map(card));
+  const shown = DATA.calendars.filter(c => c.live || c.cfg.enabled || SHOWN.has(c.entity));
+  const others = DATA.calendars.filter(c => !shown.includes(c));
+  const add = !others.length ? null : el("div", {class: "card"}, el("h2", {}, "Add a calendar that's already in Home Assistant"),
+    el("p", {class: "dim small"}, "Local calendars, Holidays and other integrations only show up here if you add them. They get a sensor with the extra info, because they can't be changed from outside."),
+    (() => {
+      const sel = el("select", {}, others.map(c => el("option", {value: c.entity}, c.name + " (" + c.entity + ")")));
+      return el("div", {class: "row"}, el("div", {class: "grow"}, sel), el("button", {class: "primary", onclick: async () => {
+        const c = others.find(o => o.entity === sel.value); SHOWN.add(c.entity); OPEN.add(c.entity);
+        await post(c, {enabled: true}); draw();
+      }}, "Add"));
+    })());
+  box.replaceChildren(shown.length ? el("div", {}, shown.map(card)) : el("p", {class: "dim"}, "Nothing here yet. Add a calendar link above, or add a calendar that's already in Home Assistant below."), add);
 }
 function card(c) {
   const cfg = c.cfg, err = DATA.errors[c.entity];
