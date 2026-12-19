@@ -847,6 +847,10 @@ async def get_state(request):
     cals = [{"entity": s["entity_id"], "name": (s.get("attributes") or {}).get("friendly_name") or s["entity_id"],
              "message": (s.get("attributes") or {}).get("message") or ""} for s in states or [] if s["entity_id"].startswith("calendar.")]
     cals = [c for c in cals if c["entity"] not in state.get("hidden", [])]
+    have = {c["entity"] for c in cals} | set(state.get("hidden", []))
+    for src, m in mirrors_of(cfg).items():  # the original was deleted: the copy keeps its own card
+        if src not in have and m.get("entity"):
+            cals.append({"entity": src, "name": m.get("name") or m["entity"], "message": "", "gone": True})
     cals.sort(key=lambda c: c["name"].lower())
     saved = cfg.get("calendars") or {}
     for c in cals:
