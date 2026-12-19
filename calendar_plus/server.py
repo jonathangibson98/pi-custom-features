@@ -302,7 +302,7 @@ async def integration_ready():
 def err_text(d):
     if isinstance(d, dict):
         e = d.get("errors") or {}
-        if e:
+        if isinstance(e, dict) and e:
             m = {"cannot_connect": "Couldn't reach that address.", "invalid_auth": "The username or password was refused.", "invalid_calendar": "That address doesn't hold a calendar.", "no_calendars": "No calendars found on that server.", "unknown": "Something unexpected went wrong. Check the Log tab."}
             return m.get(e.get("base"), str(e))
         if d.get("reason") == "already_configured":
@@ -490,6 +490,9 @@ async def post_mirror(request):
         return web.json_response({"ok": False, "error": "Home Assistant hasn't loaded the calendar part yet. Restart Home Assistant first."})
     fid = d["flow_id"]
     st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"next_step_id": "mirror"})
+    if not isinstance(d, dict) or d.get("step_id") != "mirror":
+        await ha("DELETE", "/config/config_entries/flow/" + fid)
+        return web.json_response({"ok": False, "error": "Home Assistant is still running the old calendar part. Restart Home Assistant once (use the Restart box at the top), then try again."})
     st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"name": name, "mirror_entity": src})
     if not isinstance(d, dict) or d.get("type") != "create_entry":
         if isinstance(d, dict) and d.get("type") == "form":
