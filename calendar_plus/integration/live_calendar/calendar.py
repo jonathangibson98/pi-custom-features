@@ -210,7 +210,7 @@ class LiveCalendarEntity(CoordinatorEntity[LiveCalendarCoordinator], CalendarEnt
         if found:
             _, facts = plus_event(to_calendar_event(found), rule, today)
             if facts:
-                for k in ("person", "text", "turning_age", "current_age", "years", "born", "note", "days_until", "needs_year"):
+                for k in ("person", "text", "turning_age", "current_age", "years", "months", "duration", "born", "note", "days_until", "needs_year"):
                     if k in facts:
                         attrs[k] = facts[k]
         todays, upcoming, missing = [], [], set()

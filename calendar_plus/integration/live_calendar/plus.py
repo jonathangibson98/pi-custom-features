@@ -47,6 +47,13 @@ def plural(n, word):
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
+def duration_words(months):
+    """38 -> '3 years 2 months', 12 -> '1 year', 5 -> '5 months'."""
+    y, m = divmod(max(0, months), 12)
+    parts = ([plural(y, "year")] if y else []) + ([plural(m, "month")] if m else [])
+    return " ".join(parts) or "0 months"
+
+
 def enrich(kind, people, ev, now, tz="UTC"):
     """One calendar event in, the same event with the extras out."""
     s = ev.get("start") or {}
@@ -117,8 +124,18 @@ def enrich(kind, people, ev, now, tz="UTC"):
     else:
         if born:
             years = start.year - born[0]
+            months = None
+            if born[1]:  # a full start date: count the months too, like "3 years 4 months"
+                months = (start.year - born[0]) * 12 + (start.month - born[1]) - (1 if start.day < (born[2] or 1) else 0)
+                years = months // 12
+                out["months"] = months
+                out["duration"] = duration_words(months)
+                out["born"] = f"{born[0]:04d}-{born[1]:02d}-{born[2] or 1:02d}"
             out["years"] = years
-            out["text"] = f"{name}: {plural(years, 'year')} {when}" if years > 0 else f"{name} {when}"
+            if months is not None:
+                out["text"] = f"{name}: {out['duration']} {when}" if months > 0 else f"{name} {when}"
+            else:
+                out["text"] = f"{name}: {plural(years, 'year')} {when}" if years > 0 else f"{name} {when}"
         else:
             out["text"] = f"{name} {when}"
             out["needs_year"] = True
@@ -131,13 +148,15 @@ def label_of(r):
     """Short extra for the end of an event title, like 'turns 28' or '5 years'. Empty when there is nothing to add."""
     if r.get("turning_age") is not None:
         return f"turns {r['turning_age']}" if r["days_until"] >= 0 else f"turned {r['turning_age']}"
+    if r.get("duration") and r.get("months"):
+        return r["duration"]
     if r.get("years"):
         return plural(r["years"], "year")
     return ""
 
 
 MARK = "✦ "
-LABEL_RE = re.compile(r"\s*\((?:turns|turned) \d+\)$|\s*\(\d+ years?\)$")
+LABEL_RE = re.compile(r"\s*\((?:turns|turned) \d+\)$|\s*\((?:\d+ years?)?(?: ?\d+ months?)?\)$")
 
 
 def clean(ev):
@@ -153,7 +172,9 @@ def note_lines(r):
     out = []
     if r.get("turning_age") is not None:
         out.append(f"Turning {r['turning_age']} (now {r['current_age']})" if r["days_until"] > 0 else f"Turns {r['turning_age']}" if r["days_until"] == 0 else f"Turned {r['turning_age']}")
-    if r.get("years"):
+    if r.get("duration") and r.get("months"):
+        out.append(r["duration"])
+    elif r.get("years"):
         out.append(f"{plural(r['years'], 'year')}")
     if r.get("note"):
         out.append(r["note"])
