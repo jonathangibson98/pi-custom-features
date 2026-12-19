@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 - 2026-12-19
+
+- **Create a new calendar from the add-on.** The new **Create a new calendar** box makes an empty calendar of its own (type a name, tap Create). It opens with the **Add or remove events** panel ready, and the ages, years and months get added like on any other Plus calendar. **Remove this calendar** takes it out of Calendar Plus and keeps its events calendar.
+
 ## 0.6.2 - 2026-12-19
 
 - **Fix:** "Home Assistant answered 400 for calendar…" on the card of a copy whose original was deleted. The Coming up list and the people suggestions now read from the copy's own calendar.

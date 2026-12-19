@@ -800,13 +800,26 @@ function draw() {
         if (!PROMPT.sure) { PROMPT.sure = true; e.target.textContent = "Really delete the original?"; return; }
         const r = await api("original", {entity: PROMPT.entity, action: "delete"}); flash(r.ok ? "Deleted the original." : r.error, !r.ok); PROMPT = null; load();
       }}, "Delete it")));
-  box.replaceChildren(ask, shown.length ? el("div", {}, shown.map(card)) : el("p", {class: "dim"}, "Nothing here yet. Add a calendar link above, or add a calendar that's already in Home Assistant below."), add);
+  const mk = el("div", {class: "card"}, el("h2", {}, "Create a new calendar"),
+    el("p", {class: "dim small"}, "Makes an empty calendar of its own in Home Assistant. Add events to it here (birthdays, anniversaries, anything) and Calendar Plus adds the ages and years."),
+    (() => {
+      const inp = el("input", {type: "text", placeholder: "Name, like Family Birthdays", autocomplete: "off"});
+      const msg = el("p", {class: "small"});
+      return el("div", {}, el("div", {class: "row"}, el("div", {class: "grow"}, inp), el("button", {class: "primary", onclick: async e => {
+        e.target.disabled = true; msg.className = "small dim"; msg.textContent = "Making it…";
+        const r = await api("create", {name: inp.value});
+        e.target.disabled = false;
+        if (!r.ok) { msg.className = "small bad"; msg.textContent = r.error; return; }
+        SHOWN.add(r.key); OPEN.add(r.key); EVOPEN.add(r.key); flash("Made " + (r.entity || r.title) + "."); await load();
+      }}, "Create")), msg);
+    })());
+  box.replaceChildren(ask, shown.length ? el("div", {}, shown.map(card)) : el("p", {class: "dim"}, "Nothing here yet. Add a calendar link above, or create or add a calendar below."), mk, add);
 }
 function card(c) {
   const cfg = c.cfg, err = DATA.errors[c.entity];
   const kindSel = el("select", {onchange: async e => { cfg.kind = e.target.value; await post(c, {kind: cfg.kind}); draw(); }}, Object.entries(DATA.kinds).map(([k, l]) => el("option", {value: k, selected: k === cfg.kind}, l)));
   const sw = el("input", {type: "checkbox", checked: cfg.enabled, onchange: async e => { cfg.enabled = e.target.checked; if (cfg.enabled) OPEN.add(c.entity); await post(c, {enabled: cfg.enabled}); draw(); }});
-  const head = el("div", {class: "row"}, el("div", {class: "grow"}, el("h2", {}, c.name), el("div", {class: "small dim"}, c.gone ? (c.mirror || c.entity) + " · original deleted" : c.entity)),
+  const head = el("div", {class: "row"}, el("div", {class: "grow"}, el("h2", {}, c.name), el("div", {class: "small dim"}, c.gone ? (c.mirror || c.entity) + (c.fresh ? "" : " · original deleted") : c.entity)),
     el("label", {class: "sw"}, sw, el("span", {class: "pill " + (cfg.enabled ? "on" : "")}, cfg.enabled ? "On" : "Off")));
   const k = el("div", {class: "card"}, head);
   if (cfg.enabled) {
@@ -816,7 +829,7 @@ function card(c) {
           c.mirror_entry ? nameEditor(c.mirror_entry, c.mirror_name) : null,
           c.mirror_backing ? null : el("div", {}, el("p", {class: "small dim", style: "margin-top:8px"}, "This is an older copy that reads straight from the original. Move its events into a calendar of their own so you can hide or delete the original."),
             el("button", {onclick: async e => { e.target.disabled = true; e.target.textContent = "Working…"; const r = await api("mirror/remove", {entity: c.entity}); if (!r.ok) { flash(r.error, true); load(); return; } const m = el("p", {class: "small dim"}, "Making the new copy…"); e.target.after(m); await makeCopy(c, m); }}, "Move its events into their own calendar")),
-          el("button", {class: "quiet", onclick: async () => { const r = await api("mirror/remove", {entity: c.entity}); flash(r.ok ? "Removed the copy." + (r.kept ? " Your events are still in " + r.kept + "." : "") : r.error, !r.ok); load(); }}, "Remove the copy"))
+          el("button", {class: "quiet", onclick: async () => { const r = await api("mirror/remove", {entity: c.entity}); flash(r.ok ? (c.fresh ? "Removed it from Calendar Plus." : "Removed the copy.") + (r.kept ? " Your events are still in " + r.kept + "." : "") : r.error, !r.ok); load(); }}, (c.fresh ? "Remove this calendar" : "Remove the copy")))
       : c.live
       ? el("p", {class: "small"}, "The extras are inside this calendar: the event titles say how old they are turning, the description has the details, and ", el("code", {}, c.entity), " has attributes like ", el("code", {}, "turning_age"), ". No sensor.")
       : el("div", {}, el("p", {class: "small"}, "Sensor: ", el("code", {}, c.sensor), el("span", {class: "dim"}, " (this calendar can't be changed from outside)")),
