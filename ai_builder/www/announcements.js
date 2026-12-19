@@ -554,8 +554,8 @@ function makeYaml(s0, o) {
   if (ne.length) y += "      - action: notify.send_message\n        target:\n          entity_id:\n" + ne.map(a => "            - " + a).join("\n") + "\n        data:\n" + msg;
   ns.forEach(a => { y += "      - action: " + a + "\n        data:\n" + msg });
   if (!sp_on && !al.length && !nt.length) y += "      - delay:\n          seconds: 1\n";
-  /* Alexa speakers do not report when they stop talking, so wait out the time the text needs (about 12 characters a second plus a few seconds of lead), counted from when it was sent. */
-  const alexaWait = `  - alias: Wait for Alexa to finish talking\n    delay:\n      seconds: "{{ [((speech | length) / 12 + 6 - (now().timestamp() - deliver_t)) | round(0), 0] | max | int }}"\n`;
+  /* Alexa speakers do not report when they stop talking, so wait out the time the text needs (about 16 characters a second plus 3 seconds of lead), counted from when it was sent. */
+  const alexaWait = `  - alias: Wait for Alexa to finish talking\n    delay:\n      seconds: "{{ [((speech | length) / 16 + 3 - (now().timestamp() - deliver_t)) | round(0), 0] | max | int }}"\n`;
   if (sp_on) {
     /* Time only the speech. The speaker is "speaking" while it plays the text-to-speech audio (its media is a tts_proxy address), so music on the same speaker is not counted.
        A player that does not report what it is playing falls back to its playing state. */
@@ -567,9 +567,9 @@ function makeYaml(s0, o) {
       + (O.speech_secs ? `  - alias: Save how long it spoke\n    action: input_number.set_value\n    target:\n      entity_id: ${O.speech_secs}\n    data:\n      value: "{{ speech_secs }}"\n` : "")
       + (O.speech_total ? `  - alias: Add to total speaking time\n    action: input_number.set_value\n    target:\n      entity_id: ${O.speech_total}\n    data:\n      value: "{{ (states('${O.speech_total}') | float(0) + speech_secs) | round(1) }}"\n` : "");
     if (al.length) y += alexaWait;
-    y += `  - delay:\n      seconds: 5\n`;
+    y += `  - delay:\n      seconds: 2\n`;
   }
-  else if (al.length) y += alexaWait + "  - delay:\n      seconds: 3\n";
+  else if (al.length) y += alexaWait + "  - delay:\n      seconds: 1\n";
   if (speak && flag) y += `  - action: input_boolean.turn_off\n    target:\n      entity_id: ${flag}\n`;
   ducks.forEach((p, i) => {
     y += `  - alias: Turn the music back up ${i + 1}\n    if:\n      - condition: template\n        value_template: "{{ music_vol_${i} | float(-1) > ${low} }}"\n    then:\n      - alias: Restore music volume\n        action: media_player.volume_set\n        continue_on_error: true\n        target:\n          entity_id: ${p}\n        data:\n          volume_level: "{{ music_vol_${i} }}"\n`;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.30.2 - 2026-12-18
+
+- **The music comes back up sooner after an announcement.** The wait for Alexa to finish is now timed at about 16 characters a second plus 3 seconds (it was 12 plus 6), and the extra pause after the speech is 2 seconds instead of 5. Push your announcements again to get it.
+
 ## 3.30.1 - 2026-12-18
 
 - **Spotify playlist refreshes at a set time on Fridays.** New `spotify_friday_refresh` option (default `00:03`, empty turns it off): on top of the 6 hour check, the playlist is fetched at that time every Friday, trying again a minute later (up to 3 times) if Spotify can't be reached. The file is still only rewritten when the songs change.
