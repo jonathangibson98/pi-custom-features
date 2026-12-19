@@ -58,7 +58,7 @@ It shows up as a real `calendar.*` entity: it works in the Calendar panel, with 
 
 **Calendars you add with a link in this add-on** get the extras inside the calendar itself: the event title becomes `Gabi's Birthday (turns 28)` in the Calendar panel, the description gets the details, and the calendar entity (for example `calendar.birthdays`) gets attributes like `turning_age`. No sensor is made for them.
 
-**Calendars from other integrations** (Holidays, Google, Local Calendar and so on) can't be changed from outside, so each enabled one gets a sensor named `sensor.calendar_plus_<calendar name>`, for example `sensor.calendar_plus_birthdays`. It updates every few minutes and again whenever you save here. It comes back by itself after Home Assistant restarts.
+**Calendars from other integrations** (Holidays, Google, Local Calendar and so on) can't be changed from outside, so pick one under **Add a calendar that's already in Home Assistant** and Calendar Plus makes a **copy** of it, like `calendar.our_anniversary_plus`, with the extras inside. It then asks if you want to hide the original (deleting it would empty the copy). Older setups used a sensor named `sensor.calendar_plus_<calendar name>`, for example `sensor.calendar_plus_birthdays`. It updates every few minutes and again whenever you save here. It comes back by itself after Home Assistant restarts.
 
 ## What you get
 

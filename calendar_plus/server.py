@@ -145,12 +145,27 @@ async def publish(entity, cfg, friendly):
 
 
 async def live_entities():
-    """Calendar entities that belong to the bundled Live Calendar integration (they get the extras inside the calendar itself)."""
+    """Calendar entities that belong to the bundled Live Calendar integration (links and mirrors)."""
     try:
         return sorted(r["entity_id"] for r in await ws_call({"type": "config/entity_registry/list"}) or []
                       if r.get("platform") == DOMAIN and str(r.get("entity_id", "")).startswith("calendar."))
     except Exception:  # noqa: BLE001
-        return state.get("live", [])
+        return state.get("all_live", [])
+
+
+def mirrors_of(cfg):
+    """{source calendar: {"entry_id", "entity"}} for calendars that have a Calendar Plus copy."""
+    return {src: c["mirror"] for src, c in (cfg.get("calendars") or {}).items() if isinstance(c.get("mirror"), dict)}
+
+
+async def served(cfg):
+    """Calendars whose extras live inside a calendar entity. Returns (served sources, every live_calendar entity, mirror entities)."""
+    every = await live_entities()
+    mm = mirrors_of(cfg)
+    mirror_ents = {m.get("entity") for m in mm.values()}
+    state["all_live"] = every
+    state["hidden"] = sorted(e for e in mirror_ents if e)
+    return [e for e in every if e not in mirror_ents] + list(mm), every, mirror_ents
 
 
 def write_rules(cfg, live):
@@ -174,15 +189,15 @@ def write_rules(cfg, live):
 async def refresh_all():
     async with _lock:
         cfg = load()
-        live = await live_entities()
+        live, every, _ = await served(cfg)
         state["live"] = live
         try:
             changed = write_rules(cfg, live)
         except OSError as e:
             log.warning("Couldn't write the rules file: %s", e)
             changed = False
-        if changed and live:
-            await ha("POST", "/services/homeassistant/update_entity", {"entity_id": live})
+        if changed and every:
+            await ha("POST", "/services/homeassistant/update_entity", {"entity_id": every})
         st, states = await ha("GET", "/states")
         names = {s["entity_id"]: (s.get("attributes") or {}).get("friendly_name") or s["entity_id"] for s in states or [] if s["entity_id"].startswith("calendar.")}
         errs = {}
@@ -384,7 +399,10 @@ async def get_links(request):
                     ents[r.get("config_entry_id")] = r["entity_id"]
         except Exception:  # noqa: BLE001
             pass
+        mirror_ids = {m.get("entry_id") for m in mirrors_of(load()).values()}
         for e in d if isinstance(d, list) else []:
+            if e["entry_id"] in mirror_ids:
+                continue
             entries.append({"entry_id": e["entry_id"], "title": e.get("title"), "state": e.get("state"), "entity": ents.get(e["entry_id"], "")})
     stale = False
     try:  # the add-on put newer files on disk than the ones Home Assistant has loaded
@@ -439,6 +457,81 @@ async def post_link_interval(request):
     return web.json_response({"ok": isinstance(d, dict) and d.get("type") == "create_entry", "error": err_text(d)})
 
 
+async def post_mirror(request):
+    """Make a Calendar Plus copy of a calendar that can't be changed from outside (a local calendar, Holidays...)."""
+    b = await request.json()
+    src = str(b.get("entity") or "")
+    cfg = load()
+    c = cfg.setdefault("calendars", {}).setdefault(src, {"enabled": False, "kind": "plain", "people": []})
+    if not src.startswith("calendar.") or c.get("mirror"):
+        return web.json_response({"ok": False, "error": "That calendar already has a copy." if c.get("mirror") else "Pick a calendar."})
+    st, d = await ha("GET", "/states/" + src)
+    name = str(b.get("name") or "").strip() or ((d or {}).get("attributes") or {}).get("friendly_name", src) + " Plus"
+    st, d = await start_flow(DOMAIN)
+    if st != 200 or not isinstance(d, dict) or not d.get("flow_id"):
+        return web.json_response({"ok": False, "error": "Home Assistant hasn't loaded the calendar part yet. Restart Home Assistant first."})
+    fid = d["flow_id"]
+    st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"next_step_id": "mirror"})
+    st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"name": name, "mirror_entity": src})
+    if not isinstance(d, dict) or d.get("type") != "create_entry":
+        if isinstance(d, dict) and d.get("type") == "form":
+            await ha("DELETE", "/config/config_entries/flow/" + fid)
+        return web.json_response({"ok": False, "error": err_text(d) or "Couldn't make the copy. Restart Home Assistant and try again."})
+    entry_id, ent = d.get("result"), None
+    try:
+        for r in await ws_call({"type": "config/entity_registry/list"}) or []:
+            if r.get("config_entry_id") == entry_id and r["entity_id"].startswith("calendar."):
+                ent = r["entity_id"]
+    except Exception:  # noqa: BLE001
+        log.exception("could not look up the new copy")
+    cfg = load()
+    c = cfg["calendars"][src]
+    c["enabled"] = True
+    c["mirror"] = {"entry_id": entry_id, "entity": ent}
+    save(cfg)
+    await ha("DELETE", "/states/" + sensor_id(src))
+    try:
+        await refresh_all()
+    except Exception:  # noqa: BLE001
+        log.exception("refresh after mirroring failed")
+    return web.json_response({"ok": True, "entity": ent, "title": name})
+
+
+async def post_mirror_remove(request):
+    b = await request.json()
+    src = str(b.get("entity") or "")
+    cfg = load()
+    m = ((cfg.get("calendars") or {}).get(src) or {}).get("mirror")
+    if not m:
+        return web.json_response({"ok": False, "error": "There is no copy of that calendar."})
+    st, d = await ha("DELETE", "/config/config_entries/entry/" + str(m.get("entry_id")))
+    if st != 200:
+        return web.json_response({"ok": False, "error": err_text(d)})
+    cfg["calendars"][src].pop("mirror", None)
+    save(cfg)
+    await refresh_all()
+    return web.json_response({"ok": True})
+
+
+async def post_original(request):
+    """After a copy is made: hide the original from Home Assistant's screens, or delete it."""
+    b = await request.json()
+    src, action = str(b.get("entity") or ""), b.get("action")
+    if action == "hide":
+        r = await ws_call({"type": "config/entity_registry/update", "entity_id": src, "hidden_by": "user"})
+        return web.json_response({"ok": r is not None, "error": "" if r is not None else "Couldn't hide it. Hide it in Settings > Entities."})
+    if action == "delete":
+        entry_id = None
+        for r in await ws_call({"type": "config/entity_registry/list"}) or []:
+            if r.get("entity_id") == src:
+                entry_id = r.get("config_entry_id")
+        if not entry_id:
+            return web.json_response({"ok": False, "error": "That calendar isn't set up through an integration, so it can't be deleted from here."})
+        st, d = await ha("DELETE", "/config/config_entries/entry/" + entry_id)
+        return web.json_response({"ok": st == 200, "error": err_text(d) if st != 200 else ""})
+    return web.json_response({"ok": False, "error": "Unknown action."})
+
+
 async def post_restart(request):
     st, d = await ha("POST", "/services/homeassistant/restart", {})
     return web.json_response({"ok": st in (200, 201)})
@@ -453,12 +546,14 @@ async def get_state(request):
     st, states = await ha("GET", "/states")
     cals = [{"entity": s["entity_id"], "name": (s.get("attributes") or {}).get("friendly_name") or s["entity_id"],
              "message": (s.get("attributes") or {}).get("message") or ""} for s in states or [] if s["entity_id"].startswith("calendar.")]
+    cals = [c for c in cals if c["entity"] not in state.get("hidden", [])]
     cals.sort(key=lambda c: c["name"].lower())
     saved = cfg.get("calendars") or {}
     for c in cals:
         c["cfg"] = saved.get(c["entity"]) or {"enabled": False, "kind": "plain", "people": []}
         c["sensor"] = sensor_id(c["entity"])
         c["live"] = c["entity"] in state.get("live", [])
+        c["mirror"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("entity")
     return web.json_response({"calendars": cals, "kinds": KINDS, "last": state["last"], "errors": state["errors"], "tz": state["tz"]})
 
 
@@ -496,8 +591,9 @@ async def post_calendar(request):
     else:
         await ha("DELETE", "/states/" + sensor_id(ent))
         try:
-            write_rules(cfg, await live_entities())
-            await ha("POST", "/services/homeassistant/update_entity", {"entity_id": state.get("live", [])})
+            sv, every, _ = await served(cfg)
+            write_rules(cfg, sv)
+            await ha("POST", "/services/homeassistant/update_entity", {"entity_id": every})
         except Exception:  # noqa: BLE001
             pass
     return web.json_response({"ok": not err, "error": err})
@@ -547,6 +643,9 @@ def make_app():
     app.router.add_post("/api/link/remove", post_link_remove)
     app.router.add_get("/api/link/options", get_link_options)
     app.router.add_post("/api/link/interval", post_link_interval)
+    app.router.add_post("/api/mirror", post_mirror)
+    app.router.add_post("/api/mirror/remove", post_mirror_remove)
+    app.router.add_post("/api/original", post_original)
     app.router.add_post("/api/restart", post_restart)
     app.on_startup.append(start)
     return app

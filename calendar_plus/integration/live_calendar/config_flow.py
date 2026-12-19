@@ -21,6 +21,8 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    EntitySelector,
+    EntitySelectorConfig,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -37,6 +39,7 @@ from .api import (
     normalize_url,
 )
 from .const import (
+    CONF_MIRROR_ENTITY,
     CONF_PASSWORD,
     CONF_SCAN_INTERVAL,
     CONF_SOURCE,
@@ -50,6 +53,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
     SOURCE_CALDAV,
     SOURCE_ICS,
+    SOURCE_MIRROR,
 )
 from .coordinator import InvalidCalendar, parse_ics_texts
 from .util import build_source, get_webhook_url, make_auth
@@ -112,7 +116,34 @@ class LiveCalendarConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Choose the kind of calendar source."""
-        return self.async_show_menu(step_id="user", menu_options=["caldav", "ics"])
+        return self.async_show_menu(step_id="user", menu_options=["caldav", "ics", "mirror"])
+
+    # -- A copy of another Home Assistant calendar (Calendar Plus) --------
+
+    async def async_step_mirror(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            source = user_input[CONF_MIRROR_ENTITY]
+            await self.async_set_unique_id(f"mirror:{source}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title=user_input[CONF_NAME],
+                data={CONF_SOURCE: SOURCE_MIRROR, CONF_MIRROR_ENTITY: source},
+            )
+        return self.async_show_form(
+            step_id="mirror",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_NAME): str,
+                    vol.Required(CONF_MIRROR_ENTITY): EntitySelector(
+                        EntitySelectorConfig(domain="calendar")
+                    ),
+                }
+            ),
+            errors=errors,
+        )
 
     # -- ICS URL ---------------------------------------------------------
 
@@ -277,8 +308,8 @@ class LiveCalendarOptionsFlow(OptionsFlow):
                 }
             ),
             description_placeholders={
-                "webhook_url": get_webhook_url(
-                    self.hass, self.config_entry.data[CONF_WEBHOOK_ID]
-                )
+                "webhook_url": get_webhook_url(self.hass, self.config_entry.data[CONF_WEBHOOK_ID])
+                if CONF_WEBHOOK_ID in self.config_entry.data
+                else "(a mirror calendar has no push URL)"
             },
         )
