@@ -837,7 +837,7 @@ async function loadLinks() {
   LINKS = await api("links");
   const rb = $("#restartbox");
   rb.hidden = !LINKS.needs_restart;
-  $("#restarttxt").textContent = "Calendar Plus just installed the calendar part into Home Assistant. Restart Home Assistant once so it loads, then come back here and add your link.";
+  $("#restarttxt").textContent = LINKS.update ? "Calendar Plus updated the calendar part. Restart Home Assistant once so the new version loads (until then the ages won't show in your calendars)." : "Calendar Plus just installed the calendar part into Home Assistant. Restart Home Assistant once so it loads, then come back here and add your link.";
   drawLinks();
 }
 function drawLinks() {

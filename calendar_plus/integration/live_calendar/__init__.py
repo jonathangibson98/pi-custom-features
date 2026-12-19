@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 
 from aiohttp import web
@@ -23,8 +24,21 @@ PLATFORMS: list[Platform] = [Platform.CALENDAR]
 type LiveCalendarConfigEntry = ConfigEntry[LiveCalendarCoordinator]
 
 
+def _note_loaded(hass: HomeAssistant) -> None:
+    """Tell the Calendar Plus add-on which version of this code Home Assistant actually loaded."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        with open(os.path.join(here, ".calendar_plus"), encoding="utf-8") as fh:
+            ver = fh.read().strip()
+        with open(hass.config.path(".calendar_plus_loaded"), "w", encoding="utf-8") as fh:
+            fh.write(ver)
+    except OSError:
+        pass  # not installed by Calendar Plus (HACS copy): nothing to report
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: LiveCalendarConfigEntry) -> bool:
     """Set up Live Calendar from a config entry."""
+    await hass.async_add_executor_job(_note_loaded, hass)
     coordinator = LiveCalendarCoordinator(hass, entry, build_source(hass, dict(entry.data)))
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator

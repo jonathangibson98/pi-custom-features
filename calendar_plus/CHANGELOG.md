@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 - 2026-12-18
+
+- The "Restart Home Assistant" box now also shows after an update, whenever Home Assistant is still running an older copy of the calendar part. (After 0.3.0 the ages didn't show in the calendar until Home Assistant restarted, and nothing said so.)
+
 ## 0.3.0 - 2026-12-18
 
 - **The extra info now lives in the calendar itself**, not in a sensor, for calendars added with a link here. The Calendar panel shows `Gabi's Birthday (turns 28)`, the event description has the details, and the calendar entity gets `turning_age`, `current_age`, `years`, `days_until`, `text`, `today_text`, `upcoming` and `missing_years` attributes. Old sensors for those calendars are removed. Calendars from other integrations still get a sensor, because they can't be changed from outside.

@@ -24,6 +24,7 @@ HA = os.environ.get("CP_HA", "http://supervisor/core/api")
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 WS = os.environ.get("CP_WS", "ws://supervisor/core/websocket")
 STORE = os.environ.get("CP_STORE", "/data/calendar_plus.json")
+LOADED = os.environ.get("CP_LOADED", "/homeassistant/.calendar_plus_loaded")
 RULES = os.environ.get("CP_RULES", "/homeassistant/calendar_plus_rules.json")
 SRC_INT = os.environ.get("CP_INT_SRC", os.path.join(os.path.dirname(os.path.abspath(__file__)), "integration", "live_calendar"))
 DST_INT = os.environ.get("CP_INT_DST", "/homeassistant/custom_components/live_calendar")
@@ -385,7 +386,17 @@ async def get_links(request):
             pass
         for e in d if isinstance(d, list) else []:
             entries.append({"entry_id": e["entry_id"], "title": e.get("title"), "state": e.get("state"), "entity": ents.get(e["entry_id"], "")})
-    return web.json_response({"ready": ready, "note": state["int_note"], "needs_restart": state.get("needs_restart", False) and not ready, "entries": entries})
+    stale = False
+    try:  # the add-on put newer files on disk than the ones Home Assistant has loaded
+        want = open(os.path.join(DST_INT, ".calendar_plus")).read().strip()
+        try:
+            loaded = open(LOADED).read().strip()
+        except OSError:
+            loaded = ""
+        stale = bool(want) and loaded != want
+    except OSError:
+        pass
+    return web.json_response({"ready": ready, "note": state["int_note"], "needs_restart": (state.get("needs_restart", False) and not ready) or (ready and stale), "update": bool(ready and stale), "entries": entries})
 
 
 async def post_link_remove(request):
