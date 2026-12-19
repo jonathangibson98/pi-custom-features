@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 - 2026-12-19
+
+- **Fix:** the calendar links list and the page failed to load ("Waiting for Home Assistant…") after making a copy, because Home Assistant gives the new entry back as a description instead of a plain id. Copies now save the right id, and copies made by older versions repair themselves.
+- Older copies (which read straight from the original) get a **Move its events into their own calendar** button.
+
 ## 0.5.0 - 2026-12-19
 
 - **A copy now has its own calendar.** Making a copy creates a new Local Calendar (hidden, named like "Our Anniversary Plus (events)") and copies every event into it. Calendars that are already local are copied file-for-file, so repeating events (yearly anniversaries) and their ids stay intact; other calendars like Holidays get their recent and coming events added one by one. The Plus calendar reads from that new one, so you can **hide or delete the original and nothing is lost**.
