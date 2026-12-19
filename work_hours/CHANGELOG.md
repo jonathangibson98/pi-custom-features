@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.16.1 - 2026-12-18
+
+- **The page no longer scrolls sideways on a phone.** Only up and down now.
+
 ## 1.16.0
 
 Work Hours now lives inside **Personalized Info** (the Work tab). This version saves a copy of all your data to `/share/personalized_info_import/work_hours` every time it starts and every 10 minutes, so Personalized Info can pick it up with nothing to redo: same people, zones, schedules, days off, history and the same Home Assistant entities. Update this add-on, let it start, then update Personalized Info. When everything looks right in the Work tab you can uninstall this add-on.

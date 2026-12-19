@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1 - 2026-12-18
+
+- **The page no longer scrolls sideways on a phone.** Only up and down now.
+
 ## 1.10.0
 
 Release Tracker now lives inside **Personalized Info** (the Releases tab). This version saves a copy of everything it keeps (your tracked list, settings and API keys) to `/share/personalized_info_import/release_tracker` every time it starts and every 10 minutes, so Personalized Info can pick it up with nothing to redo, and the same Home Assistant sensor keeps working. Update this add-on, let it start, then update Personalized Info. When everything looks right in the Releases tab you can uninstall this add-on.

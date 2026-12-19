@@ -9,11 +9,11 @@
   .blk{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);margin:8px 0}
   .blk .blk{background:var(--bg2)}
   .blk.off{opacity:.55}
-  .bh{display:flex;align-items:center;gap:8px;padding:9px 10px;cursor:pointer}
-  .bh .ti{font-weight:650;white-space:nowrap}
-  .bh .su{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem;color:var(--dim)}
+  .bh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:9px 10px;cursor:pointer}
+  .bh .ti{font-weight:650;min-width:0;flex:1 1 140px;overflow-wrap:anywhere}
+  .bh .su{flex:1 1 100%;order:3;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem;color:var(--dim)}
   .bh .arrow{width:14px;color:var(--dim);flex:none}
-  .bh .ctl{display:flex;gap:2px;flex:none}
+  .bh .ctl{display:flex;gap:2px;flex:none;margin-left:auto}
   .bh .ctl .btn{padding:4px 8px;font-size:.8rem}
   .bb{padding:4px 12px 12px;border-top:1px solid var(--line)}
   .fld{margin-top:10px}
@@ -45,9 +45,9 @@
   .sec>h2{display:flex;align-items:baseline;gap:8px}
   .sec>h2 small{color:var(--dim);font-weight:400;font-size:.82rem}
 </style>
-<!-- ha-mobile v1.0.0: copied from .shared/ha-mobile.css, edit it there -->
+<!-- ha-mobile v1.1.0: copied from .shared/ha-mobile.css, edit it there -->
 <style id="ha-mobile">
-/* HA Mobile v1.0.0
+/* HA Mobile v1.1.0
  * Shared phone fixes for every add-on page, tuned for the Home Assistant iPhone app.
  * Copied into each page by .shared/sync_mobile.py: edit it here, then run .shared/sync.sh.
  * Rules use :where() (no specificity), so a page's own styles always win; only the
@@ -64,7 +64,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   /* iOS zooms the whole page into any text field under 16px; this stops it */
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=button]):not([type=submit]),
   select,textarea{font-size:16px!important}
-  :where(body){overflow-x:hidden}
+  /* the page never scrolls sideways: only up and down (and pinch) */
+  html,body{max-width:100%;overflow-x:hidden}
+  html{touch-action:pan-y pinch-zoom}
   /* wide tables scroll sideways instead of stretching the page */
   :where(table){display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
   /* rows of tabs scroll sideways instead of getting cut off */
@@ -739,8 +741,9 @@ window.__hbAddon = "ai_builder";
   <div id="pick">
     <div class="row" style="margin-bottom:10px">
       <div class="seg" id="kindseg"><button data-k="automation" class="on">Automations</button><button data-k="script">Scripts</button></div>
-      <input id="filter" type="text" placeholder="Search…" style="flex:1;min-width:160px">
+      <input id="filter" type="text" placeholder="Search…" style="flex:1;min-width:120px"><button class="btn primary" id="newbtn"></button>
     </div>
+    <div id="newbox" hidden></div>
     <div id="items"><p class="dim">Loading…</p></div>
   </div>
 

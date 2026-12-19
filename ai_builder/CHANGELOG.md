@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.31.1 - 2026-12-18
+
+- **Make new automations and scripts in the Editor.** Tap "New automation" or "New script", give it a name, then add triggers, conditions and steps with the pickers and press Save.
+- **The page no longer scrolls sideways on a phone.** The buttons on each Editor card wrap instead of running off the screen, and every page in every add-on is now locked to up and down scrolling.
+
 ## 3.31.0 - 2026-12-18
 
 - **New Editor tab.** Pick any automation or script and edit every trigger, condition and step with pickers: entity, area and device search, service fields, durations, and nested if/then/else, choose, repeat and parallel. Works with the classic and the newer trigger and condition formats. Each card can also be edited as YAML, steps can be reordered, copied or switched off, and the last 8 saved versions can be brought back.

@@ -555,6 +555,9 @@ async function openItem(it) {
   const r = await api("editor/load?kind=" + encodeURIComponent(it.kind) + "&id=" + encodeURIComponent(it.id));
   if (!r || !r.ok) { $("#items").replaceChildren(el("p", {class: "bad"}, (r && r.error) || "I couldn't open that one."), el("button", {class: "btn", onclick: drawList}, "Back")); return; }
   S.kind = it.kind; S.cur = it; S.cfg = normalize(clone(r.config), it.kind); S.orig = clone(r.config); S.dirty = false; S.backups = r.backups || [];
+  showEditor(it);
+}
+function showEditor(it) {
   $("#pick").hidden = true; $("#ed").hidden = false; $("#bar").hidden = false;
   $("#whoami").textContent = (it.kind === "script" ? "Script: " : "Automation: ") + it.name;
   $("#save").disabled = true; $("#dirty").hidden = true; $("#savemsg").textContent = "";
@@ -565,10 +568,34 @@ async function openItem(it) {
   window.scrollTo(0, 0);
 }
 function drawList() {
+  $("#newbtn").textContent = S.kind === "script" ? "＋ New script" : "＋ New automation";
   const q = $("#filter").value.trim().toLowerCase();
   const rows = S.list.filter(x => x.kind === S.kind && (!q || (x.name + " " + x.id).toLowerCase().includes(q)));
   $("#items").replaceChildren(...(rows.length ? rows.map(x => el("div", {class: "itemrow", onclick: () => openItem(x)}, el("div", {class: "grow"}, el("b", {}, x.name), el("span", {class: "dim small mono"}, x.kind === "script" ? "script." + x.id : x.id)), el("span", {class: "dim"}, "›")))
     : [el("p", {class: "dim"}, S.list.length ? "Nothing matches." : "Loading…")]));
+}
+function newItem() {
+  const box = $("#newbox"), isS = S.kind === "script";
+  if (!box.hidden) { box.hidden = true; return; }
+  const name = el("input", {type: "text", placeholder: isS ? "Name of the new script" : "Name of the new automation", "data-nd": "1"});
+  const go = () => {
+    const nameT = name.value.trim();
+    if (!nameT) { name.focus(); return; }
+    let id;
+    if (isS) {
+      const base = nameT.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "script";
+      id = base; let n = 2;
+      while (S.list.some(x => x.kind === "script" && x.id === id)) id = base + "_" + n++;
+    } else id = String(Date.now());
+    const cfg = isS ? {alias: nameT, mode: "single", sequence: []} : {alias: nameT, description: "", mode: "single", triggers: [], conditions: [], actions: []};
+    S.cur = {kind: S.kind, id, name: nameT, isNew: true}; S.cfg = normalize(cfg, S.kind); S.orig = clone(S.cfg); S.backups = [];
+    box.hidden = true; name.value = "";
+    showEditor(S.cur); touch();
+    $("#savemsg").className = "small dim"; $("#savemsg").textContent = "New " + S.kind + ". Add " + (isS ? "steps" : "a trigger and an action") + ", then press Save.";
+  };
+  name.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+  box.replaceChildren(el("div", {class: "card"}, el("div", {class: "ch"}, el("h2", {}, "New " + S.kind)), F("Name", name), el("div", {class: "row"}, el("button", {class: "btn primary", onclick: go}, "Create"), el("button", {class: "btn quiet", onclick: () => { box.hidden = true; }}, "Cancel"))));
+  box.hidden = false; name.focus();
 }
 function leave() {
   if (S.dirty && !confirm("You have changes that are not saved. Leave without saving?")) return;
@@ -581,6 +608,7 @@ async function save() {
   if (!r || !r.ok) { btn.disabled = false; msg.className = "small bad"; msg.textContent = (r && r.error) || "That didn't save."; return; }
   S.dirty = false; $("#dirty").hidden = true; msg.className = "small ok"; msg.textContent = "Saved. Home Assistant is using it now.";
   S.orig = clone(S.cfg); notifyChanged("editor");
+  if (S.cur.isNew) { S.cur.isNew = false; S.cur.name = S.cfg.alias || S.cur.name; S.list.push(S.cur); S.list.sort((a, b) => a.name.localeCompare(b.name)); $("#whoami").textContent = (S.kind === "script" ? "Script: " : "Automation: ") + S.cur.name; }
   const l = await api("editor/load?kind=" + S.kind + "&id=" + encodeURIComponent(S.cur.id));
   if (l && l.ok) { S.backups = l.backups || []; const v = $("#versions"); v.replaceChildren(el("option", {value: ""}, "Earlier versions…"), S.backups.map((b, i) => el("option", {value: i}, "Before the save on " + b.t))); v.hidden = !S.backups.length; }
 }
@@ -594,8 +622,9 @@ function wholeYaml() {
   $("#body").replaceChildren(box);
 }
 
-$("#kindseg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.kind = b.dataset.k; $$("#kindseg button").forEach(x => x.classList.toggle("on", x === b)); drawList(); });
+$("#kindseg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.kind = b.dataset.k; $("#newbox").hidden = true; $$("#kindseg button").forEach(x => x.classList.toggle("on", x === b)); drawList(); });
 $("#filter").addEventListener("input", drawList);
+$("#newbtn").addEventListener("click", newItem);
 $("#back").addEventListener("click", leave);
 $("#save").addEventListener("click", save);
 $("#undo").addEventListener("click", () => { if (!S.dirty || confirm("Throw away what you changed since the last save?")) { S.cfg = normalize(clone(S.orig), S.kind); S.dirty = false; $("#dirty").hidden = true; $("#save").disabled = true; drawEditor(); } });
