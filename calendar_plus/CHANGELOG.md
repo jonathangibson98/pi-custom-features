@@ -2,6 +2,7 @@
 
 ## 0.4.1 - 2026-12-18
 
+- Fixed: making a copy before Home Assistant was restarted crashed with a confusing "string did not match the expected pattern" error. It now says to restart Home Assistant first.
 - **Rename a calendar.** Open **Settings** on any calendar link (or look at a copy's card) and there is now a Name box. Saving it changes the calendar's name in Home Assistant (the calendar panel, dashboards, the device). The entity id, like `calendar.our_calendar`, stays the same so your automations keep working.
 
 ## 0.4.0 - 2026-12-18
