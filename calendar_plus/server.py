@@ -6,13 +6,15 @@ themselves after Home Assistant restarts.
 """
 import asyncio
 import datetime as dt
+import hashlib
 import json
 import logging
 import os
 import re
+import shutil
 from zoneinfo import ZoneInfo
 
-from aiohttp import ClientSession, ClientTimeout, web
+from aiohttp import ClientSession, ClientTimeout, WSMsgType, web
 
 log = logging.getLogger("calendar_plus")
 logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -20,7 +22,11 @@ logging.basicConfig(level=logging.INFO, format="%(message)s")
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 HA = os.environ.get("CP_HA", "http://supervisor/core/api")
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
+WS = os.environ.get("CP_WS", "ws://supervisor/core/websocket")
 STORE = os.environ.get("CP_STORE", "/data/calendar_plus.json")
+SRC_INT = os.environ.get("CP_INT_SRC", os.path.join(os.path.dirname(os.path.abspath(__file__)), "integration", "live_calendar"))
+DST_INT = os.environ.get("CP_INT_DST", "/homeassistant/custom_components/live_calendar")
+DOMAIN = "live_calendar"
 
 try:
     with open("/data/options.json") as f:
@@ -32,7 +38,7 @@ UPCOMING = int(OPTS.get("upcoming_count") or 10)
 EVERY = max(1, int(OPTS.get("refresh_minutes") or 5)) * 60
 
 KINDS = {"birthday": "Birthday (how old they are turning)", "anniversary": "Anniversary (how many years)", "plain": "Just add days until and a sentence"}
-state = {"tz": "UTC", "last": "", "errors": {}}
+state = {"tz": "UTC", "last": "", "errors": {}, "int_note": "", "flows": {}}
 _lock = asyncio.Lock()
 
 
@@ -268,6 +274,229 @@ async def loop():
         await asyncio.sleep(EVERY)
 
 
+
+# ---------- the bundled Live Calendar integration ----------
+def tree_hash(path):
+    h = hashlib.sha256()
+    for root, dirs, files in os.walk(path):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        for f in sorted(files):
+            if f.startswith("."):
+                continue
+            p = os.path.join(root, f)
+            h.update(os.path.relpath(p, path).encode())
+            with open(p, "rb") as fh:
+                h.update(fh.read())
+    return h.hexdigest()[:16]
+
+
+def install_integration():
+    """Put the bundled Live Calendar integration into /config/custom_components (only ours, never a copy from HACS)."""
+    if not os.path.isdir(SRC_INT):
+        state["int_note"] = "The bundled integration is missing from this add-on build."
+        return False
+    marker = os.path.join(DST_INT, ".calendar_plus")
+    want = tree_hash(SRC_INT)
+    try:
+        if os.path.isdir(DST_INT) and not os.path.exists(marker):
+            state["int_note"] = "foreign"  # installed another way (HACS or by hand); left alone
+            return False
+        if os.path.exists(marker) and open(marker).read().strip() == want:
+            return False
+        if os.path.isdir(DST_INT):
+            shutil.rmtree(DST_INT)
+        os.makedirs(os.path.dirname(DST_INT), exist_ok=True)
+        shutil.copytree(SRC_INT, DST_INT, ignore=shutil.ignore_patterns("__pycache__"))
+        with open(marker, "w") as f:
+            f.write(want)
+        log.info("Installed the Live Calendar integration. Home Assistant needs a restart to load it.")
+        return True
+    except OSError as e:
+        state["int_note"] = f"Couldn't write to the Home Assistant config folder: {e}"
+        log.warning(state["int_note"])
+        return False
+
+
+async def ws_call(msg):
+    async with ClientSession(timeout=ClientTimeout(total=20)) as s:
+        async with s.ws_connect(WS) as ws:
+            await ws.receive_json()
+            await ws.send_json({"type": "auth", "access_token": TOKEN})
+            if (await ws.receive_json()).get("type") != "auth_ok":
+                raise RuntimeError("Home Assistant auth failed")
+            msg["id"] = 1
+            await ws.send_json(msg)
+            while True:
+                m = await ws.receive()
+                if m.type != WSMsgType.TEXT:
+                    raise RuntimeError("Websocket closed early")
+                d = json.loads(m.data)
+                if d.get("id") == 1:
+                    return d.get("result") if d.get("success") else None
+
+
+async def start_flow(handler):
+    st, d = await ha("POST", "/config/config_entries/flow", {"handler": handler, "show_advanced_options": False})
+    return st, d
+
+
+async def integration_ready():
+    st, d = await start_flow(DOMAIN)
+    if st == 200 and isinstance(d, dict) and d.get("flow_id"):
+        await ha("DELETE", "/config/config_entries/flow/" + d["flow_id"])
+        return True
+    return False
+
+
+def err_text(d):
+    if isinstance(d, dict):
+        e = d.get("errors") or {}
+        if e:
+            m = {"cannot_connect": "Couldn't reach that address.", "invalid_auth": "The username or password was refused.", "invalid_calendar": "That address doesn't hold a calendar.", "no_calendars": "No calendars found on that server.", "unknown": "Something unexpected went wrong. Check the Log tab."}
+            return m.get(e.get("base"), str(e))
+        if d.get("reason") == "already_configured":
+            return "That calendar is already linked."
+        if d.get("message"):
+            return str(d["message"])
+    return "Home Assistant didn't accept that."
+
+
+async def finish_link(entry_id, kind, enable):
+    """After a calendar is linked: find its entity and turn Calendar Plus on for it."""
+    ent = None
+    try:
+        reg = await ws_call({"type": "config/entity_registry/list"}) or []
+        for r in reg:
+            if r.get("config_entry_id") == entry_id and r["entity_id"].startswith("calendar."):
+                ent = r["entity_id"]
+                break
+    except Exception:  # noqa: BLE001
+        log.exception("could not look up the new calendar entity")
+    if ent and enable:
+        cfg = load()
+        c = cfg.setdefault("calendars", {}).setdefault(ent, {"enabled": False, "kind": "plain", "people": []})
+        c["enabled"] = True
+        c["linked"] = entry_id
+        if kind in KINDS:
+            c["kind"] = kind
+        save(cfg)
+        try:
+            await refresh_all()
+        except Exception:  # noqa: BLE001
+            log.exception("refresh after linking failed")
+    return ent
+
+
+async def post_link(request):
+    b = await request.json()
+    source = "caldav" if b.get("source") == "caldav" else "ics"
+    url = str(b.get("url") or "").strip()
+    if not url:
+        return web.json_response({"ok": False, "error": "Paste the calendar link first."})
+    name = str(b.get("name") or "").strip() or "My calendar"
+    st, d = await start_flow(DOMAIN)
+    if st != 200 or not isinstance(d, dict) or not d.get("flow_id"):
+        return web.json_response({"ok": False, "error": "Home Assistant hasn't loaded the integration yet. Restart Home Assistant first."})
+    fid = d["flow_id"]
+    st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"next_step_id": source})
+    user, pw = str(b.get("username") or "").strip(), str(b.get("password") or "")
+    data = {"url": url, "verify_ssl": bool(b.get("verify_ssl", True))}
+    if source == "ics":
+        data["name"] = name
+    if user:
+        data["username"] = user
+    if pw:
+        data["password"] = pw
+    st, d = await ha("POST", "/config/config_entries/flow/" + fid, data)
+    if not isinstance(d, dict):
+        return web.json_response({"ok": False, "error": err_text(d)})
+    if d.get("type") == "form" and d.get("step_id") == "pick":
+        sel = (((d.get("data_schema") or [{}])[0]).get("selector") or {}).get("select") or {}
+        opts = [{"value": o.get("value"), "label": o.get("label")} if isinstance(o, dict) else {"value": o, "label": o} for o in sel.get("options") or []]
+        state["flows"][fid] = {"kind": b.get("kind") or "plain"}
+        return web.json_response({"ok": True, "pick": opts, "flow_id": fid})
+    if d.get("type") == "create_entry":
+        ent = await finish_link(d.get("result"), b.get("kind") or "plain", True)
+        return web.json_response({"ok": True, "entity": ent, "title": d.get("title")})
+    if d.get("type") == "form":
+        await ha("DELETE", "/config/config_entries/flow/" + fid)
+    return web.json_response({"ok": False, "error": err_text(d)})
+
+
+async def post_link_pick(request):
+    b = await request.json()
+    fid = str(b.get("flow_id") or "")
+    info = state["flows"].pop(fid, None)
+    if info is None:
+        return web.json_response({"ok": False, "error": "That step expired. Start again."})
+    st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"calendar": b.get("calendar")})
+    if isinstance(d, dict) and d.get("type") == "create_entry":
+        ent = await finish_link(d.get("result"), info["kind"], True)
+        return web.json_response({"ok": True, "entity": ent, "title": d.get("title")})
+    return web.json_response({"ok": False, "error": err_text(d)})
+
+
+async def get_links(request):
+    ready = await integration_ready()
+    entries = []
+    if ready or state["int_note"] == "foreign":
+        st, d = await ha("GET", "/config/config_entries/entry?domain=" + DOMAIN)
+        ents = {}
+        try:
+            for r in await ws_call({"type": "config/entity_registry/list"}) or []:
+                if r.get("platform") == DOMAIN:
+                    ents[r.get("config_entry_id")] = r["entity_id"]
+        except Exception:  # noqa: BLE001
+            pass
+        for e in d if isinstance(d, list) else []:
+            entries.append({"entry_id": e["entry_id"], "title": e.get("title"), "state": e.get("state"), "entity": ents.get(e["entry_id"], "")})
+    return web.json_response({"ready": ready, "note": state["int_note"], "needs_restart": state.get("needs_restart", False) and not ready, "entries": entries})
+
+
+async def post_link_remove(request):
+    b = await request.json()
+    eid = str(b.get("entry_id") or "")
+    st, d = await ha("DELETE", "/config/config_entries/entry/" + eid)
+    if st != 200:
+        return web.json_response({"ok": False, "error": err_text(d)})
+    cfg = load()
+    for ent in [k for k, v in (cfg.get("calendars") or {}).items() if v.get("linked") == eid]:
+        await ha("DELETE", "/states/" + sensor_id(ent))
+    return web.json_response({"ok": True})
+
+
+async def get_link_options(request):
+    """Push URL and check interval live in the integration's own options flow; read them and close it again."""
+    eid = request.query.get("entry_id", "")
+    st, d = await ha("POST", "/config/config_entries/options/flow", {"handler": eid})
+    if not isinstance(d, dict) or not d.get("flow_id"):
+        return web.json_response({"ok": False, "error": "Couldn't read the settings."})
+    await ha("DELETE", "/config/config_entries/options/flow/" + d["flow_id"])
+    sch = {x.get("name"): x for x in d.get("data_schema") or []}
+    return web.json_response({"ok": True, "push_url": (d.get("description_placeholders") or {}).get("webhook_url", ""),
+                              "interval": (sch.get("scan_interval") or {}).get("default")})
+
+
+async def post_link_interval(request):
+    b = await request.json()
+    eid = str(b.get("entry_id") or "")
+    try:
+        sec = int(b.get("seconds"))
+    except (TypeError, ValueError):
+        return web.json_response({"ok": False, "error": "Type a number of seconds."})
+    if not 10 <= sec <= 3600:
+        return web.json_response({"ok": False, "error": "Pick between 10 and 3600 seconds."})
+    st, d = await ha("POST", "/config/config_entries/options/flow", {"handler": eid})
+    if not isinstance(d, dict) or not d.get("flow_id"):
+        return web.json_response({"ok": False, "error": "Couldn't open the settings."})
+    st, d = await ha("POST", "/config/config_entries/options/flow/" + d["flow_id"], {"scan_interval": sec})
+    return web.json_response({"ok": isinstance(d, dict) and d.get("type") == "create_entry", "error": err_text(d)})
+
+
+async def post_restart(request):
+    st, d = await ha("POST", "/services/homeassistant/restart", {})
+    return web.json_response({"ok": st in (200, 201)})
+
 # ---------- web ----------
 async def index(request):
     return web.FileResponse(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"))
@@ -343,6 +572,7 @@ async def post_refresh(request):
 
 
 async def start(app):
+    state["needs_restart"] = install_integration()
     try:
         st, d = await ha("GET", "/config")
         if st == 200 and d.get("time_zone"):
@@ -359,6 +589,13 @@ def make_app():
     app.router.add_post("/api/calendar", post_calendar)
     app.router.add_get("/api/preview", get_preview)
     app.router.add_post("/api/refresh", post_refresh)
+    app.router.add_get("/api/links", get_links)
+    app.router.add_post("/api/link", post_link)
+    app.router.add_post("/api/link/pick", post_link_pick)
+    app.router.add_post("/api/link/remove", post_link_remove)
+    app.router.add_get("/api/link/options", get_link_options)
+    app.router.add_post("/api/link/interval", post_link_interval)
+    app.router.add_post("/api/restart", post_restart)
     app.on_startup.append(start)
     return app
 
