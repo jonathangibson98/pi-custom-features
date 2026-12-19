@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-18
+
+- **Copies of calendars that can't be changed.** Local calendars, Holidays and other integrations' calendars can't take the extras themselves, so Calendar Plus now makes a real calendar copy of them (for example `calendar.our_anniversary_plus`) that shows the same events with the ages, years and months in the title, description and attributes. The original is never changed.
+- After making a copy it asks whether to **hide** the original (safe), keep both, or delete it. Deleting empties the copy, because the copy reads from the original, so that takes a second tap.
+- **Needs one Home Assistant restart** (the calendar part gained the copy feature).
+
 ## 0.3.2 - 2026-12-18
 
 - **Anniversaries count years and months**, like "3 years 4 months", when you give the full start date (`2022-08-19`). A year alone (`2022`) still counts whole years. New `months` and `duration` attributes; the event title and description show it too.

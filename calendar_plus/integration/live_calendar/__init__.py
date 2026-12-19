@@ -13,7 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_WEBHOOK_ID, DOMAIN, WEBHOOK_MIN_GAP
+from .const import CONF_SOURCE, CONF_WEBHOOK_ID, DOMAIN, SOURCE_MIRROR, WEBHOOK_MIN_GAP
 from .coordinator import LiveCalendarCoordinator
 from .util import build_source
 
@@ -21,7 +21,7 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.CALENDAR]
 
-type LiveCalendarConfigEntry = ConfigEntry[LiveCalendarCoordinator]
+type LiveCalendarConfigEntry = ConfigEntry[LiveCalendarCoordinator | None]
 
 
 def _note_loaded(hass: HomeAssistant) -> None:
@@ -39,6 +39,10 @@ def _note_loaded(hass: HomeAssistant) -> None:
 async def async_setup_entry(hass: HomeAssistant, entry: LiveCalendarConfigEntry) -> bool:
     """Set up Live Calendar from a config entry."""
     await hass.async_add_executor_job(_note_loaded, hass)
+    if entry.data.get(CONF_SOURCE) == SOURCE_MIRROR:  # a copy of another calendar: no downloads, no webhook
+        entry.runtime_data = None
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        return True
     coordinator = LiveCalendarCoordinator(hass, entry, build_source(hass, dict(entry.data)))
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator

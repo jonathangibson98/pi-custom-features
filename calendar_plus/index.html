@@ -720,7 +720,7 @@ window.__hbAddon = "calendar_plus";
 
 <div class="wrap">
   <h1>Calendar Plus</h1>
-  <p class="dim">Turn a calendar on, tell it what kind it is, and it adds extra info, like how old someone is turning. Calendars you add with a link get it right inside the calendar (title and attributes); other calendars get a sensor. Last update: <span id="last">…</span></p>
+  <p class="dim">Turn a calendar on, tell it what kind it is, and it adds extra info, like how old someone is turning. It goes right inside the calendar (title, description and attributes). For calendars that can't be changed, like local calendars, it makes a copy. Last update: <span id="last">…</span></p>
   <div class="row"><button class="primary" id="refresh">Update now</button><span id="msg" class="small"></span></div>
   <div class="card" id="links">
     <h2>Your calendar links</h2>
@@ -745,7 +745,14 @@ async function api(path, body) {
   } catch (e) { return {ok: false, error: "Couldn't reach the add-on: " + e.message}; }
 }
 const flash = (t, bad) => { const m = $("#msg"); m.textContent = t; m.className = "small " + (bad ? "bad" : "ok"); };
-let DATA = null; const OPEN = new Set(), SHOWN = new Set();
+let DATA = null, PROMPT = null; const OPEN = new Set(), SHOWN = new Set();
+async function makeCopy(c, msg) {
+  const r = await api("mirror", {entity: c.entity});
+  if (!r.ok) { msg.className = "small bad"; msg.textContent = r.error; return; }
+  PROMPT = {entity: c.entity, name: c.name}; SHOWN.add(c.entity); OPEN.add(c.entity);
+  flash("Made " + (r.entity || r.title) + ".");
+  await load();
+}
 
 async function load() {
   DATA = await api("state");
@@ -758,15 +765,25 @@ function draw() {
   const shown = DATA.calendars.filter(c => c.live || c.cfg.enabled || SHOWN.has(c.entity));
   const others = DATA.calendars.filter(c => !shown.includes(c));
   const add = !others.length ? null : el("div", {class: "card"}, el("h2", {}, "Add a calendar that's already in Home Assistant"),
-    el("p", {class: "dim small"}, "Local calendars, Holidays and other integrations only show up here if you add them. They get a sensor with the extra info, because they can't be changed from outside."),
+    el("p", {class: "dim small"}, "Local calendars, Holidays and other integrations can't be changed from outside, so Calendar Plus makes a copy of it (like “Our Anniversary Plus”) that shows the same events with the ages, years and months added. Nothing is changed in the original."),
     (() => {
       const sel = el("select", {}, others.map(c => el("option", {value: c.entity}, c.name + " (" + c.entity + ")")));
-      return el("div", {class: "row"}, el("div", {class: "grow"}, sel), el("button", {class: "primary", onclick: async () => {
-        const c = others.find(o => o.entity === sel.value); SHOWN.add(c.entity); OPEN.add(c.entity);
-        await post(c, {enabled: true}); draw();
-      }}, "Add"));
+      const msg = el("p", {class: "small"});
+      return el("div", {}, el("div", {class: "row"}, el("div", {class: "grow"}, sel), el("button", {class: "primary", onclick: async e => {
+        const c = others.find(o => o.entity === sel.value); e.target.disabled = true; msg.className = "small dim"; msg.textContent = "Making the copy…";
+        await makeCopy(c, msg); e.target.disabled = false;
+      }}, "Make a copy")), msg);
     })());
-  box.replaceChildren(shown.length ? el("div", {}, shown.map(card)) : el("p", {class: "dim"}, "Nothing here yet. Add a calendar link above, or add a calendar that's already in Home Assistant below."), add);
+  const ask = !PROMPT ? null : el("div", {class: "card", style: "border-color:var(--accent)"}, el("h2", {}, "Copy made. Do you want to get rid of the original?"),
+    el("p", {class: "small"}, "“" + PROMPT.name + "” (" + PROMPT.entity + ") is still there next to its copy. The copy reads its events from the original, so ", el("b", {}, "deleting the original would empty the copy"), ". Hiding it removes the double without losing anything."),
+    el("div", {class: "row"},
+      el("button", {class: "primary", onclick: async () => { const r = await api("original", {entity: PROMPT.entity, action: "hide"}); flash(r.ok ? "Hid the original." : r.error, !r.ok); PROMPT = null; load(); }}, "Hide the original"),
+      el("button", {class: "quiet", onclick: () => { PROMPT = null; draw(); }}, "Keep both"),
+      el("button", {class: "quiet", onclick: async e => {
+        if (!PROMPT.sure) { PROMPT.sure = true; e.target.textContent = "Really delete? The copy goes empty"; return; }
+        const r = await api("original", {entity: PROMPT.entity, action: "delete"}); flash(r.ok ? "Deleted the original." : r.error, !r.ok); PROMPT = null; load();
+      }}, "Delete it")));
+  box.replaceChildren(ask, shown.length ? el("div", {}, shown.map(card)) : el("p", {class: "dim"}, "Nothing here yet. Add a calendar link above, or add a calendar that's already in Home Assistant below."), add);
 }
 function card(c) {
   const cfg = c.cfg, err = DATA.errors[c.entity];
@@ -777,9 +794,13 @@ function card(c) {
   const k = el("div", {class: "card"}, head);
   if (cfg.enabled) {
     k.append(el("div", {class: "row", style: "margin-top:10px"}, el("div", {class: "grow"}, el("div", {class: "small dim"}, "What kind of calendar is it?"), kindSel)));
-    k.append(c.live
+    k.append(c.mirror
+      ? el("div", {}, el("p", {class: "small"}, "The extras are in a copy of this calendar: ", el("code", {}, c.mirror), ". Its event titles say how old they are turning (or how long), the description has the details, and it has attributes like ", el("code", {}, "turning_age"), " and ", el("code", {}, "duration"), "."),
+          el("button", {class: "quiet", onclick: async () => { const r = await api("mirror/remove", {entity: c.entity}); flash(r.ok ? "Removed the copy." : r.error, !r.ok); load(); }}, "Remove the copy"))
+      : c.live
       ? el("p", {class: "small"}, "The extras are inside this calendar: the event titles say how old they are turning, the description has the details, and ", el("code", {}, c.entity), " has attributes like ", el("code", {}, "turning_age"), ". No sensor.")
-      : el("p", {class: "small"}, "Sensor: ", el("code", {}, c.sensor), el("span", {class: "dim"}, " (calendars from other integrations can't be changed, so these get a sensor. Calendars you add with a link above get the info inside the calendar.)")));
+      : el("div", {}, el("p", {class: "small"}, "Sensor: ", el("code", {}, c.sensor), el("span", {class: "dim"}, " (this calendar can't be changed from outside)")),
+          el("button", {class: "quiet", onclick: async e => { e.target.disabled = true; const m = el("p", {class: "small dim"}, "Making the copy…"); e.target.after(m); await makeCopy(c, m); }}, "Make a copy that has the extras inside")));
     if (err) k.append(el("p", {class: "bad small"}, err));
     k.append(el("button", {class: "quiet", style: "margin-top:8px", onclick: () => { OPEN.has(c.entity) ? OPEN.delete(c.entity) : OPEN.add(c.entity); draw(); }}, OPEN.has(c.entity) ? "Hide details" : (cfg.kind === "plain" ? "Show what it makes" : "People and what it makes")));
     if (OPEN.has(c.entity)) k.append(details(c));

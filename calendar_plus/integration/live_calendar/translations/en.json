@@ -6,7 +6,8 @@
         "description": "How is your calendar available?",
         "menu_options": {
           "caldav": "CalDAV server (fastest, recommended)",
-          "ics": "ICS / webcal feed URL"
+          "ics": "ICS / webcal feed URL",
+          "mirror": "Copy of another Home Assistant calendar (Calendar Plus)"
         }
       },
       "ics": {
@@ -43,6 +44,14 @@
         "data": {
           "username": "Username",
           "password": "Password / app password"
+        }
+      },
+      "mirror": {
+        "title": "Copy of a calendar",
+        "description": "Makes a new calendar that shows another calendar's events with Calendar Plus extras (ages, years and months).",
+        "data": {
+          "name": "Name for the new calendar",
+          "mirror_entity": "Calendar to copy"
         }
       }
     },

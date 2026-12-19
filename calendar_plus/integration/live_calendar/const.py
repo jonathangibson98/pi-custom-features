@@ -7,8 +7,10 @@ DOMAIN = "live_calendar"
 CONF_SOURCE = "source"
 SOURCE_ICS = "ics"
 SOURCE_CALDAV = "caldav"
+SOURCE_MIRROR = "mirror"  # a copy of another Home Assistant calendar, with Calendar Plus extras
 
 CONF_URL = "url"
+CONF_MIRROR_ENTITY = "mirror_entity"
 CONF_USERNAME = "username"
 CONF_PASSWORD = "password"
 CONF_VERIFY_SSL = "verify_ssl"
