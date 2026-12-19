@@ -934,6 +934,117 @@ async def target_text(request):
     return web.json_response({"ok": True, "text": txt, "yaml": True})
 
 
+
+# ---------------------------------------------------------------- visual editor (automations and scripts)
+EDITOR_BACKUPS = DATA / "editor_backups.json"
+EDITOR_KINDS = ("automation", "script")
+
+
+async def editor_lookups(request):
+    """Everything the Editor's pickers need in one go: entities (with their options), services with their fields, areas, devices."""
+    app = request.app
+    st, states = await ha(app, "GET", "/states")
+    ents = []
+    for e in states if st == 200 and isinstance(states, list) else []:
+        a = e.get("attributes") or {}
+        row = {"id": e["entity_id"], "name": a.get("friendly_name") or e["entity_id"], "state": str(e.get("state", ""))[:40]}
+        opts = a.get("options")
+        if isinstance(opts, list) and opts and len(opts) <= 60:
+            row["options"] = [str(o) for o in opts]
+        if a.get("unit_of_measurement"):
+            row["unit"] = a["unit_of_measurement"]
+        ents.append(row)
+    ents.sort(key=lambda x: x["id"])
+    services = {}
+    st, svc = await ha(app, "GET", "/services")
+    for d in svc if st == 200 and isinstance(svc, list) else []:
+        for name, v in (d.get("services") or {}).items():
+            fields = {}
+            for fk, fv in ((v or {}).get("fields") or {}).items():
+                if isinstance(fv, dict) and "fields" in fv and "selector" not in fv:  # a collapsible group of fields
+                    for gk, gv in (fv.get("fields") or {}).items():
+                        fields[gk] = gv
+                else:
+                    fields[fk] = fv
+            slim = {}
+            for fk, fv in fields.items():
+                fv = fv if isinstance(fv, dict) else {}
+                slim[fk] = {"name": fv.get("name") or fk.replace("_", " "), "description": str(fv.get("description") or "")[:200],
+                            "required": bool(fv.get("required")), "example": fv.get("example"),
+                            "selector": fv.get("selector") if isinstance(fv.get("selector"), dict) else {}}
+            services[d["domain"] + "." + name] = {"name": (v or {}).get("name") or name.replace("_", " "),
+                                                  "description": str((v or {}).get("description") or "")[:240],
+                                                  "target": bool((v or {}).get("target")), "fields": slim}
+    areas, devices = [], []
+    try:
+        r = await ws_call(app, {"type": "config/area_registry/list"})
+        areas = [{"id": a["area_id"], "name": a.get("name") or a["area_id"]} for a in (r.get("result") or [])] if r.get("success") else []
+        r = await ws_call(app, {"type": "config/device_registry/list"})
+        devices = [{"id": d["id"], "name": d.get("name_by_user") or d.get("name") or d["id"]} for d in (r.get("result") or [])] if r.get("success") else []
+    except Exception:  # noqa: BLE001 - areas and devices are a bonus; typing the id still works
+        log.exception("editor: could not read areas and devices")
+    return web.json_response({"entities": ents, "services": services, "areas": sorted(areas, key=lambda x: x["name"].lower()),
+                              "devices": sorted(devices, key=lambda x: x["name"].lower())})
+
+
+async def editor_load(request):
+    kind, tid = request.query.get("kind", ""), request.query.get("id", "")
+    if kind not in EDITOR_KINDS or not tid:
+        return web.json_response({"ok": False, "error": "Pick an automation or a script."})
+    try:
+        d = await load_target(request.app, kind, tid)
+    except Exception as e:  # noqa: BLE001 - say why (for example it lives in YAML)
+        return web.json_response({"ok": False, "error": str(e)[:300]})
+    if not isinstance(d, dict):
+        return web.json_response({"ok": False, "error": "I couldn't read that one."})
+    backups = load_json(EDITOR_BACKUPS, {}).get(kind + ":" + tid, [])
+    return web.json_response({"ok": True, "config": d, "backups": [{"t": b["t"]} for b in backups]})
+
+
+async def editor_save(request):
+    app = request.app
+    b = await request.json()
+    kind, tid, cfg = b.get("kind"), str(b.get("id") or ""), b.get("config")
+    if kind not in EDITOR_KINDS or not tid or not isinstance(cfg, dict):
+        return web.json_response({"ok": False, "error": "Nothing to save."})
+    cfg = {k: v for k, v in cfg.items() if v is not None}
+    if kind == "automation":
+        cfg["id"] = tid
+        cfg.setdefault("alias", "Automation")
+        if not (cfg.get("actions") or cfg.get("action")):
+            return web.json_response({"ok": False, "error": "An automation needs at least one action."})
+    else:
+        cfg.pop("id", None)
+        cfg.setdefault("alias", tid.replace("_", " ").title())
+        if not cfg.get("sequence"):
+            return web.json_response({"ok": False, "error": "A script needs at least one step."})
+    try:  # keep what is there now, so Restore can bring it back
+        old = await load_target(app, kind, tid)
+        if isinstance(old, dict):
+            allb = load_json(EDITOR_BACKUPS, {})
+            lst = allb.setdefault(kind + ":" + tid, [])
+            lst.insert(0, {"t": time.strftime("%Y-%m-%d %H:%M:%S"), "config": old})
+            del lst[8:]
+            save_json(EDITOR_BACKUPS, allb)
+    except Exception:  # noqa: BLE001 - no backup is not a reason to refuse the save
+        log.exception("editor: could not back up before saving")
+    st, d = await ha(app, "POST", f"/config/{kind}/config/{tid}", cfg)
+    if st != 200:
+        return web.json_response({"ok": False, "error": errmsg(d)})
+    add_history({"kind": kind, "name": cfg.get("alias"), "entity": None})
+    return web.json_response({"ok": True, "name": cfg.get("alias")})
+
+
+async def editor_restore(request):
+    b = await request.json()
+    key = f"{b.get('kind')}:{b.get('id')}"
+    lst = load_json(EDITOR_BACKUPS, {}).get(key, [])
+    i = int(b.get("index") or 0)
+    if i < 0 or i >= len(lst):
+        return web.json_response({"ok": False, "error": "That earlier version is gone."})
+    return web.json_response({"ok": True, "config": lst[i]["config"]})
+
+
 # ---------------------------------------------------------------- routes
 def page(name):
     async def handler(request):
@@ -5169,6 +5280,8 @@ def main():
     app.add_routes([
         web.get("/", page("index.html")),
         web.get("/builder", page("builder.html")),
+        web.get("/editor", page("editor.html")),
+        web.get("/editor.js", asset("editor.js", "application/javascript")),
         web.get("/announcements", page("announcements.html")),
         web.get("/facts", page("facts.html")),
         web.get("/cards", page("cards.html")),
@@ -5201,6 +5314,10 @@ def main():
         web.get("/api/targets", targets),
         web.get("/api/target_text", target_text),
         web.get("/api/mine", mine),
+        web.get("/api/editor/lookups", editor_lookups),
+        web.get("/api/editor/load", editor_load),
+        web.post("/api/editor/save", editor_save),
+        web.post("/api/editor/restore", editor_restore),
         web.get("/api/made", made_route),
         web.post("/api/rename", rename_route),
         web.post("/api/convert", convert_route),

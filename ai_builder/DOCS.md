@@ -151,6 +151,12 @@ The Builder's AI is also told about your announcements and facts, so you can ask
 
 When you rename, push or save in one tab, the other tabs refresh their lists by themselves.
 
+## Editor tab
+
+Open **Editor** (under Build), choose **Automations** or **Scripts**, and tap one. Every trigger, condition and step is a card you can open: pick entities, areas and devices from search lists, pick a service and fill its fields (numbers, on/off, dropdowns come from the service itself), set waits with hours, minutes and seconds, and nest if/then/else, choose, repeat and parallel blocks. Use the arrows to reorder, the copy button to duplicate, the power button to switch a step off without deleting it, and **Edit as YAML** on any card (or **Whole thing as YAML** at the bottom) for anything the pickers don't cover. It understands both the classic format and the newer one (`zone.entered`, `lock.is_locked` and similar).
+
+Nothing changes until you tap **Save**. Saving keeps the last 8 versions, which you can load from **Earlier versions**. Only automations and scripts made in the Home Assistant editor can be saved this way; ones written in YAML files can't.
+
 ## Changing something that exists
 
 Open **Change something that already exists**, search by name or tap a filter (Automations, Scripts, Scenes, Template entities, Helpers, AppDaemon, Pyscript, Add-ons), and pick one. It lists your UI-created automations, scenes and scripts, **all your template entities** (made in Helpers, written in a YAML file, or made by this add-on), your helpers, your AppDaemon `.py` files, your pyscript files, and your local add-ons. Describe the change and the AI gets the current settings to edit. The result overwrites the original when you tap **Save changes**. Template helpers go through Home Assistant's own edit form. Templates written in YAML are read straight from your files (`templates.yaml`, `template:` in `configuration.yaml`, packages), with or without a `unique_id`. Only that entity's block is replaced (the file is backed up first, and the change is put back if Home Assistant's config check fails).
