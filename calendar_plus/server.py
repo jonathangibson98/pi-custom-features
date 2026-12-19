@@ -656,6 +656,65 @@ async def post_mirror(request):
         return web.json_response({"ok": False, "error": "Something went wrong while making the copy, so I undid it (" + str(e)[:120] + "). Check the add-on Log tab."})
 
 
+async def post_create(request):
+    """Make a brand new, empty calendar: a Local Calendar to hold the events (hidden) and a Calendar Plus calendar on top."""
+    b = await request.json()
+    name = str(b.get("name") or "").strip()
+    if not name:
+        return web.json_response({"ok": False, "error": "Type a name for the calendar."})
+    st, d = await start_flow(DOMAIN)
+    if st != 200 or not isinstance(d, dict) or not d.get("flow_id"):
+        return web.json_response({"ok": False, "error": "Home Assistant hasn't loaded the calendar part yet. Restart Home Assistant first."})
+    fid = d["flow_id"]
+    st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"next_step_id": "mirror"})
+    await ha("DELETE", "/config/config_entries/flow/" + fid)
+    if not isinstance(d, dict) or d.get("step_id") != "mirror":
+        return web.json_response({"ok": False, "error": "Home Assistant is still running the old calendar part. Restart Home Assistant once (use the Restart box at the top), then try again."})
+    created = []
+    try:
+        cfg = load()
+        await clean_orphans(name, cfg)
+        local_name = name + " (events)"
+        local_entry, err = await make_local_calendar(local_name)
+        if not local_entry:
+            return web.json_response({"ok": False, "error": err})
+        created.append(local_entry)
+        local_ent = await entity_of_entry(local_entry)
+        if not local_ent:
+            raise RuntimeError("couldn't find the new calendar")
+        st, d = await start_flow(DOMAIN)
+        fid = d["flow_id"]
+        await ha("POST", "/config/config_entries/flow/" + fid, {"next_step_id": "mirror"})
+        st, d = await ha("POST", "/config/config_entries/flow/" + fid, {"name": name, "mirror_entity": local_ent})
+        if not isinstance(d, dict) or d.get("type") != "create_entry":
+            if isinstance(d, dict) and d.get("type") == "form":
+                await ha("DELETE", "/config/config_entries/flow/" + fid)
+            raise RuntimeError(err_text(d) or "Home Assistant wouldn't make the Plus calendar")
+        entry_id = eid_of(d.get("result"))
+        created.append(entry_id)
+        ent = await entity_of_entry(entry_id)
+        cfg = load()
+        cals = cfg.setdefault("calendars", {})
+        key, n = "calendar.new_" + (slug(name) or "calendar"), 1
+        while key in cals:
+            n += 1
+            key = f"calendar.new_{slug(name) or 'calendar'}_{n}"
+        cals[key] = {"enabled": True, "kind": "plain", "people": [],
+                     "mirror": {"entry_id": entry_id, "entity": ent, "name": name, "backing": local_ent, "backing_entry": local_entry, "fresh": True}}
+        save(cfg)
+        await ws_call({"type": "config/entity_registry/update", "entity_id": local_ent, "hidden_by": "user"})
+        try:
+            await refresh_all()
+        except Exception:  # noqa: BLE001
+            log.exception("refresh after creating failed")
+        return web.json_response({"ok": True, "entity": ent, "key": key, "title": name})
+    except Exception as e:  # noqa: BLE001
+        log.exception("creating the calendar failed")
+        for eid in reversed(created):
+            await ha("DELETE", "/config/config_entries/entry/" + str(eid))
+        return web.json_response({"ok": False, "error": "Something went wrong while making the calendar, so I undid it (" + str(e)[:120] + "). Check the add-on Log tab."})
+
+
 async def copy_into_own_calendar(src, name, created):
     # 2. a new calendar of its own to hold the events
     reg = {r.get("entity_id"): r for r in await ws_call({"type": "config/entity_registry/list"}) or []}
@@ -806,6 +865,8 @@ async def post_mirror_remove(request):
     if st != 200:
         return web.json_response({"ok": False, "error": err_text(d)})
     cfg["calendars"][src].pop("mirror", None)
+    if m.get("fresh"):
+        cfg["calendars"].pop(src, None)
     save(cfg)
     if m.get("backing"):
         await ws_call({"type": "config/entity_registry/update", "entity_id": m["backing"], "hidden_by": None})
@@ -850,7 +911,7 @@ async def get_state(request):
     have = {c["entity"] for c in cals} | set(state.get("hidden", []))
     for src, m in mirrors_of(cfg).items():  # the original was deleted: the copy keeps its own card
         if src not in have and m.get("entity"):
-            cals.append({"entity": src, "name": m.get("name") or m["entity"], "message": "", "gone": True})
+            cals.append({"entity": src, "name": m.get("name") or m["entity"], "message": "", "gone": True, "fresh": bool(m.get("fresh"))})
     cals.sort(key=lambda c: c["name"].lower())
     saved = cfg.get("calendars") or {}
     for c in cals:
@@ -963,6 +1024,7 @@ def make_app():
     app.router.add_post("/api/events/add", post_event_add)
     app.router.add_post("/api/events/delete", post_event_delete)
     app.router.add_post("/api/rename", post_rename)
+    app.router.add_post("/api/create", post_create)
     app.router.add_post("/api/mirror", post_mirror)
     app.router.add_post("/api/mirror/remove", post_mirror_remove)
     app.router.add_post("/api/original", post_original)

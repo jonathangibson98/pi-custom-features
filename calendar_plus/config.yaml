@@ -1,5 +1,5 @@
 name: "Calendar Plus"
-version: "0.6.2"
+version: "0.7.0"
 slug: calendar_plus
 image: "ghcr.io/jonathangibson98/{arch}-addon-calendar_plus"
 description: "Add calendar links (ICS or CalDAV) as real calendars, and add extra info like how old someone is turning on their birthday."
