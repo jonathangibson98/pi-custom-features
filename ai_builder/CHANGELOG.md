@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.31.0 - 2026-12-18
+
+- **New Editor tab.** Pick any automation or script and edit every trigger, condition and step with pickers: entity, area and device search, service fields, durations, and nested if/then/else, choose, repeat and parallel. Works with the classic and the newer trigger and condition formats. Each card can also be edited as YAML, steps can be reordered, copied or switched off, and the last 8 saved versions can be brought back.
+
 ## 3.30.2 - 2026-12-18
 
 - **The music comes back up sooner after an announcement.** The wait for Alexa to finish is now timed at about 16 characters a second plus 3 seconds (it was 12 plus 6), and the extra pause after the speech is 2 seconds instead of 5. Push your announcements again to get it.
