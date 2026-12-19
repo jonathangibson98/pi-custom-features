@@ -141,9 +141,10 @@ META = {
         "needs": ["`person` entities with location", "MQTT (Mosquitto add-on or your own broker)"],
     },
     "calendar_plus": {
-        "tagline": "Add extra info to your calendars, like how old someone is turning on their birthday. Makes a sensor per calendar.",
+        "tagline": "Add calendar links (ICS or CalDAV) as real calendars, and add extra info like how old someone is turning on their birthday.",
         "features": [
-            "Pick any calendar in Home Assistant and turn it on",
+            "Paste a calendar link or CalDAV server and it becomes a real calendar, checked every 30 seconds (includes the Live Calendar integration)",
+            "Or pick any calendar already in Home Assistant and turn it on",
             "Birthday calendars: add each person's birth year and the sensor says how old they are turning",
             "Anniversary calendars: counts the years",
             "Reads a year or an age written in the event too, like \u201cSam (1990)\u201d or \u201c30th Birthday\u201d",
