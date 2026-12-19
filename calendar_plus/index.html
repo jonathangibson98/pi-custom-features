@@ -720,8 +720,8 @@ window.__hbAddon = "calendar_plus";
 
 <div class="wrap">
   <h1>Calendar Plus</h1>
-  <p class="dim">Turn a calendar on, tell it what kind it is, and it makes a sensor with extra info, like how old someone is turning. Last update: <span id="last">…</span></p>
-  <div class="row"><button class="primary" id="refresh">Update the sensors now</button><span id="msg" class="small"></span></div>
+  <p class="dim">Turn a calendar on, tell it what kind it is, and it adds extra info, like how old someone is turning. Calendars you add with a link get it right inside the calendar (title and attributes); other calendars get a sensor. Last update: <span id="last">…</span></p>
+  <div class="row"><button class="primary" id="refresh">Update now</button><span id="msg" class="small"></span></div>
   <div class="card" id="links">
     <h2>Your calendar links</h2>
     <p class="dim small">Paste a calendar link (an .ics or webcal address) or a CalDAV server and it becomes a real Home Assistant calendar. It checks for changes every 30 seconds and shows in the Calendar panel.</p>
@@ -736,6 +736,8 @@ window.__hbAddon = "calendar_plus";
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [a, v] of Object.entries(p)) { if (v == null || v === false) continue; if (a === "class") e.className = v; else if (a.startsWith("on")) e.addEventListener(a.slice(2), v); else if (a === "value") e.value = v; else if (a === "checked") e.checked = !!v; else e.setAttribute(a, v === true ? "" : v); } for (const c of k.flat(Infinity)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c)); return e; };
+/* replaceChildren/append print null and false as text; leave them out */
+for (const m of ["replaceChildren", "append"]) { const o = Element.prototype[m]; Element.prototype[m] = function (...a) { return o.apply(this, a.filter(x => x != null && x !== false)); }; }
 async function api(path, body) {
   try {
     const r = await fetch(new URL("api/" + path, document.baseURI), body === undefined ? {cache: "no-store"} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
@@ -765,7 +767,9 @@ function card(c) {
   const k = el("div", {class: "card"}, head);
   if (cfg.enabled) {
     k.append(el("div", {class: "row", style: "margin-top:10px"}, el("div", {class: "grow"}, el("div", {class: "small dim"}, "What kind of calendar is it?"), kindSel)));
-    k.append(el("p", {class: "small"}, "Sensor: ", el("code", {}, c.sensor)));
+    k.append(c.live
+      ? el("p", {class: "small"}, "The extras are inside this calendar: the event titles say how old they are turning, the description has the details, and ", el("code", {}, c.entity), " has attributes like ", el("code", {}, "turning_age"), ". No sensor.")
+      : el("p", {class: "small"}, "Sensor: ", el("code", {}, c.sensor), el("span", {class: "dim"}, " (calendars from other integrations can't be changed, so these get a sensor. Calendars you add with a link above get the info inside the calendar.)")));
     if (err) k.append(el("p", {class: "bad small"}, err));
     k.append(el("button", {class: "quiet", style: "margin-top:8px", onclick: () => { OPEN.has(c.entity) ? OPEN.delete(c.entity) : OPEN.add(c.entity); draw(); }}, OPEN.has(c.entity) ? "Hide details" : (cfg.kind === "plain" ? "Show what it makes" : "People and what it makes")));
     if (OPEN.has(c.entity)) k.append(details(c));
@@ -806,7 +810,7 @@ function details(c) {
   };
   if (cfg.kind !== "plain") {
     box.append(el("h2", {}, cfg.kind === "birthday" ? "Birth years" : "Start years"),
-      el("p", {class: "small dim"}, cfg.kind === "birthday" ? "Home Assistant's birthday calendar doesn't know the year. Add it here and the sensor says how old they are turning. A year written in the event, like “Sam (1990)”, or “30th Birthday”, works too." : "Add the year it started and the sensor counts the years."),
+      el("p", {class: "small dim"}, cfg.kind === "birthday" ? "Home Assistant's birthday calendar doesn't know the year. Add it here and the calendar says how old they are turning. A year written in the event, like “Sam (1990)”, or “30th Birthday”, works too." : "Add the year it started and the calendar counts the years."),
       list, seen, el("div", {class: "row", style: "margin-top:6px"}, el("button", {onclick: () => { people.push({name: "", born: "", note: ""}); rows(); }}, "＋ Add a person"),
         el("button", {class: "primary", onclick: async () => { const r = await post(c, {people}); if (r.ok) { c.cfg.people = people; showPrev(); } }}, "Save")));
     rows();
@@ -831,9 +835,9 @@ function drawLinks() {
   if (LINKS.note && LINKS.note !== "foreign") { box.replaceChildren(el("p", {class: "bad small"}, LINKS.note)); }
   else {
     const rows = (LINKS.entries || []).map(linkRow);
-    box.replaceChildren(
+    box.replaceChildren(...[
       LINKS.note === "foreign" ? el("p", {class: "small dim"}, "Live Calendar is already installed in your Home Assistant (from HACS or by hand), so Calendar Plus is leaving that copy alone. The calendars below still work. To let Calendar Plus take over, uninstall Live Calendar in HACS, restart Home Assistant, then restart this add-on.") : null,
-      ...(rows.length ? rows : [el("p", {class: "dim small"}, LINKS.ready ? "No links yet." : "Waiting for Home Assistant to load the calendar part.")]));
+      ...(rows.length ? rows : [el("p", {class: "dim small"}, LINKS.ready ? "No links yet." : "Waiting for Home Assistant to load the calendar part.")])].filter(Boolean));
   }
   const ab = $("#addbox");
   if (!LINKS.ready) { ab.replaceChildren(); return; }
