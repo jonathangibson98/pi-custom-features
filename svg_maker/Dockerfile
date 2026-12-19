@@ -10,7 +10,8 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 
 # Only accept a prebuilt vtracer wheel, so a missing wheel fails fast with a clear message
 # instead of a long Rust compile that cannot succeed here.
-RUN pip install --only-binary=vtracer aiohttp pillow vtracer
+# vtracer 1.0 removed convert_image_to_svg_py, which the tracer code calls, so stay on 0.x.
+RUN pip install --only-binary=vtracer aiohttp pillow "vtracer<1"
 
 # Fail the build (not the first conversion) if the tracer cannot run on this machine.
 RUN python -c "from PIL import Image; import vtracer; Image.new('RGB',(96,96),(200,30,30)).save('/tmp/t.png'); vtracer.convert_image_to_svg_py('/tmp/t.png','/tmp/t.svg'); print('vtracer build check OK')" \
