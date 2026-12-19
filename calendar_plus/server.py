@@ -310,6 +310,26 @@ async def ws_call(msg):
                     return d.get("result") if d.get("success") else None
 
 
+async def ws_try(msg):
+    """Like ws_call but says whether it worked. Home Assistant answers a good calendar/event/create or delete with an
+    empty result (null), so "no result" does not mean it failed. Returns (ok, error text)."""
+    async with ClientSession(timeout=ClientTimeout(total=20)) as s:
+        async with s.ws_connect(WS) as ws:
+            await ws.receive_json()
+            await ws.send_json({"type": "auth", "access_token": TOKEN})
+            if (await ws.receive_json()).get("type") != "auth_ok":
+                raise RuntimeError("Home Assistant auth failed")
+            msg["id"] = 1
+            await ws.send_json(msg)
+            while True:
+                m = await ws.receive()
+                if m.type != WSMsgType.TEXT:
+                    raise RuntimeError("Websocket closed early")
+                d = json.loads(m.data)
+                if d.get("id") == 1:
+                    return bool(d.get("success")), str((d.get("error") or {}).get("message") or "")
+
+
 async def start_flow(handler):
     st, d = await ha("POST", "/config/config_entries/flow", {"handler": handler, "show_advanced_options": False})
     return st, d
@@ -828,9 +848,9 @@ async def post_event_add(request):
         ev["rrule"] = rule
     if str(b.get("description") or "").strip():
         ev["description"] = str(b["description"]).strip()
-    r = await ws_call({"type": "calendar/event/create", "entity_id": ent, "event": ev})
-    if r is None:
-        return web.json_response({"ok": False, "error": "Home Assistant didn't accept that event."})
+    ok, why = await ws_try({"type": "calendar/event/create", "entity_id": ent, "event": ev})
+    if not ok:
+        return web.json_response({"ok": False, "error": "Home Assistant didn't accept that event" + (": " + why if why else ".")})
     await after_event_change()
     return web.json_response({"ok": True})
 
@@ -840,9 +860,9 @@ async def post_event_delete(request):
     ent, uid = str(b.get("entity") or ""), str(b.get("uid") or "")
     if not _can_edit(ent) or not uid:
         return web.json_response({"ok": False, "error": "I can't delete that one (no id)."})
-    r = await ws_call({"type": "calendar/event/delete", "entity_id": ent, "uid": uid})
-    if r is None:
-        return web.json_response({"ok": False, "error": "Home Assistant didn't delete it."})
+    ok, why = await ws_try({"type": "calendar/event/delete", "entity_id": ent, "uid": uid})
+    if not ok:
+        return web.json_response({"ok": False, "error": "Home Assistant didn't delete it" + (": " + why if why else ".")})
     await after_event_change()
     return web.json_response({"ok": True})
 

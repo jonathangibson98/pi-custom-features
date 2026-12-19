@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2 - 2026-12-19
+
+- **Fix:** "Add event" (and Delete) said "Home Assistant didn't accept that event" even though Home Assistant had saved it. Home Assistant answers a good add or delete with an empty reply, and the add-on read that as a failure. If it really fails now, the message includes Home Assistant's reason.
+
 ## 0.7.1 - 2026-12-19
 
 - **Fix:** cards for calendars that no longer exist in Home Assistant (a copy you deleted in Home Assistant, or leftovers of a failed copy) kept showing in the add-on. They're hidden now.
