@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2 - 2026-12-19
+
+- **Fix:** making a copy of a calendar you had never switched on crashed after creating the new calendars (`KeyError`), leaving half a copy behind. It works now. A copy that fails for any reason now removes everything it made, and the next try also clears leftovers from an earlier failed one.
+
 ## 0.5.1 - 2026-12-19
 
 - **Fix:** the calendar links list and the page failed to load ("Waiting for Home Assistant…") after making a copy, because Home Assistant gives the new entry back as a description instead of a plain id. Copies now save the right id, and copies made by older versions repair themselves.
