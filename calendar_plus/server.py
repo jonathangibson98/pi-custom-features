@@ -911,8 +911,15 @@ async def post_calendar(request):
 async def get_preview(request):
     ent = request.query.get("entity", "")
     c = (load().get("calendars") or {}).get(ent) or {"kind": request.query.get("kind", "plain"), "people": []}
+    read = ent
+    m = mirrors_of(load()).get(ent)
+    if m:  # a copy keeps its events in its own calendar, so the original may be gone
+        read = m.get("backing") or read
+        if read == ent and m.get("entity"):
+            st, _ = await ha("GET", "/states/" + ent)
+            read = ent if st == 200 else m["entity"]
     try:
-        evs = [e for e in await build(ent, c) if e["days_until"] >= 0]
+        evs = [e for e in await build(read, c) if e["days_until"] >= 0]
     except Exception as e:  # noqa: BLE001
         return web.json_response({"ok": False, "error": str(e)})
     names = []

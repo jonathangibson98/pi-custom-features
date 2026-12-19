@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2 - 2026-12-19
+
+- **Fix:** "Home Assistant answered 400 for calendar…" on the card of a copy whose original was deleted. The Coming up list and the people suggestions now read from the copy's own calendar.
+
 ## 0.6.1 - 2026-12-19
 
 - **Fix:** after deleting the original calendar, its copy disappeared from the add-on. The copy now keeps its own card (marked "original deleted") with the events editor, people and settings.
