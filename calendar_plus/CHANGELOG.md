@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 - 2026-12-19
+
+- **A copy now has its own calendar.** Making a copy creates a new Local Calendar (hidden, named like "Our Anniversary Plus (events)") and copies every event into it. Calendars that are already local are copied file-for-file, so repeating events (yearly anniversaries) and their ids stay intact; other calendars like Holidays get their recent and coming events added one by one. The Plus calendar reads from that new one, so you can **hide or delete the original and nothing is lost**.
+- **You can edit the copy.** Add, change or delete an event on the Plus calendar and it is saved to the new calendar. The "(turns 28)" ending and the ✦ lines are taken back off before saving.
+- **Date popup.** Birthday and start-date boxes now open a calendar popup (month and year pickers, today circled, OK/Cancel, "Just the year" and "Clear") instead of typing.
+- Removing a copy keeps the events calendar and un-hides it.
+- Making a copy before restarting Home Assistant now says to restart instead of crashing with a confusing error.
+
 ## 0.4.1 - 2026-12-18
 
 - Fixed: making a copy before Home Assistant was restarted crashed with a confusing "string did not match the expected pattern" error. It now says to restart Home Assistant first.

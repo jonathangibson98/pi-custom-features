@@ -28,6 +28,23 @@ code{background:#10131a;border:1px solid var(--line);border-radius:6px;padding:1
 .chip{display:inline-block;margin:3px 4px 3px 0;padding:4px 10px;border:1px dashed var(--accent);border-radius:99px;color:var(--accent);cursor:pointer;background:none}
 .ev{padding:7px 0;border-top:1px solid var(--line)}
 .ev b{display:block}
+.dp-back{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
+.dp{background:var(--surface);border:1px solid var(--line);border-radius:16px;width:100%;max-width:340px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.dp-head{background:var(--accent);color:#06101f;padding:14px 18px}
+.dp-head .k{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;font-weight:600;opacity:.8}
+.dp-head .v{font-size:1.7rem;font-weight:600;margin-top:10px}
+.dp-nav{display:flex;gap:6px;align-items:center;padding:10px 12px 2px}
+.dp-nav select{padding:6px 8px}
+.dp-nav .sp{flex:1}
+.dp-nav button{padding:6px 12px}
+.dp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:6px 12px 8px;text-align:center}
+.dp-grid .w{font-size:.75rem;color:var(--dim);padding:6px 0}
+.dp-grid button{border:0;background:none;border-radius:50%;aspect-ratio:1;padding:0;font-size:.95rem;min-width:0}
+.dp-grid button.t{border:1px solid var(--text)}
+.dp-grid button.s{background:var(--accent);color:#06101f;font-weight:600;border:0}
+.dp-foot{display:flex;gap:6px;justify-content:flex-end;align-items:center;padding:6px 12px 12px;flex-wrap:wrap}
+.dp-foot .grow{flex:1}
+.dateinp{cursor:pointer}
 .pill{font-size:.75rem;padding:1px 8px;border-radius:99px;background:#232838;color:var(--dim)}
 .pill.on{background:#16382a;color:var(--ok)}
 </style><!-- ha-mobile v1.1.0: copied from .shared/ha-mobile.css, edit it there -->
@@ -765,7 +782,7 @@ function draw() {
   const shown = DATA.calendars.filter(c => c.live || c.cfg.enabled || SHOWN.has(c.entity));
   const others = DATA.calendars.filter(c => !shown.includes(c));
   const add = !others.length ? null : el("div", {class: "card"}, el("h2", {}, "Add a calendar that's already in Home Assistant"),
-    el("p", {class: "dim small"}, "Local calendars, Holidays and other integrations can't be changed from outside, so Calendar Plus makes a copy of it (like “Our Anniversary Plus”) that shows the same events with the ages, years and months added. Nothing is changed in the original."),
+    el("p", {class: "dim small"}, "Local calendars, Holidays and other integrations can't be changed from outside, so Calendar Plus copies all the events into a new calendar of its own (like “Our Anniversary Plus”) with the ages, years and months added. You can edit events in the copy. The original is left alone, and you can delete it afterwards."),
     (() => {
       const sel = el("select", {}, others.map(c => el("option", {value: c.entity}, c.name + " (" + c.entity + ")")));
       const msg = el("p", {class: "small"});
@@ -775,12 +792,12 @@ function draw() {
       }}, "Make a copy")), msg);
     })());
   const ask = !PROMPT ? null : el("div", {class: "card", style: "border-color:var(--accent)"}, el("h2", {}, "Copy made. Do you want to get rid of the original?"),
-    el("p", {class: "small"}, "“" + PROMPT.name + "” (" + PROMPT.entity + ") is still there next to its copy. The copy reads its events from the original, so ", el("b", {}, "deleting the original would empty the copy"), ". Hiding it removes the double without losing anything."),
+    el("p", {class: "small"}, "“" + PROMPT.name + "” (" + PROMPT.entity + ") is still there next to its copy. All its events were copied into a calendar of their own, so ", el("b", {}, "deleting or hiding the original loses nothing"), ". Hiding keeps it but out of the way. Deleting removes it for good."),
     el("div", {class: "row"},
       el("button", {class: "primary", onclick: async () => { const r = await api("original", {entity: PROMPT.entity, action: "hide"}); flash(r.ok ? "Hid the original." : r.error, !r.ok); PROMPT = null; load(); }}, "Hide the original"),
       el("button", {class: "quiet", onclick: () => { PROMPT = null; draw(); }}, "Keep both"),
       el("button", {class: "quiet", onclick: async e => {
-        if (!PROMPT.sure) { PROMPT.sure = true; e.target.textContent = "Really delete? The copy goes empty"; return; }
+        if (!PROMPT.sure) { PROMPT.sure = true; e.target.textContent = "Really delete the original?"; return; }
         const r = await api("original", {entity: PROMPT.entity, action: "delete"}); flash(r.ok ? "Deleted the original." : r.error, !r.ok); PROMPT = null; load();
       }}, "Delete it")));
   box.replaceChildren(ask, shown.length ? el("div", {}, shown.map(card)) : el("p", {class: "dim"}, "Nothing here yet. Add a calendar link above, or add a calendar that's already in Home Assistant below."), add);
@@ -795,9 +812,9 @@ function card(c) {
   if (cfg.enabled) {
     k.append(el("div", {class: "row", style: "margin-top:10px"}, el("div", {class: "grow"}, el("div", {class: "small dim"}, "What kind of calendar is it?"), kindSel)));
     k.append(c.mirror
-      ? el("div", {}, el("p", {class: "small"}, "The extras are in a copy of this calendar: ", el("code", {}, c.mirror), ". Its event titles say how old they are turning (or how long), the description has the details, and it has attributes like ", el("code", {}, "turning_age"), " and ", el("code", {}, "duration"), "."),
+      ? el("div", {}, el("p", {class: "small"}, "The events were copied into their own calendar: ", el("code", {}, c.mirror), ". Edits you make there are saved. Its event titles say how old they are turning (or how long), the description has the details, and it has attributes like ", el("code", {}, "turning_age"), " and ", el("code", {}, "duration"), "."),
           c.mirror_entry ? nameEditor(c.mirror_entry, c.mirror_name) : null,
-          el("button", {class: "quiet", onclick: async () => { const r = await api("mirror/remove", {entity: c.entity}); flash(r.ok ? "Removed the copy." : r.error, !r.ok); load(); }}, "Remove the copy"))
+          el("button", {class: "quiet", onclick: async () => { const r = await api("mirror/remove", {entity: c.entity}); flash(r.ok ? "Removed the copy." + (r.kept ? " Your events are still in " + r.kept + "." : "") : r.error, !r.ok); load(); }}, "Remove the copy"))
       : c.live
       ? el("p", {class: "small"}, "The extras are inside this calendar: the event titles say how old they are turning, the description has the details, and ", el("code", {}, c.entity), " has attributes like ", el("code", {}, "turning_age"), ". No sensor.")
       : el("div", {}, el("p", {class: "small"}, "Sensor: ", el("code", {}, c.sensor), el("span", {class: "dim"}, " (this calendar can't be changed from outside)")),
@@ -814,6 +831,46 @@ async function post(c, extra) {
   const s = await api("state"); if (s.calendars) { DATA = s; $("#last").textContent = s.last || "not yet"; }
   return r;
 }
+function pickDate(current, title) {
+  return new Promise(resolve => {
+    const m0 = /^(\d{4})(?:-(\d{1,2})-(\d{1,2}))?$/.exec(String(current || "").trim());
+    const now = new Date();
+    let y = m0 ? +m0[1] : now.getFullYear(), mo = m0 && m0[2] ? +m0[2] - 1 : (m0 ? 0 : now.getMonth());
+    let sel = m0 && m0[2] ? {y: +m0[1], m: +m0[2] - 1, d: +m0[3]} : null;
+    const MON = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    const pad = n => String(n).padStart(2, "0");
+    const done = v => { back.remove(); resolve(v); };
+    const head = el("div", {class: "dp-head"}), grid = el("div", {class: "dp-grid"});
+    const ms = el("select", {onchange: () => { mo = +ms.value; draw(); }}, MON.map((n, i) => el("option", {value: i}, n)));
+    const ys = el("select", {onchange: () => { y = +ys.value; draw(); }});
+    for (let i = now.getFullYear() + 2; i >= 1900; i--) ys.append(el("option", {value: i}, String(i)));
+    const step = n => { mo += n; if (mo < 0) { mo = 11; y--; } if (mo > 11) { mo = 0; y++; } draw(); };
+    const draw = () => {
+      ms.value = mo; ys.value = y;
+      head.replaceChildren(el("div", {class: "k"}, title || "Select date"),
+        el("div", {class: "v"}, sel ? new Date(sel.y, sel.m, sel.d).toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric", year: "numeric"}) : "No date picked"));
+      const first = new Date(y, mo, 1).getDay(), days = new Date(y, mo + 1, 0).getDate(), cells = [];
+      "SMTWTFS".split("").forEach(w => cells.push(el("div", {class: "w"}, w)));
+      for (let i = 0; i < first; i++) cells.push(el("div"));
+      for (let d = 1; d <= days; d++) {
+        const isSel = sel && sel.y === y && sel.m === mo && sel.d === d, isToday = now.getFullYear() === y && now.getMonth() === mo && now.getDate() === d;
+        cells.push(el("button", {class: (isSel ? "s " : "") + (isToday ? "t" : ""), onclick: () => { sel = {y, m: mo, d}; draw(); }}, String(d)));
+      }
+      grid.replaceChildren(...cells);
+    };
+    const back = el("div", {class: "dp-back", onclick: e => { if (e.target === back) done(null); }},
+      el("div", {class: "dp"}, head,
+        el("div", {class: "dp-nav"}, ms, ys, el("span", {class: "sp"}), el("button", {class: "quiet", onclick: () => step(-1)}, "‹"), el("button", {class: "quiet", onclick: () => step(1)}, "›")),
+        grid,
+        el("div", {class: "dp-foot"},
+          el("button", {class: "quiet", onclick: () => done("")}, "Clear"),
+          el("button", {class: "quiet", title: "Use only the year, like 1995", onclick: () => done(String(y))}, "Just " + "the year"),
+          el("span", {class: "grow"}),
+          el("button", {class: "quiet", onclick: () => done(null)}, "Cancel"),
+          el("button", {class: "primary", onclick: () => done(sel ? sel.y + "-" + pad(sel.m + 1) + "-" + pad(sel.d) : null)}, "OK"))));
+    document.body.append(back); draw();
+  });
+}
 function details(c) {
   const cfg = c.cfg, box = el("div", {style: "margin-top:10px"});
   let people = (cfg.people || []).map(p => Object.assign({}, p));
@@ -821,7 +878,10 @@ function details(c) {
   const rows = () => {
     list.replaceChildren(...people.map((p, i) => el("div", {class: "person"},
       el("input", {placeholder: "Name (as in the event)", value: p.name, oninput: e => { p.name = e.target.value; }}),
-      el("input", {placeholder: cfg.kind === "birthday" ? "Born: 1995 or 1995-06-14" : "Started: 2022-08-19 (or just 2022)", value: p.born, oninput: e => { p.born = e.target.value; }}),
+      el("input", {class: "dateinp", readonly: true, placeholder: cfg.kind === "birthday" ? "Tap to pick the birthday" : "Tap to pick the start date", value: p.born, onclick: async e => {
+        const v = await pickDate(p.born, cfg.kind === "birthday" ? "Born" : "Started");
+        if (v !== null) { p.born = v; e.target.value = v; }
+      }}),
       el("input", {class: "note", placeholder: "Note (optional)", value: p.note, oninput: e => { p.note = e.target.value; }}),
       el("button", {class: "x quiet", title: "Remove", onclick: () => { people.splice(i, 1); rows(); chips(); }}, "✕"))));
   };
