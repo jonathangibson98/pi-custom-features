@@ -806,7 +806,7 @@ function card(c) {
   const cfg = c.cfg, err = DATA.errors[c.entity];
   const kindSel = el("select", {onchange: async e => { cfg.kind = e.target.value; await post(c, {kind: cfg.kind}); draw(); }}, Object.entries(DATA.kinds).map(([k, l]) => el("option", {value: k, selected: k === cfg.kind}, l)));
   const sw = el("input", {type: "checkbox", checked: cfg.enabled, onchange: async e => { cfg.enabled = e.target.checked; if (cfg.enabled) OPEN.add(c.entity); await post(c, {enabled: cfg.enabled}); draw(); }});
-  const head = el("div", {class: "row"}, el("div", {class: "grow"}, el("h2", {}, c.name), el("div", {class: "small dim"}, c.entity)),
+  const head = el("div", {class: "row"}, el("div", {class: "grow"}, el("h2", {}, c.name), el("div", {class: "small dim"}, c.gone ? (c.mirror || c.entity) + " · original deleted" : c.entity)),
     el("label", {class: "sw"}, sw, el("span", {class: "pill " + (cfg.enabled ? "on" : "")}, cfg.enabled ? "On" : "Off")));
   const k = el("div", {class: "card"}, head);
   if (cfg.enabled) {
