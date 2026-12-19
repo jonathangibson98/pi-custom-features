@@ -762,7 +762,7 @@ async function api(path, body) {
   } catch (e) { return {ok: false, error: "Couldn't reach the add-on: " + e.message}; }
 }
 const flash = (t, bad) => { const m = $("#msg"); m.textContent = t; m.className = "small " + (bad ? "bad" : "ok"); };
-let DATA = null, PROMPT = null; const OPEN = new Set(), SHOWN = new Set();
+let DATA = null, PROMPT = null; const EVOPEN = new Set(); const OPEN = new Set(), SHOWN = new Set();
 async function makeCopy(c, msg) {
   const r = await api("mirror", {entity: c.entity});
   if (!r.ok) { msg.className = "small bad"; msg.textContent = r.error; return; }
@@ -824,6 +824,10 @@ function card(c) {
     if (err) k.append(el("p", {class: "bad small"}, err));
     k.append(el("button", {class: "quiet", style: "margin-top:8px", onclick: () => { OPEN.has(c.entity) ? OPEN.delete(c.entity) : OPEN.add(c.entity); draw(); }}, OPEN.has(c.entity) ? "Hide details" : (cfg.kind === "plain" ? "Show what it makes" : "People and what it makes")));
     if (OPEN.has(c.entity)) k.append(details(c));
+    if (c.editable) {
+      k.append(el("button", {class: "quiet", style: "margin:8px 0 0 8px", onclick: () => { EVOPEN.has(c.entity) ? EVOPEN.delete(c.entity) : EVOPEN.add(c.entity); draw(); }}, EVOPEN.has(c.entity) ? "Hide events" : "Add or remove events"));
+      if (EVOPEN.has(c.entity)) k.append(eventsPanel(c));
+    }
   }
   return k;
 }
@@ -833,7 +837,7 @@ async function post(c, extra) {
   const s = await api("state"); if (s.calendars) { DATA = s; $("#last").textContent = s.last || "not yet"; }
   return r;
 }
-function pickDate(current, title) {
+function pickDate(current, title, full) {
   return new Promise(resolve => {
     const m0 = /^(\d{4})(?:-(\d{1,2})-(\d{1,2}))?$/.exec(String(current || "").trim());
     const now = new Date();
@@ -865,13 +869,44 @@ function pickDate(current, title) {
         el("div", {class: "dp-nav"}, ms, ys, el("span", {class: "sp"}), el("button", {class: "quiet", onclick: () => step(-1)}, "‹"), el("button", {class: "quiet", onclick: () => step(1)}, "›")),
         grid,
         el("div", {class: "dp-foot"},
-          el("button", {class: "quiet", onclick: () => done("")}, "Clear"),
-          el("button", {class: "quiet", title: "Use only the year, like 1995", onclick: () => done(String(y))}, "Just " + "the year"),
+          full ? null : el("button", {class: "quiet", onclick: () => done("")}, "Clear"),
+          full ? null : el("button", {class: "quiet", title: "Use only the year, like 1995", onclick: () => done(String(y))}, "Just " + "the year"),
           el("span", {class: "grow"}),
           el("button", {class: "quiet", onclick: () => done(null)}, "Cancel"),
           el("button", {class: "primary", onclick: () => done(sel ? sel.y + "-" + pad(sel.m + 1) + "-" + pad(sel.d) : null)}, "OK"))));
     document.body.append(back); draw();
   });
+}
+function eventsPanel(c) {
+  const box = el("div", {class: "card", style: "margin:10px 0 0;background:#151821"}), list = el("div"), msg = el("p", {class: "small"});
+  let day = "", allDay = true;
+  const title = el("input", {placeholder: "Title, like “Dinner at Maria's”", style: "width:100%"});
+  const dayBtn = el("button", {class: "quiet", style: "width:100%;text-align:left", onclick: async () => { const v = await pickDate(day, "Date", true); if (v) { day = v; dayBtn.textContent = new Date(day + "T12:00").toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric", year: "numeric"}); } }}, "Tap to pick the date");
+  const t1 = el("input", {type: "time", value: "09:00"}), t2 = el("input", {type: "time", value: "10:00"});
+  const times = el("div", {class: "row", style: "display:none;margin-top:6px"}, el("span", {class: "small dim"}, "From"), t1, el("span", {class: "small dim"}, "to"), t2);
+  const ad = el("input", {type: "checkbox", checked: true, onchange: e => { allDay = e.target.checked; times.style.display = allDay ? "none" : "flex"; }});
+  const rep = el("select", {}, [["", "Doesn't repeat"], ["year", "Every year"], ["month", "Every month"], ["week", "Every week"], ["day", "Every day"]].map(([v, l]) => el("option", {value: v}, l)));
+  const note = el("input", {placeholder: "Notes (optional)", style: "width:100%"});
+  const load1 = async () => {
+    list.replaceChildren(el("p", {class: "dim small"}, "Loading…"));
+    const r = await api("events?entity=" + encodeURIComponent(c.editable));
+    if (!r.ok) { list.replaceChildren(el("p", {class: "bad small"}, r.error)); return; }
+    list.replaceChildren(...(r.events.length ? r.events.map(e => el("div", {class: "ev"}, el("div", {class: "row"},
+      el("div", {class: "grow"}, el("b", {}, e.summary), el("span", {class: "small dim"}, e.date + (e.repeats ? " · repeats" : ""))),
+      e.uid ? confirmBtn("Delete", async () => { const d = await api("events/delete", {entity: c.editable, uid: e.uid}); flash(d.ok ? "Deleted." : d.error, !d.ok); if (d.ok) { load1(); } }) : null))) : [el("p", {class: "dim small"}, "No events from a month ago to a year ahead.")]));
+  };
+  box.append(el("h2", {}, "Events"), list, el("h2", {style: "margin-top:14px"}, "Add an event"),
+    el("div", {style: "margin-top:6px"}, title), el("div", {style: "margin-top:6px"}, dayBtn),
+    el("label", {class: "sw", style: "margin-top:8px"}, ad, el("span", {class: "small"}, "All day")), times,
+    el("div", {style: "margin-top:6px"}, rep), el("div", {style: "margin-top:6px"}, note),
+    el("div", {class: "row", style: "margin-top:10px"}, el("button", {class: "primary", onclick: async e => {
+      e.target.disabled = true; msg.className = "small dim"; msg.textContent = "Adding…";
+      const r = await api("events/add", {entity: c.editable, summary: title.value, date: day, allDay, start: t1.value, end: t2.value, repeat: rep.value, description: note.value});
+      e.target.disabled = false; msg.className = "small " + (r.ok ? "ok" : "bad"); msg.textContent = r.ok ? "Added." : r.error;
+      if (r.ok) { title.value = ""; note.value = ""; load1(); }
+    }}, "Add event"), msg));
+  load1();
+  return box;
 }
 function details(c) {
   const cfg = c.cfg, box = el("div", {style: "margin-top:10px"});

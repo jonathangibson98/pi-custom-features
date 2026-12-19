@@ -147,8 +147,9 @@ async def publish(entity, cfg, friendly):
 async def live_entities():
     """Calendar entities that belong to the bundled Live Calendar integration (links and mirrors)."""
     try:
-        return sorted(r["entity_id"] for r in await ws_call({"type": "config/entity_registry/list"}) or []
-                      if r.get("platform") == DOMAIN and str(r.get("entity_id", "")).startswith("calendar."))
+        regs = [r for r in await ws_call({"type": "config/entity_registry/list"}) or [] if str(r.get("entity_id", "")).startswith("calendar.")]
+        state["platforms"] = {r["entity_id"]: r.get("platform") for r in regs}
+        return sorted(r["entity_id"] for r in regs if r.get("platform") == DOMAIN)
     except Exception:  # noqa: BLE001
         return state.get("all_live", [])
 
@@ -706,6 +707,94 @@ async def copy_into_own_calendar(src, name, created):
     return web.json_response({"ok": True, "entity": ent, "title": name, "copied": copied, "how": how})
 
 
+def _can_edit(entity):
+    """Only calendars Calendar Plus made (the hidden copy behind a Plus calendar) or Home Assistant Local Calendars."""
+    cfg = load()
+    if entity in {m.get("backing") for m in mirrors_of(cfg).values()}:
+        return True
+    return state.get("platforms", {}).get(entity) == "local_calendar"
+
+
+async def get_events(request):
+    ent = request.query.get("entity", "")
+    if not _can_edit(ent):
+        return web.json_response({"ok": False, "error": "That calendar can't be edited here."})
+    now = dt.datetime.now(dt.timezone.utc)
+    f = "%Y-%m-%dT%H:%M:%SZ"
+    st, d = await ha("GET", f"/calendars/{ent}?start={(now - dt.timedelta(days=30)).strftime(f)}&end={(now + dt.timedelta(days=400)).strftime(f)}")
+    out, seen = [], set()
+    for e in d if isinstance(d, list) else []:
+        a = e.get("start") or {}
+        row = {"summary": e.get("summary") or "(no title)", "date": a.get("date") or str(a.get("dateTime", ""))[:16].replace("T", " "),
+               "allDay": "date" in a, "uid": e.get("uid"), "recurrence_id": e.get("recurrence_id"), "repeats": bool(e.get("rrule") or e.get("recurrence_id")),
+               "description": e.get("description") or ""}
+        k = row["uid"] or (row["summary"], row["date"])
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(row)
+    out.sort(key=lambda r: r["date"])
+    return web.json_response({"ok": True, "events": out})
+
+
+async def post_event_add(request):
+    b = await request.json()
+    ent = str(b.get("entity") or "")
+    if not _can_edit(ent):
+        return web.json_response({"ok": False, "error": "That calendar can't be edited here."})
+    title, day = str(b.get("summary") or "").strip(), str(b.get("date") or "")
+    try:
+        d0 = dt.date.fromisoformat(day)
+    except ValueError:
+        return web.json_response({"ok": False, "error": "Pick a date."})
+    if not title:
+        return web.json_response({"ok": False, "error": "Type a title."})
+    ev = {"summary": title}
+    if b.get("allDay", True):
+        ev["dtstart"], ev["dtend"] = d0.isoformat(), (d0 + dt.timedelta(days=1)).isoformat()
+    else:
+        tz = ZoneInfo(state["tz"])
+        try:
+            t1 = dt.time.fromisoformat(str(b.get("start") or ""))
+            t2 = dt.time.fromisoformat(str(b.get("end") or "")) if b.get("end") else (dt.datetime.combine(d0, t1) + dt.timedelta(hours=1)).time()
+        except ValueError:
+            return web.json_response({"ok": False, "error": "Pick a start time."})
+        a = dt.datetime.combine(d0, t1, tz)
+        z = dt.datetime.combine(d0, t2, tz)
+        if z <= a:
+            z = a + dt.timedelta(hours=1)
+        ev["dtstart"], ev["dtend"] = a.isoformat(), z.isoformat()
+    rule = {"year": "FREQ=YEARLY", "month": "FREQ=MONTHLY", "week": "FREQ=WEEKLY", "day": "FREQ=DAILY"}.get(b.get("repeat"))
+    if rule:
+        ev["rrule"] = rule
+    if str(b.get("description") or "").strip():
+        ev["description"] = str(b["description"]).strip()
+    r = await ws_call({"type": "calendar/event/create", "entity_id": ent, "event": ev})
+    if r is None:
+        return web.json_response({"ok": False, "error": "Home Assistant didn't accept that event."})
+    await after_event_change()
+    return web.json_response({"ok": True})
+
+
+async def post_event_delete(request):
+    b = await request.json()
+    ent, uid = str(b.get("entity") or ""), str(b.get("uid") or "")
+    if not _can_edit(ent) or not uid:
+        return web.json_response({"ok": False, "error": "I can't delete that one (no id)."})
+    r = await ws_call({"type": "calendar/event/delete", "entity_id": ent, "uid": uid})
+    if r is None:
+        return web.json_response({"ok": False, "error": "Home Assistant didn't delete it."})
+    await after_event_change()
+    return web.json_response({"ok": True})
+
+
+async def after_event_change():
+    try:
+        await ha("POST", "/services/homeassistant/update_entity", {"entity_id": state.get("all_live", [])})
+    except Exception:  # noqa: BLE001
+        log.exception("refresh after an event change failed")
+
+
 async def post_mirror_remove(request):
     b = await request.json()
     src = str(b.get("entity") or "")
@@ -768,6 +857,8 @@ async def get_state(request):
         c["mirror_entry"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("entry_id")
         c["mirror_name"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("name", "")
         c["mirror_backing"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("backing")
+        # where events can be added and removed: a copy's own calendar, or a Local Calendar itself
+        c["editable"] = c["mirror_backing"] or (c["entity"] if state.get("platforms", {}).get(c["entity"]) == "local_calendar" else None)
     return web.json_response({"calendars": cals, "kinds": KINDS, "last": state["last"], "errors": state["errors"], "tz": state["tz"]})
 
 
@@ -857,6 +948,9 @@ def make_app():
     app.router.add_post("/api/link/remove", post_link_remove)
     app.router.add_get("/api/link/options", get_link_options)
     app.router.add_post("/api/link/interval", post_link_interval)
+    app.router.add_get("/api/events", get_events)
+    app.router.add_post("/api/events/add", post_event_add)
+    app.router.add_post("/api/events/delete", post_event_delete)
     app.router.add_post("/api/rename", post_rename)
     app.router.add_post("/api/mirror", post_mirror)
     app.router.add_post("/api/mirror/remove", post_mirror_remove)
