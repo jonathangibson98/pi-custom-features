@@ -189,7 +189,10 @@ async def served(cfg):
     mirror_ents = {m.get("entity") for m in mm.values()}
     state["all_live"] = every
     state["hidden"] = sorted(e for e in mirror_ents | {m.get("backing") for m in mm.values()} if e)
-    return [e for e in every if e not in mirror_ents] + list(mm), every, mirror_ents
+    # Linked calendars put their extras on a sensor unless you picked "inside the calendar" for them.
+    cals = cfg.get("calendars") or {}
+    inside = [e for e in every if e not in mirror_ents and (cals.get(e) or {}).get("mode") == "inside"]
+    return inside + list(mm), every, mirror_ents
 
 
 def write_rules(cfg, live):
@@ -940,7 +943,9 @@ async def get_state(request):
     for c in cals:
         c["cfg"] = saved.get(c["entity"]) or {"enabled": False, "kind": "plain", "people": []}
         c["sensor"] = sensor_id(c["entity"])
-        c["live"] = c["entity"] in state.get("live", [])
+        c["live"] = c["entity"] in state.get("live", [])  # extras are inside the calendar itself
+        c["linked"] = c["entity"] in state.get("all_live", [])  # a Live Calendar link (as opposed to a Home Assistant local calendar etc.)
+        c["mode"] = "inside" if c["live"] else "sensor"
         c["mirror"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("entity")
         c["mirror_entry"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("entry_id")
         c["mirror_name"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("name", "")
@@ -961,6 +966,8 @@ async def post_calendar(request):
         c["enabled"] = bool(b["enabled"])
     if b.get("kind") in KINDS:
         c["kind"] = b["kind"]
+    if b.get("mode") in ("sensor", "inside"):
+        c["mode"] = b["mode"]
     if isinstance(b.get("people"), list):
         seen, ppl = set(), []
         for p in b["people"]:
