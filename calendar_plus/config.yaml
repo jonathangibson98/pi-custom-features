@@ -1,5 +1,5 @@
 name: "Calendar Plus"
-version: "0.8.2"
+version: "0.9.0"
 slug: calendar_plus
 image: "ghcr.io/jonathangibson98/{arch}-addon-calendar_plus"
 description: "Add calendar links (ICS or CalDAV) as real calendars, and add extra info like how old someone is turning on their birthday."
@@ -9,6 +9,8 @@ arch:
   - amd64
 init: false
 homeassistant_api: true
+services:
+  - mqtt:want
 ingress: true
 map:
   - type: homeassistant_config
@@ -20,7 +22,9 @@ options:
   lookahead_days: 365
   upcoming_count: 10
   refresh_minutes: 5
+  combined_days: 30
 schema:
   lookahead_days: "int(30,730)"
   upcoming_count: "int(1,50)"
   refresh_minutes: "int(1,60)"
+  combined_days: "int(1,365)"

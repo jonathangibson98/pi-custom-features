@@ -737,7 +737,8 @@ window.__hbAddon = "calendar_plus";
 
 <div class="wrap">
   <h1>Calendar Plus</h1>
-  <p class="dim">Turn a calendar on, tell it what kind it is, and it adds extra info, like how old someone is turning. It goes right inside the calendar (title, description and attributes). For calendars that can't be changed, like local calendars, it makes a copy. Last update: <span id="last">…</span></p>
+  <p class="dim">Turn a calendar on, tell it what kind it is, and it adds extra info, like how old someone is turning, on a sensor. <b>sensor.calendar_plus_all_events</b> has the upcoming events of every calendar you turned on in one list. Last update: <span id="last">…</span></p>
+  <p class="dim small" id="mq"></p>
   <div class="row"><button class="primary" id="refresh">Update now</button><span id="msg" class="small"></span></div>
   <div class="card" id="links">
     <h2>Your calendar links</h2>
@@ -774,7 +775,7 @@ async function makeCopy(c, msg) {
 async function load() {
   DATA = await api("state");
   if (!DATA.calendars) { $("#cals").replaceChildren(el("p", {class: "bad"}, DATA.error || "Couldn't load.")); return; }
-  $("#last").textContent = DATA.last || "not yet";
+  $("#last").textContent = DATA.last || "not yet"; $("#mq").textContent = DATA.mqtt || "";
   draw();
 }
 function draw() {
