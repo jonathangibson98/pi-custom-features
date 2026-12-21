@@ -107,7 +107,12 @@ class LiveCalendarCoordinator(DataUpdateCoordinator[list[Calendar]]):
         except AuthError as err:
             raise ConfigEntryAuthFailed("Calendar credentials were rejected") from err
         except SourceError as err:
-            raise UpdateFailed(str(err)) from err
+            msg = str(err)
+            if self.data is not None and (msg.startswith("HTTP 5") or msg.startswith("HTTP 429")):
+                # the server is busy or throttling us: keep showing the last good events and try again next time
+                _LOGGER.debug("Keeping the last events for %s (%s)", self.config_entry.title, msg)
+                return self.data
+            raise UpdateFailed(msg) from err
 
         if not result.changed and self.data is not None:
             return self.data

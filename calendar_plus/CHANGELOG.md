@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2 - 2026-12-20
+
+- **Fix:** iCloud calendar links failed with "HTTP 503" (Bills, Our Calendar). Version 0.7.3 had made the link check introduce itself with a browser-style name; your original Live Calendar never did that. It's back to asking exactly the way the original did.
+- If a server answers 503 or 429 after a calendar has loaded once, the calendar keeps showing its last events instead of going unavailable.
+- Restart Home Assistant once after updating so the calendars pick up the change.
+
 ## 0.8.1 - 2026-12-20
 
 - **The copy feature is gone from the screen.** "Add a calendar that's already in Home Assistant" now just adds it (extras go on a sensor, the calendar isn't changed), with no copy and no "delete the original?" question. **Create a new calendar**, and calendars you already made, work as before.
