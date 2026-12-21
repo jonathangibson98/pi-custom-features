@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2 - 2026-12-20
+
+- **Calendar links now check for changes every 15 minutes instead of every 30 seconds.** Checking every 30 seconds is the likely reason iCloud public links kept answering "HTTP 503" (iCloud throttles busy callers). Links where you picked your own interval keep it; change it any time under a link's Settings.
+- If a server answers 503 or 429 after a calendar has loaded once, the calendar keeps showing its last events instead of going unavailable.
+- Restart Home Assistant once after updating so the new check time takes effect.
+
 ## 0.8.1 - 2026-12-20
 
 - **The copy feature is gone from the screen.** "Add a calendar that's already in Home Assistant" now just adds it (extras go on a sensor, the calendar isn't changed), with no copy and no "delete the original?" question. **Create a new calendar**, and calendars you already made, work as before.

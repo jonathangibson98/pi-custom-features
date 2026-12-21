@@ -44,7 +44,7 @@ Calendar Plus includes the Live Calendar integration, so you don't need to insta
 2. Choose **A calendar link** and paste the `.ics` or `webcal://` address, or choose **A CalDAV server** (iCloud, Nextcloud, Fastmail and similar) and enter the server, username and app password. A server with several calendars asks which one.
 3. Pick what kind of calendar it is (birthday, anniversary or plain) and tap **Add calendar**.
 
-It shows up as a real `calendar.*` entity: it works in the Calendar panel, with `calendar.get_events` and with calendar triggers, and it checks for changes every 30 seconds (change it under **Settings** on the link). The same card shows a **push URL** you can call when your calendar changes so Home Assistant refreshes right away. Treat it like a password.
+It shows up as a real `calendar.*` entity: it works in the Calendar panel, with `calendar.get_events` and with calendar triggers, and it checks for changes every 15 minutes (change it under **Settings** on the link). The same card shows a **push URL** you can call when your calendar changes so Home Assistant refreshes right away. Treat it like a password.
 
 **First time only:** the add-on copies the integration into your Home Assistant config folder (`custom_components/live_calendar`), and Home Assistant has to restart once to load it. The page shows a **Restart Home Assistant** button when that is needed.
 
