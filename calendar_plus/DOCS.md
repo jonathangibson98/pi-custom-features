@@ -58,6 +58,8 @@ It shows up as a real `calendar.*` entity: it works in the Calendar panel, with 
 
 **Sensors.** Each calendar you turn on gets a sensor (`sensor.calendar_plus_<name>`) with the extras, and the calendar itself is left alone (you can switch a linked calendar to put the extras inside its event titles instead). If MQTT is set up in Home Assistant, all the sensors sit under one **Calendar Plus** device.
 
+**Pick where each calendar shows up.** Each calendar you turn on has a "Where does it show up?" choice: its own sensor and All events (the default), its own sensor only, or only in All events.
+
 **One sensor for everything.** `sensor.calendar_plus_all_events` lists the upcoming events of every calendar you turned on, in its `events` attribute: your extras where you set them (like `Gabi's Birthday (turns 5)`) and plain calendar data for the rest. How many days ahead is the add-on option `combined_days` (30 by default). Example:
 
 ```

@@ -820,6 +820,11 @@ function card(c) {
   const k = el("div", {class: "card"}, head);
   if (cfg.enabled) {
     k.append(el("div", {class: "row", style: "margin-top:10px"}, el("div", {class: "grow"}, el("div", {class: "small dim"}, "What kind of calendar is it?"), kindSel)));
+    k.append(el("div", {style: "margin-top:8px"}, el("div", {class: "small dim"}, "Where does it show up?"),
+      el("select", {onchange: async e => { const r = await post(c, {show: e.target.value}); if (r && r.ok === false) flash(r.error, true); load(); }},
+        c.mode === "inside"
+          ? [el("option", {value: "both", selected: c.show !== "own"}, "In the calendar and in All events"), el("option", {value: "own", selected: c.show === "own"}, "Only in the calendar (not in All events)")]
+          : [el("option", {value: "both", selected: c.show === "both"}, "Its own sensor and All events"), el("option", {value: "own", selected: c.show === "own"}, "Its own sensor only"), el("option", {value: "combined", selected: c.show === "combined"}, "Only in All events (no sensor of its own)")])));
     k.append(c.mirror
       ? el("div", {}, el("p", {class: "small"}, "The events were copied into their own calendar: ", el("code", {}, c.mirror), ". Edits you make there are saved. Its event titles say how old they are turning (or how long), the description has the details, and it has attributes like ", el("code", {}, "turning_age"), " and ", el("code", {}, "duration"), "."),
           c.mirror_entry ? nameEditor(c.mirror_entry, c.mirror_name) : null,
