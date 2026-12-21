@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 - 2026-12-20
+
+- **The copy feature is gone from the screen.** "Add a calendar that's already in Home Assistant" now just adds it (extras go on a sensor, the calendar isn't changed), with no copy and no "delete the original?" question. **Create a new calendar**, and calendars you already made, work as before.
+
 ## 0.8.0 - 2026-12-20
 
 - **Linked calendars now put birthdays, anniversaries and the other extras on a sensor by default,** and the calendar itself is left alone. Each linked calendar has a switch ("Where do the birthdays, years and ages go?") if you want them inside the event titles again. Copies you already made, and **Create a new calendar**, work as before.
