@@ -17,7 +17,7 @@ CONF_VERIFY_SSL = "verify_ssl"
 CONF_WEBHOOK_ID = "webhook_id"
 CONF_SCAN_INTERVAL = "scan_interval"
 
-DEFAULT_SCAN_INTERVAL = 900  # seconds (15 min: public links like iCloud's answer 503 when polled every 30 s)
+DEFAULT_SCAN_INTERVAL = 30  # seconds
 MIN_SCAN_INTERVAL = 10
 MAX_SCAN_INTERVAL = 3600
 

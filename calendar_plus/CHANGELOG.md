@@ -2,9 +2,9 @@
 
 ## 0.8.2 - 2026-12-20
 
-- **Calendar links now check for changes every 15 minutes instead of every 30 seconds.** Checking every 30 seconds is the likely reason iCloud public links kept answering "HTTP 503" (iCloud throttles busy callers). Links where you picked your own interval keep it; change it any time under a link's Settings.
+- **Fix:** iCloud calendar links failed with "HTTP 503" (Bills, Our Calendar). Version 0.7.3 had made the link check introduce itself with a browser-style name; your original Live Calendar never did that. It's back to asking exactly the way the original did.
 - If a server answers 503 or 429 after a calendar has loaded once, the calendar keeps showing its last events instead of going unavailable.
-- Restart Home Assistant once after updating so the new check time takes effect.
+- Restart Home Assistant once after updating so the calendars pick up the change.
 
 ## 0.8.1 - 2026-12-20
 

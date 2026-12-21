@@ -106,10 +106,7 @@ class IcsSource:
         self._texts: list[str] = []
 
     async def fetch(self, force: bool = False) -> SourceResult:
-        headers = {
-            "Accept": "text/calendar, text/plain;q=0.5, */*;q=0.1",
-            "User-Agent": "Mozilla/5.0 (compatible; HomeAssistant LiveCalendar)",
-        }
+        headers = {"Accept": "text/calendar, text/plain;q=0.5, */*;q=0.1"}
         if not force and self._texts:
             if self._etag:
                 headers["If-None-Match"] = self._etag
