@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 - 2026-12-20
+
+- **Linked calendars now put birthdays, anniversaries and the other extras on a sensor by default,** and the calendar itself is left alone. Each linked calendar has a switch ("Where do the birthdays, years and ages go?") if you want them inside the event titles again. Copies you already made, and **Create a new calendar**, work as before.
+- Calendars that were set up before this update move to the sensor. Choose "Inside the calendar's event titles" on a calendar to put it back.
+
 ## 0.7.3 - 2026-12-20
 
 - **Adding a calendar link now says why it failed.** "Couldn't reach that address" now ends with the reason (like "HTTP 403" or "The URL did not return an iCalendar"), and the reason is written to the Home Assistant log.

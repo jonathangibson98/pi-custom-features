@@ -779,7 +779,7 @@ async function load() {
 }
 function draw() {
   const box = $("#cals");
-  const shown = DATA.calendars.filter(c => c.live || c.cfg.enabled || SHOWN.has(c.entity));
+  const shown = DATA.calendars.filter(c => c.linked || c.live || c.cfg.enabled || SHOWN.has(c.entity));
   const others = DATA.calendars.filter(c => !shown.includes(c));
   const add = !others.length ? null : el("div", {class: "card"}, el("h2", {}, "Add a calendar that's already in Home Assistant"),
     el("p", {class: "dim small"}, "Local calendars, Holidays and other integrations can't be changed from outside, so Calendar Plus copies all the events into a new calendar of its own (like “Our Anniversary Plus”) with the ages, years and months added. You can edit events in the copy. The original is left alone, and you can delete it afterwards."),
@@ -830,8 +830,14 @@ function card(c) {
           c.mirror_backing ? null : el("div", {}, el("p", {class: "small dim", style: "margin-top:8px"}, "This is an older copy that reads straight from the original. Move its events into a calendar of their own so you can hide or delete the original."),
             el("button", {onclick: async e => { e.target.disabled = true; e.target.textContent = "Working…"; const r = await api("mirror/remove", {entity: c.entity}); if (!r.ok) { flash(r.error, true); load(); return; } const m = el("p", {class: "small dim"}, "Making the new copy…"); e.target.after(m); await makeCopy(c, m); }}, "Move its events into their own calendar")),
           el("button", {class: "quiet", onclick: async () => { const r = await api("mirror/remove", {entity: c.entity}); flash(r.ok ? (c.fresh ? "Removed it from Calendar Plus." : "Removed the copy.") + (r.kept ? " Your events are still in " + r.kept + "." : "") : r.error, !r.ok); load(); }}, (c.fresh ? "Remove this calendar" : "Remove the copy")))
-      : c.live
-      ? el("p", {class: "small"}, "The extras are inside this calendar: the event titles say how old they are turning, the description has the details, and ", el("code", {}, c.entity), " has attributes like ", el("code", {}, "turning_age"), ". No sensor.")
+      : c.linked
+      ? el("div", {}, el("div", {class: "small dim", style: "margin-top:8px"}, "Where do the birthdays, years and ages go?"),
+          el("select", {onchange: async e => { const r = await post(c, {mode: e.target.value}); if (r && r.ok === false) flash(r.error, true); load(); }},
+            el("option", {value: "sensor", selected: c.mode === "sensor"}, "On a sensor (the calendar stays as it is)"),
+            el("option", {value: "inside", selected: c.mode === "inside"}, "Inside the calendar's event titles")),
+          c.mode === "inside"
+            ? el("p", {class: "small"}, "The extras are inside this calendar: the event titles say how old they are turning, the description has the details, and ", el("code", {}, c.entity), " has attributes like ", el("code", {}, "turning_age"), ". No sensor.")
+            : el("p", {class: "small"}, "Sensor: ", el("code", {}, c.sensor), el("span", {class: "dim"}, " . The calendar itself is left untouched.")))
       : el("div", {}, el("p", {class: "small"}, "Sensor: ", el("code", {}, c.sensor), el("span", {class: "dim"}, " (this calendar can't be changed from outside)")),
           el("button", {class: "quiet", onclick: async e => { e.target.disabled = true; const m = el("p", {class: "small dim"}, "Making the copy…"); e.target.after(m); await makeCopy(c, m); }}, "Make a copy that has the extras inside")));
     if (err) k.append(el("p", {class: "bad small"}, err));
