@@ -56,7 +56,15 @@ It shows up as a real `calendar.*` entity: it works in the Calendar panel, with 
 2. Turn on the ones you want and pick what kind each is: **Birthday**, **Anniversary** or **Just add days until and a sentence**.
 3. For a birthday calendar, tap the names that show up and type each person's birth year (`1995`) or full birth date (`1995-06-14`). Tap **Save**.
 
-**Calendars you add with a link in this add-on** get the extras inside the calendar itself: the event title becomes `Gabi's Birthday (turns 28)` in the Calendar panel, the description gets the details, and the calendar entity (for example `calendar.birthdays`) gets attributes like `turning_age`. No sensor is made for them.
+**Sensors.** Each calendar you turn on gets a sensor (`sensor.calendar_plus_<name>`) with the extras, and the calendar itself is left alone (you can switch a linked calendar to put the extras inside its event titles instead). If MQTT is set up in Home Assistant, all the sensors sit under one **Calendar Plus** device.
+
+**One sensor for everything.** `sensor.calendar_plus_all_events` lists the upcoming events of every calendar you turned on, in its `events` attribute: your extras where you set them (like `Gabi's Birthday (turns 5)`) and plain calendar data for the rest. How many days ahead is the add-on option `combined_days` (30 by default). Example:
+
+```
+{% for e in state_attr('sensor.calendar_plus_all_events', 'events') or [] %}- {{ e.summary }}: {{ e.start }}
+{% else %}(no events)
+{% endfor %}
+```
 
 **Calendars from other integrations** (Holidays, Google, Local Calendar and so on) can't be changed from outside, so pick one under **Add a calendar that's already in Home Assistant** and Calendar Plus makes a **copy** of it, like `calendar.our_anniversary_plus`, with the extras inside. It then asks if you want to hide the original (deleting it would empty the copy). Older setups used a sensor named `sensor.calendar_plus_<calendar name>`, for example `sensor.calendar_plus_birthdays`. It updates every few minutes and again whenever you save here. It comes back by itself after Home Assistant restarts.
 

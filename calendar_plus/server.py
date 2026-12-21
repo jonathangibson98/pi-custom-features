@@ -38,6 +38,8 @@ except Exception:  # noqa: BLE001
 LOOKAHEAD = int(OPTS.get("lookahead_days") or 365)
 UPCOMING = int(OPTS.get("upcoming_count") or 10)
 EVERY = max(1, int(OPTS.get("refresh_minutes") or 5)) * 60
+COMBINED_DAYS = int(OPTS.get("combined_days") or 30)
+SUP = os.environ.get("CP_SUP", "http://supervisor")
 
 KINDS = {"birthday": "Birthday (how old they are turning)", "anniversary": "Anniversary (how long, like 3 years 4 months)", "plain": "Just add days until and a sentence"}
 state = {"tz": "UTC", "last": "", "errors": {}, "int_note": "", "flows": {}}
@@ -78,7 +80,7 @@ import sys  # noqa: E402
 
 sys.path.insert(0, SRC_INT)
 from plus import (  # noqa: E402
-    clean, enrich as _enrich, key, parse_born, person_of,
+    clean, enrich as _enrich, key, label_of, parse_born, person_of,
 )
 
 
@@ -126,22 +128,158 @@ def sensor_id(entity):
     return "sensor.calendar_plus_" + slug_of(entity)
 
 
+DEVICE = {"identifiers": ["calendar_plus"], "name": "Calendar Plus", "manufacturer": "Calendar Plus", "model": "Home Assistant add-on"}
+MQ = {"client": None, "ready": False, "note": "", "announced": set(), "wanted": set(), "resend": True}
+COMBINED = "all_events"
+
+
+async def mqtt_start():
+    """Connect to the Home Assistant MQTT broker (if there is one) so the sensors can live under one device."""
+    try:
+        import paho.mqtt.client as paho
+    except ImportError:
+        MQ["note"] = "The MQTT part isn't installed, so the sensors are plain sensors with no device."
+        return
+    try:
+        async with ClientSession(timeout=ClientTimeout(total=10)) as sess:
+            async with sess.get(SUP + "/services/mqtt", headers=AUTH) as r:
+                if r.status != 200:
+                    MQ["note"] = "MQTT isn't set up in Home Assistant, so the sensors are plain sensors with no device. Install the Mosquitto broker add-on and the MQTT integration to get the Calendar Plus device."
+                    return
+                d = (await r.json()).get("data") or {}
+    except Exception as e:  # noqa: BLE001
+        MQ["note"] = f"Couldn't ask Home Assistant about MQTT ({e}), so the sensors are plain sensors with no device."
+        return
+    if not d.get("host"):
+        MQ["note"] = "MQTT isn't set up in Home Assistant, so the sensors are plain sensors with no device."
+        return
+    c = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id="calendar_plus")
+    if d.get("username"):
+        c.username_pw_set(d["username"], d.get("password"))
+    if d.get("ssl"):
+        c.tls_set()
+
+    def on_connect(client, userdata, flags, rc, props=None):
+        MQ["ready"] = not getattr(rc, "is_failure", rc != 0)
+        MQ["resend"] = True
+        client.subscribe("homeassistant/status")
+
+    def on_disconnect(*a):
+        MQ["ready"] = False
+
+    def on_message(client, userdata, msg):
+        if msg.payload == b"online":  # Home Assistant restarted: say what we have again
+            MQ["resend"] = True
+
+    c.on_connect, c.on_disconnect, c.on_message = on_connect, on_disconnect, on_message
+    c.connect_async(d["host"], int(d.get("port") or 1883))
+    c.loop_start()
+    MQ["client"] = c
+    MQ["announced"] = set(load().get("mqtt_sensors") or [])
+    MQ["note"] = "The sensors are under the Calendar Plus device (through MQTT)."
+    log.info("MQTT: connecting to %s", d["host"])
+
+
+def mq_topic(slug, kind):
+    return {"config": f"homeassistant/sensor/calendar_plus/{slug}/config", "state": f"calendar_plus/{slug}/state", "attr": f"calendar_plus/{slug}/attributes"}[kind]
+
+
+def mq_remove(slug):
+    c = MQ["client"]
+    if c:
+        for k in ("config", "state", "attr"):
+            c.publish(mq_topic(slug, k), "", qos=1, retain=True)
+    MQ["announced"].discard(slug)
+
+
+async def put_sensor(slug, name, text, attrs, icon="mdi:calendar-star"):
+    """Write one sensor: through MQTT when it's there (so it lands on the Calendar Plus device), otherwise as a plain sensor."""
+    sid = "sensor.calendar_plus_" + slug
+    MQ["wanted"].add(slug)
+    c = MQ["client"]
+    if c:
+        if slug not in MQ["announced"] or MQ["resend"]:
+            if slug not in MQ["announced"]:
+                await ha("DELETE", "/states/" + sid)  # the old plain sensor with the same name
+            cfgp = {"name": name, "unique_id": "calendar_plus_" + slug, "default_entity_id": sid, "icon": icon, "device": DEVICE,
+                    "state_topic": mq_topic(slug, "state"), "json_attributes_topic": mq_topic(slug, "attr")}
+            c.publish(mq_topic(slug, "config"), json.dumps(cfgp), qos=1, retain=True)
+            MQ["announced"].add(slug)
+        c.publish(mq_topic(slug, "state"), str(text)[:250], qos=1, retain=True)
+        c.publish(mq_topic(slug, "attr"), json.dumps(attrs, default=str), qos=1, retain=True)
+        return
+    st, _ = await ha("POST", "/states/" + sid, {"state": str(text)[:250], "attributes": dict(attrs, friendly_name=f"{name} Plus", icon=icon)})
+    if st not in (200, 201):
+        raise RuntimeError(f"Could not write {sid} (status {st})")
+
+
+async def drop_sensor(entity):
+    """Take a calendar's sensor away (it's inside the calendar now, or the calendar was turned off)."""
+    await ha("DELETE", "/states/" + sensor_id(entity))
+    slug = slug_of(entity)
+    if MQ["client"] and slug in MQ["announced"]:
+        mq_remove(slug)
+
+
 async def publish(entity, cfg, friendly):
     evs = await build(entity, cfg)
     upcoming = [e for e in evs if e["days_until"] >= 0]
     todays = [e for e in upcoming if e["days_until"] == 0]
     nxt = upcoming[0] if upcoming else None
-    attrs = {"friendly_name": f"{friendly} Plus", "icon": "mdi:calendar-star", "calendar": entity, "kind": cfg.get("kind") or "plain",
+    attrs = {"calendar": entity, "kind": cfg.get("kind") or "plain",
              "today_count": len(todays), "today_text": ", ".join(e["text"] for e in todays),
              "upcoming": upcoming[:UPCOMING], "missing_years": sorted({e["person"] for e in upcoming if e.get("needs_year")})}
     if nxt:
         for k in ("message", "person", "date", "days_until", "all_day", "weekday", "text", "turning_age", "current_age", "years", "born", "note", "time", "location"):
             if k in nxt:
                 attrs["next_" + k if k in ("date", "time") else k] = nxt[k]
-    st, _ = await ha("POST", "/states/" + sensor_id(entity), {"state": (nxt["text"] if nxt else "No events")[:250], "attributes": attrs})
-    if st not in (200, 201):
-        raise RuntimeError(f"Could not write {sensor_id(entity)} (status {st})")
+    await put_sensor(slug_of(entity), friendly, nxt["text"] if nxt else "No events", attrs)
     return evs
+
+
+def combined_item(e, entity, name):
+    lab = label_of(e)
+    out = {"summary": e["message"] + (f" ({lab})" if lab else ""), "start": e["start"], "end": e["end"], "all_day": e["all_day"],
+           "date": e["date"], "days_until": e["days_until"], "weekday": e["weekday"], "text": e["text"],
+           "calendar": entity, "calendar_name": name}
+    for k in ("time", "location", "person", "turning_age", "current_age", "years", "months", "duration", "note"):
+        if e.get(k) not in (None, ""):
+            out[k] = e[k]
+    if e.get("description"):
+        out["description"] = e["description"][:200]
+    return out
+
+
+async def publish_combined(cfg, names, got, live_keys):
+    """One sensor with the upcoming events of every calendar you turned on: your extras where you set them, plain calendar data for the rest."""
+    mirrors = mirrors_of(cfg)
+    items, skipped = [], []
+    for key_, c in (cfg.get("calendars") or {}).items():
+        if not c.get("enabled"):
+            continue
+        m = mirrors.get(key_)
+        read, vis, name = (m.get("backing") or m.get("entity"), m.get("entity"), m.get("name") or m.get("entity")) if m else (key_, key_, names.get(key_, key_))
+        evs = got.get(key_)
+        if evs is None:
+            try:
+                evs = await build(read, c)
+            except Exception as e:  # noqa: BLE001
+                log.warning("combined: %s: %s", read, e)
+                skipped.append(name)
+                continue
+        items += [combined_item(e, vis, name) for e in evs if 0 <= e["days_until"] <= COMBINED_DAYS]
+    items.sort(key=lambda x: (x["date"], x.get("time", ""), x["summary"]))
+    attrs = {"events": items, "count": len(items), "days": COMBINED_DAYS, "skipped": skipped}
+    while len(json.dumps(attrs, default=str)) > 15000 and attrs["events"]:
+        attrs["events"] = attrs["events"][:-1]
+        attrs["count"] = len(attrs["events"])
+        attrs["truncated"] = True
+    todays = [i for i in items if i["days_until"] == 0]
+    attrs["today_count"] = len(todays)
+    attrs["today_text"] = ", ".join(i["text"] for i in todays)
+    if items:
+        attrs["next_summary"], attrs["next_date"] = items[0]["summary"], items[0]["date"]
+    await put_sensor(COMBINED, "All events", items[0]["text"] if items else "No events", attrs, "mdi:calendar-multiple")
 
 
 async def live_entities():
@@ -228,17 +366,31 @@ async def refresh_all():
         st, states = await ha("GET", "/states")
         names = {s["entity_id"]: (s.get("attributes") or {}).get("friendly_name") or s["entity_id"] for s in states or [] if s["entity_id"].startswith("calendar.")}
         errs = {}
+        got = {}
+        MQ["wanted"] = set()
         for ent, c in (cfg.get("calendars") or {}).items():
             if ent in live:
-                await ha("DELETE", "/states/" + sensor_id(ent))  # old sensor from before: the calendar itself has the info now
+                await drop_sensor(ent)  # the calendar itself has the info now
                 continue
             if not c.get("enabled"):
                 continue
+            MQ["wanted"].add(slug_of(ent))  # keep its sensor even if reading it failed this time
             try:
-                await publish(ent, c, names.get(ent, ent))
+                got[ent] = await publish(ent, c, names.get(ent, ent))
             except Exception as e:  # noqa: BLE001
                 log.warning("%s: %s", ent, e)
                 errs[ent] = str(e)
+        try:
+            await publish_combined(cfg, names, got, live)
+        except Exception as e:  # noqa: BLE001
+            log.warning("combined sensor: %s", e)
+        if MQ["client"]:
+            for slug in set(MQ["announced"]) - MQ["wanted"]:
+                mq_remove(slug)
+            MQ["resend"] = False
+            if sorted(cfg.get("mqtt_sensors") or []) != sorted(MQ["announced"]):
+                cfg["mqtt_sensors"] = sorted(MQ["announced"])
+                save(cfg)
         state["errors"] = errs
         state["last"] = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -473,7 +625,7 @@ async def post_link_remove(request):
         return web.json_response({"ok": False, "error": err_text(d)})
     cfg = load()
     for ent in [k for k, v in (cfg.get("calendars") or {}).items() if v.get("linked") == eid]:
-        await ha("DELETE", "/states/" + sensor_id(ent))
+        await drop_sensor(ent)
     return web.json_response({"ok": True})
 
 
@@ -781,7 +933,7 @@ async def copy_into_own_calendar(src, name, created):
     c["enabled"] = True
     c["mirror"] = {"entry_id": entry_id, "entity": ent, "name": name, "backing": local_ent, "backing_entry": local_entry}
     save(cfg)
-    await ha("DELETE", "/states/" + sensor_id(src))
+    await drop_sensor(src)
     await ws_call({"type": "config/entity_registry/update", "entity_id": local_ent, "hidden_by": "user"})
     try:
         await refresh_all()
@@ -952,7 +1104,7 @@ async def get_state(request):
         c["mirror_backing"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("backing")
         # where events can be added and removed: a copy's own calendar, or a Local Calendar itself
         c["editable"] = c["mirror_backing"] or (c["entity"] if state.get("platforms", {}).get(c["entity"]) == "local_calendar" else None)
-    return web.json_response({"calendars": cals, "kinds": KINDS, "last": state["last"], "errors": state["errors"], "tz": state["tz"]})
+    return web.json_response({"calendars": cals, "kinds": KINDS, "last": state["last"], "errors": state["errors"], "tz": state["tz"], "mqtt": MQ["note"]})
 
 
 async def post_calendar(request):
@@ -989,11 +1141,9 @@ async def post_calendar(request):
         except Exception as e:  # noqa: BLE001
             err = str(e)
     else:
-        await ha("DELETE", "/states/" + sensor_id(ent))
+        await drop_sensor(ent)
         try:
-            sv, every, _ = await served(cfg)
-            write_rules(cfg, sv)
-            await ha("POST", "/services/homeassistant/update_entity", {"entity_id": every})
+            await refresh_all()  # rules, this calendar's sensor and the combined sensor
         except Exception:  # noqa: BLE001
             pass
     return web.json_response({"ok": not err, "error": err})
@@ -1034,6 +1184,7 @@ async def start(app):
             state["tz"] = d["time_zone"]
     except Exception:  # noqa: BLE001
         log.warning("could not read the Home Assistant time zone, using UTC")
+    await mqtt_start()
     app["task"] = asyncio.create_task(loop())
 
 

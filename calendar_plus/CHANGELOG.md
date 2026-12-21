@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 - 2026-12-21
+
+- **The sensors now live under one "Calendar Plus" device** in Home Assistant (made through MQTT, which you already have), so they're easy to find.
+- **New combined sensor: `sensor.calendar_plus_all_events`.** Its `events` attribute lists the upcoming events of every calendar you turned on: your birthdays, anniversaries and other extras where you set them (like "Gabi's Birthday (turns 5)"), and the plain calendar data for the rest. Each event has `summary`, `start`, `end`, `calendar_name` and more. How many days ahead it looks is the add-on option `combined_days` (30 by default).
+- If MQTT isn't set up, everything works as before with plain sensors (no device). The add-on page says which one you have.
+- After updating, the old plain sensors are replaced by the device ones with the same names. Rebuild the add-on's image happens on update; no Home Assistant restart needed.
+
 ## 0.8.2 - 2026-12-20
 
 - **Fix:** iCloud calendar links failed with "HTTP 503" (Bills, Our Calendar). Version 0.7.3 had made the link check introduce itself with a browser-style name; your original Live Calendar never did that. It's back to asking exactly the way the original did.
