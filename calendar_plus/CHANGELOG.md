@@ -1,11 +1,15 @@
 # Changelog
 
+## 0.9.1 - 2026-12-21
+
+- **Pick where each calendar shows up.** Every calendar you turn on has a new "Where does it show up?" choice: its own sensor and All events (what it did before), its own sensor only, or only in All events. Pick "only in All events" and its own sensor is removed. Nothing changes until you pick.
+
 ## 0.9.0 - 2026-12-21
 
 - **The sensors now live under one "Calendar Plus" device** in Home Assistant (made through MQTT, which you already have), so they're easy to find.
 - **New combined sensor: `sensor.calendar_plus_all_events`.** Its `events` attribute lists the upcoming events of every calendar you turned on: your birthdays, anniversaries and other extras where you set them (like "Gabi's Birthday (turns 5)"), and the plain calendar data for the rest. Each event has `summary`, `start`, `end`, `calendar_name` and more. How many days ahead it looks is the add-on option `combined_days` (30 by default).
 - If MQTT isn't set up, everything works as before with plain sensors (no device). The add-on page says which one you have.
-- After updating, the old plain sensors are replaced by the device ones with the same names. Rebuild the add-on's image happens on update; no Home Assistant restart needed.
+- After updating, the old plain sensors are replaced by the device ones with the same names. No Home Assistant restart is needed.
 
 ## 0.8.2 - 2026-12-20
 

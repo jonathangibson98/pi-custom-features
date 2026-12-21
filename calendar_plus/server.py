@@ -221,8 +221,15 @@ async def drop_sensor(entity):
         mq_remove(slug)
 
 
+def show_of(c):
+    """Where a calendar shows up: its own sensor, the All events sensor, or both (the default)."""
+    return c.get("show") if c.get("show") in ("own", "combined", "both") else "both"
+
+
 async def publish(entity, cfg, friendly):
     evs = await build(entity, cfg)
+    if show_of(cfg) == "combined":
+        return evs  # only in All events: no sensor of its own
     upcoming = [e for e in evs if e["days_until"] >= 0]
     todays = [e for e in upcoming if e["days_until"] == 0]
     nxt = upcoming[0] if upcoming else None
@@ -255,7 +262,7 @@ async def publish_combined(cfg, names, got, live_keys):
     mirrors = mirrors_of(cfg)
     items, skipped = [], []
     for key_, c in (cfg.get("calendars") or {}).items():
-        if not c.get("enabled"):
+        if not c.get("enabled") or show_of(c) == "own":
             continue
         m = mirrors.get(key_)
         read, vis, name = (m.get("backing") or m.get("entity"), m.get("entity"), m.get("name") or m.get("entity")) if m else (key_, key_, names.get(key_, key_))
@@ -373,6 +380,14 @@ async def refresh_all():
                 await drop_sensor(ent)  # the calendar itself has the info now
                 continue
             if not c.get("enabled"):
+                continue
+            if show_of(c) == "combined":
+                await drop_sensor(ent)  # only in All events, so no sensor of its own
+                try:
+                    got[ent] = await build(ent, c)
+                except Exception as e:  # noqa: BLE001
+                    log.warning("%s: %s", ent, e)
+                    errs[ent] = str(e)
                 continue
             MQ["wanted"].add(slug_of(ent))  # keep its sensor even if reading it failed this time
             try:
@@ -1098,6 +1113,7 @@ async def get_state(request):
         c["live"] = c["entity"] in state.get("live", [])  # extras are inside the calendar itself
         c["linked"] = c["entity"] in state.get("all_live", [])  # a Live Calendar link (as opposed to a Home Assistant local calendar etc.)
         c["mode"] = "inside" if c["live"] else "sensor"
+        c["show"] = show_of(c["cfg"])
         c["mirror"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("entity")
         c["mirror_entry"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("entry_id")
         c["mirror_name"] = (mirrors_of(cfg).get(c["entity"]) or {}).get("name", "")
@@ -1120,6 +1136,8 @@ async def post_calendar(request):
         c["kind"] = b["kind"]
     if b.get("mode") in ("sensor", "inside"):
         c["mode"] = b["mode"]
+    if b.get("show") in ("own", "combined", "both"):
+        c["show"] = b["show"]
     if isinstance(b.get("people"), list):
         seen, ppl = set(), []
         for p in b["people"]:
