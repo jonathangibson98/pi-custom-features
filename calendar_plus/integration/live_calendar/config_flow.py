@@ -151,6 +151,7 @@ class LiveCalendarConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {"error": ""}
         if user_input is not None:
             data = {
                 CONF_SOURCE: SOURCE_ICS,
@@ -165,6 +166,8 @@ class LiveCalendarConfigFlow(ConfigFlow, domain=DOMAIN):
                 await _validate(self.hass, data)
             except Exception as err:  # noqa: BLE001
                 errors["base"] = _error_for(err)
+                placeholders["error"] = str(err)[:200]
+                _LOGGER.warning("Could not add the calendar link: %s", err)
             else:
                 data[CONF_WEBHOOK_ID] = webhook.async_generate_id()
                 return self.async_create_entry(title=user_input[CONF_NAME], data=data)
@@ -172,6 +175,7 @@ class LiveCalendarConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="ics",
             data_schema=self.add_suggested_values_to_schema(ICS_SCHEMA, user_input),
             errors=errors,
+            description_placeholders=placeholders,
         )
 
     # -- CalDAV ----------------------------------------------------------

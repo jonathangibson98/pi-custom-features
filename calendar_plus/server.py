@@ -348,7 +348,8 @@ def err_text(d):
         e = d.get("errors") or {}
         if isinstance(e, dict) and e:
             m = {"cannot_connect": "Couldn't reach that address.", "invalid_auth": "The username or password was refused.", "invalid_calendar": "That address doesn't hold a calendar.", "no_calendars": "No calendars found on that server.", "unknown": "Something unexpected went wrong. Check the Log tab."}
-            return m.get(e.get("base"), str(e))
+            why = str((d.get("description_placeholders") or {}).get("error") or "").strip()
+            return m.get(e.get("base"), str(e)) + (" Reason: " + why if why else "")
         if d.get("reason") == "already_configured":
             return "That calendar is already linked."
         if d.get("message"):

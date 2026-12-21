@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.3 - 2026-12-20
+
+- **Adding a calendar link now says why it failed.** "Couldn't reach that address" now ends with the reason (like "HTTP 403" or "The URL did not return an iCalendar"), and the reason is written to the Home Assistant log.
+- iCloud shared-calendar links that answer with a redirect to another iCloud server (HTTP 330) are followed, and links are fetched with a normal browser-style user agent.
+
 ## 0.7.2 - 2026-12-19
 
 - **Fix:** "Add event" (and Delete) said "Home Assistant didn't accept that event" even though Home Assistant had saved it. Home Assistant answers a good add or delete with an empty reply, and the add-on read that as a failure. If it really fails now, the message includes Home Assistant's reason.
