@@ -9,6 +9,7 @@ import logging
 from urllib.parse import urljoin, urlparse
 
 import aiohttp
+from yarl import URL
 
 from .caldav_xml import (
     PROPFIND_DISCOVERY,
@@ -105,27 +106,48 @@ class IcsSource:
         self._texts: list[str] = []
 
     async def fetch(self, force: bool = False) -> SourceResult:
-        headers = {"Accept": "text/calendar, text/plain;q=0.5, */*;q=0.1"}
+        headers = {
+            "Accept": "text/calendar, text/plain;q=0.5, */*;q=0.1",
+            "User-Agent": "Mozilla/5.0 (compatible; HomeAssistant LiveCalendar)",
+        }
         if not force and self._texts:
             if self._etag:
                 headers["If-None-Match"] = self._etag
             if self._last_modified:
                 headers["If-Modified-Since"] = self._last_modified
+        url = self._url
         try:
-            async with self._session.get(
-                self._url, headers=headers, auth=self._auth, timeout=_TIMEOUT
-            ) as resp:
-                if resp.status == 304 and self._texts:
-                    return SourceResult(False, self._texts)
-                if resp.status in (401, 403):
-                    raise AuthError(f"HTTP {resp.status}")
-                if resp.status >= 400:
-                    raise SourceError(f"HTTP {resp.status}")
-                body = await resp.text(errors="replace")
-                etag = resp.headers.get("ETag")
-                last_modified = resp.headers.get("Last-Modified")
+            for _hop in range(3):
+                async with self._session.get(
+                    url, headers=headers, auth=self._auth, timeout=_TIMEOUT
+                ) as resp:
+                    if resp.status == 304 and self._texts:
+                        return SourceResult(False, self._texts)
+                    if resp.status == 330:
+                        # iCloud answers 330 when the calendar lives on another server
+                        # and names the right one in a header or in its JSON body.
+                        host = resp.headers.get("X-Apple-MMe-Host")
+                        if not host:
+                            try:
+                                host = (await resp.json(content_type=None)).get("X-Apple-MMe-Host")
+                            except Exception:  # noqa: BLE001
+                                host = None
+                        if host:
+                            url = str(URL(url).with_host(str(host)))
+                            continue
+                        raise SourceError("HTTP 330 (iCloud sent us to another server but didn't say which)")
+                    if resp.status in (401, 403):
+                        raise AuthError(f"HTTP {resp.status}")
+                    if resp.status >= 400:
+                        raise SourceError(f"HTTP {resp.status}")
+                    body = await resp.text(errors="replace")
+                    etag = resp.headers.get("ETag")
+                    last_modified = resp.headers.get("Last-Modified")
+                    break
+            else:
+                raise SourceError("Too many redirects")
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
-            raise SourceError(f"Cannot reach server: {err}") from err
+            raise SourceError(f"Cannot reach server: {err or type(err).__name__}") from err
 
         if "BEGIN:VCALENDAR" not in body.upper():
             raise SourceError("The URL did not return an iCalendar (.ics) file")
