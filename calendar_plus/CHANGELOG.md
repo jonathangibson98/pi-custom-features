@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 - 2026-12-22
+
+- **Backups.** Calendar Plus now saves your settings (which calendars are on, the people and dates you added, kinds, where each shows up) and the events of your Local Calendars, automatically whenever something changes. The newest 10 are kept (change it with `backup_keep`) in `/config/calendar_plus_backups`, which is also in Home Assistant's own backups.
+- A new **Backups** section at the bottom of the page: Back up now, Download, Restore, and Restore from a file. A restore saves what you have first so it can be undone, and never overwrites events already in a Local Calendar.
+- Links to iCloud and other servers aren't in these backups; Home Assistant's own backup has them.
+
 ## 0.9.1 - 2026-12-21
 
 - **Pick where each calendar shows up.** Every calendar you turn on has a new "Where does it show up?" choice: its own sensor and All events (what it did before), its own sensor only, or only in All events. Pick "only in All events" and its own sensor is removed. Nothing changes until you pick.

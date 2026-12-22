@@ -40,6 +40,9 @@ UPCOMING = int(OPTS.get("upcoming_count") or 10)
 EVERY = max(1, int(OPTS.get("refresh_minutes") or 5)) * 60
 COMBINED_DAYS = int(OPTS.get("combined_days") or 30)
 SUP = os.environ.get("CP_SUP", "http://supervisor")
+BACKUP_DIR = os.environ.get("CP_BACKUPS", "/homeassistant/calendar_plus_backups")
+BACKUP_KEEP = max(1, int(OPTS.get("backup_keep") or 10))
+BACKUP_PREFIX = "calendar_plus_backup"
 
 KINDS = {"birthday": "Birthday (how old they are turning)", "anniversary": "Anniversary (how long, like 3 years 4 months)", "plain": "Just add days until and a sentence"}
 state = {"tz": "UTC", "last": "", "errors": {}, "int_note": "", "flows": {}}
@@ -416,6 +419,10 @@ async def loop():
             await refresh_all()
         except Exception:  # noqa: BLE001
             log.exception("refresh failed")
+        try:
+            auto_backup()
+        except Exception:  # noqa: BLE001
+            log.exception("backup failed")
         await asyncio.sleep(EVERY)
 
 
@@ -1194,6 +1201,170 @@ async def post_refresh(request):
     return web.json_response({"ok": True, "last": state["last"], "errors": state["errors"]})
 
 
+# ---------- backups: your settings (people, birthdays, kinds) and the events of your Local Calendars ----------
+def ics_dir():
+    return os.path.join(os.path.dirname(RULES), ".storage")
+
+
+def backup_payload():
+    cfg = load()
+    cfg.pop("mqtt_sensors", None)  # rebuilt by itself
+    ics = {}
+    try:
+        for fn in sorted(os.listdir(ics_dir())):
+            if fn.startswith("local_calendar.") and fn.endswith(".ics"):
+                with open(os.path.join(ics_dir(), fn), encoding="utf-8") as f:
+                    ics[fn] = f.read()
+    except OSError:
+        pass
+    return {"settings": cfg, "local_calendars": ics}
+
+
+def backup_hash(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def backup_files():
+    try:
+        names = [n for n in os.listdir(BACKUP_DIR) if n.startswith(BACKUP_PREFIX) and n.endswith(".json")]
+    except OSError:
+        return []
+    return sorted(names, reverse=True)  # the timestamp is in the name, newest first
+
+
+def peek_backup(name):
+    try:
+        path = os.path.join(BACKUP_DIR, name)
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        data = d["data"]
+        cals = (data.get("settings") or {}).get("calendars") or {}
+        return {"file": name, "size": os.path.getsize(path), "created": d.get("created", ""), "hash": d.get("hash", ""),
+                "calendars": sum(1 for c in cals.values() if c.get("enabled")),
+                "people": sum(len(c.get("people") or []) for c in cals.values()),
+                "local_calendars": len(data.get("local_calendars") or {})}
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def write_backup(tag=""):
+    data = backup_payload()
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    name = f"{BACKUP_PREFIX}{tag}_{stamp}.json"
+    n = 1
+    while os.path.exists(os.path.join(BACKUP_DIR, name)):
+        name = f"{BACKUP_PREFIX}{tag}_{stamp}-{n}.json"
+        n += 1
+    path = os.path.join(BACKUP_DIR, name)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({"kind": "calendar_plus_backup", "format": 1, "created": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                   "hash": backup_hash(data), "data": data}, f, indent=1)
+    os.replace(path + ".tmp", path)  # a half-written backup never shows up
+    for old in backup_files()[BACKUP_KEEP:]:
+        try:
+            os.remove(os.path.join(BACKUP_DIR, old))
+        except OSError:
+            pass
+    return name
+
+
+def auto_backup():
+    """Back up whenever something changed since the newest backup (checked every refresh)."""
+    files = backup_files()
+    newest = peek_backup(files[0]) if files else None
+    if not (load().get("calendars")):
+        return  # nothing to protect yet
+    if newest and newest["hash"] == backup_hash(backup_payload()):
+        return
+    log.info("Backup saved: %s", write_backup())
+
+
+def parse_backup(text):
+    try:
+        d = json.loads(text)
+    except ValueError:
+        raise ValueError("That file isn't valid JSON.")
+    if not isinstance(d, dict) or d.get("kind") != "calendar_plus_backup" or not isinstance(d.get("data"), dict):
+        raise ValueError("That isn't a Calendar Plus backup.")
+    settings = d["data"].get("settings")
+    if not isinstance(settings, dict) or not isinstance(settings.get("calendars", {}), dict):
+        raise ValueError("The backup's settings are damaged.")
+    for k, c in settings.get("calendars", {}).items():
+        if not isinstance(c, dict) or not isinstance(c.get("people", []), list):
+            raise ValueError("The backup has a damaged calendar (%s)." % str(k)[:60])
+    ics = d["data"].get("local_calendars") or {}
+    if not isinstance(ics, dict):
+        raise ValueError("The backup's calendar events are damaged.")
+    ics = {k: v for k, v in ics.items() if re.fullmatch(r"local_calendar\.[A-Za-z0-9_.\-]+\.ics", str(k)) and isinstance(v, str)}
+    return settings, ics
+
+
+async def get_backup(request):
+    files = [p for p in (peek_backup(n) for n in backup_files()) if p]
+    return web.json_response({"dir": BACKUP_DIR, "keep": BACKUP_KEEP, "files": files})
+
+
+async def post_backup_save(request):
+    try:
+        name = await asyncio.get_running_loop().run_in_executor(None, write_backup)
+    except OSError as e:
+        return web.json_response({"ok": False, "error": "Couldn't write the backup (%s)." % e})
+    return web.json_response({"ok": True, "file": name})
+
+
+async def get_backup_download(request):
+    name = request.query.get("file", "")
+    if name != os.path.basename(name) or not name.startswith(BACKUP_PREFIX) or not name.endswith(".json") or not os.path.isfile(os.path.join(BACKUP_DIR, name)):
+        return web.Response(status=404, text="Not found")
+    return web.FileResponse(os.path.join(BACKUP_DIR, name), headers={"Content-Disposition": 'attachment; filename="%s"' % name})
+
+
+async def post_backup_restore(request):
+    b = await request.json()
+    name = str(b.get("file") or "")
+    try:
+        if name:
+            if name != os.path.basename(name) or not name.startswith(BACKUP_PREFIX) or not name.endswith(".json"):
+                return web.json_response({"ok": False, "error": "Pick a backup from the list."})
+            with open(os.path.join(BACKUP_DIR, name), encoding="utf-8") as f:
+                text = f.read()
+        else:
+            text = str(b.get("text") or "")
+        settings, ics = parse_backup(text)
+    except (OSError, ValueError) as e:
+        return web.json_response({"ok": False, "error": str(e)})
+    try:
+        safety = write_backup("_before-restore")  # so a restore can always be undone
+    except OSError as e:
+        return web.json_response({"ok": False, "error": "Couldn't save a copy of what you have now first, so nothing was changed (%s)." % e})
+    async with _lock:
+        keep = load().get("mqtt_sensors")
+        if keep is not None:
+            settings["mqtt_sensors"] = keep
+        save(settings)
+    restored, skipped = [], []
+    for fn, text in ics.items():
+        path = os.path.join(ics_dir(), fn)
+        try:
+            have = os.path.exists(path) and "BEGIN:VEVENT" in open(path, encoding="utf-8").read()
+        except OSError:
+            have = False
+        if have:
+            skipped.append(fn)  # never overwrite events that are there now
+            continue
+        try:
+            os.makedirs(ics_dir(), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            restored.append(fn)
+        except OSError as e:
+            log.warning("couldn't restore %s: %s", fn, e)
+    await refresh_all()
+    return web.json_response({"ok": True, "safety": safety, "calendars": sum(1 for c in (settings.get("calendars") or {}).values() if c.get("enabled")),
+                              "events_restored": restored, "events_kept": skipped})
+
+
 async def start(app):
     state["needs_restart"] = install_integration()
     try:
@@ -1228,6 +1399,10 @@ def make_app():
     app.router.add_post("/api/mirror/remove", post_mirror_remove)
     app.router.add_post("/api/original", post_original)
     app.router.add_post("/api/restart", post_restart)
+    app.router.add_get("/api/backup", get_backup)
+    app.router.add_post("/api/backup/save", post_backup_save)
+    app.router.add_get("/api/backup/download", get_backup_download)
+    app.router.add_post("/api/backup/restore", post_backup_restore)
     app.on_startup.append(start)
     return app
 

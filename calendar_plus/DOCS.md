@@ -126,3 +126,7 @@ Every option on the add-on's **Configuration** tab, with its default. Change the
 - **Pages follow your theme:** every page in this repository picks up your Home Assistant theme and wallpaper automatically.
 - **On your phone:** the pages are built for the Home Assistant iPhone and Android apps. Turn on **Show in sidebar** to reach them from the app's menu.
 <!-- /docs:footer -->
+
+## Backups
+
+Calendar Plus saves a backup by itself whenever something changes: which calendars are on, the people and dates you added, the kind of each calendar, where each shows up, and the events of your Local Calendars (the ones you made here). They go in `/config/calendar_plus_backups` and the newest 10 are kept (option `backup_keep`). The **Backups** section at the bottom of the page can make one now, download one, restore one, or restore from a file you uploaded. Restoring saves what you have first, so you can undo it, and it never overwrites events that are already in a Local Calendar (if events were put back, restart Home Assistant once). Links to iCloud and other servers are not included, Home Assistant's own backup covers those.
