@@ -749,6 +749,7 @@ window.__hbAddon = "calendar_plus";
   </div>
   <h2 style="margin-top:18px">Your calendars</h2>
   <div id="cals"><p class="dim">Loading…</p></div>
+  <div id="backup"></div>
 </div>
 <script>
 "use strict";
@@ -967,10 +968,35 @@ function details(c) {
   return box;
 }
 $("#refresh").addEventListener("click", async () => { flash("Updating…"); const r = await api("refresh", {}); flash(r.ok ? "Sensors updated." : "Something went wrong.", !r.ok); load(); });
-load();
+load(); drawBackup();
 
 /* ---- calendar links (the bundled Live Calendar integration) ---- */
 let LINKS = null, ADDING = false;
+async function drawBackup() {
+  const B = await api("backup"), box = $("#backup");
+  if (!B.files) { box.replaceChildren(); return; }
+  const msg = el("p", {class: "small"});
+  const say = (t, bad) => { msg.className = "small " + (bad ? "bad" : "ok"); msg.textContent = t; };
+  const restore = async (body, what) => {
+    if (!confirm("Restore " + what + "? Your current settings are saved as a backup first, so you can undo it.")) return;
+    say("Restoring…");
+    const r = await api("backup/restore", body);
+    if (!r.ok) { say(r.error, true); return; }
+    say("Restored " + r.calendars + " calendar" + (r.calendars === 1 ? "" : "s") + "." + (r.events_restored.length ? " Events put back for " + r.events_restored.length + " local calendar" + (r.events_restored.length === 1 ? "" : "s") + ": restart Home Assistant once so they load." : "") + (r.events_kept.length ? " Events already in " + r.events_kept.length + " local calendar" + (r.events_kept.length === 1 ? "" : "s") + " were left alone." : ""));
+    load(); drawBackup();
+  };
+  const pick = el("input", {type: "file", accept: ".json,application/json", hidden: true, onchange: async e => { const f = e.target.files[0]; e.target.value = ""; if (f) restore({text: await f.text()}, "the file " + f.name); }});
+  const rows = B.files.map(f => el("div", {class: "row", style: "margin-top:8px"},
+    el("div", {class: "grow"}, el("div", {}, f.created || f.file), el("div", {class: "small dim"}, f.calendars + " calendar" + (f.calendars === 1 ? "" : "s") + " · " + f.people + " people/dates" + (f.local_calendars ? " · " + f.local_calendars + " local calendar" + (f.local_calendars === 1 ? "" : "s") + " with events" : ""))),
+    el("a", {href: "api/backup/download?file=" + encodeURIComponent(f.file), download: f.file, class: "small", style: "margin-right:10px"}, "Download"),
+    el("button", {class: "quiet", onclick: () => restore({file: f.file}, "the backup from " + (f.created || f.file))}, "Restore")));
+  box.replaceChildren(el("div", {class: "card"}, el("h2", {}, "Backups"),
+    el("p", {class: "dim small"}, "Your calendars' settings, the people and dates you added, and the events of your Local Calendars are saved automatically whenever something changes. The newest " + B.keep + " are kept in ", el("code", {}, B.dir), ", which is part of your Home Assistant config folder and its backups. Download one to keep it somewhere else. Links to iCloud and other servers are not in here; Home Assistant's own backup has those."),
+    el("div", {class: "row"}, el("button", {class: "primary", onclick: async e => { e.target.disabled = true; const r = await api("backup/save", {}); e.target.disabled = false; if (r.ok) { say("Saved " + r.file); drawBackup(); } else say(r.error, true); }}, "Back up now"),
+      el("button", {class: "quiet", onclick: () => pick.click()}, "Restore from a file…"), pick),
+    msg, rows.length ? el("div", {}, rows) : el("p", {class: "dim small"}, "No backups yet. The first one is made once you have a calendar turned on.")));
+}
+
 async function loadLinks() {
   LINKS = await api("links");
   const rb = $("#restartbox");
