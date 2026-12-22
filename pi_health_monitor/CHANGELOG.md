@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.2 - 2026-12-22
+
+- **Launcher card: links you add under `extra` are never hidden.** A `hide` entry like `browser-mod` matches part of a name, so it also hid your own link to `/browser-mod-config`. Now `hide` only hides the automatic items, so you can hide the automatic one and keep your own. Card version 1.2.1.
+
 ## 1.10.1 - 2026-12-18
 
 - **The page no longer scrolls sideways on a phone.** Only up and down now.
