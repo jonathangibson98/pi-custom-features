@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.31.2 - 2026-12-22
+
+- **The personality you picked now survives more.** Saving the dropdown (when you change your personality list, or when the add-on starts and tidies the helper) makes Home Assistant rebuild it, and it could come back on an old pick or the first one. The add-on now remembers your pick before saving and puts it back afterwards. The same goes for the speech time helpers. The existing restart protection stays.
+
 ## 3.31.1 - 2026-12-18
 
 - **Make new automations and scripts in the Editor.** Tap "New automation" or "New script", give it a name, then add triggers, conditions and steps with the pickers and press Save.
