@@ -1735,13 +1735,47 @@ async def ann_save_helper(app, domain, item, **changes):
     return await ws_call(app, dict(data, type=domain + "/update", **{domain + "_id": item["id"]}))
 
 
+async def ann_hold_value(app, domain, ent, keep):
+    """Saving a helper makes Home Assistant build it again, and it can come back on an old value or the first choice.
+    Put the value it had back (checked a few times, since the rebuild takes a moment)."""
+    for _ in range(4):
+        await asyncio.sleep(2)
+        try:
+            code, st = await ha(app, "GET", "/states/" + ent, timeout=10)
+            if code != 200 or not isinstance(st, dict) or st.get("state") in (None, "unknown", "unavailable"):
+                continue
+            cur = st.get("state")
+            if domain == "input_select":
+                if cur != keep and keep in ((st.get("attributes") or {}).get("options") or []):
+                    await ha_text(app, "POST", "/services/input_select/select_option", {"entity_id": ent, "option": keep})
+                    log.info("%s was reset when it was saved; put it back to %s", ent, keep)
+            else:
+                try:
+                    if abs(float(cur) - float(keep)) > 1e-9:
+                        await ha_text(app, "POST", "/services/input_number/set_value", {"entity_id": ent, "value": float(keep)})
+                        log.info("%s was reset when it was saved; put it back to %s", ent, keep)
+                except ValueError:
+                    return
+        except Exception as e:  # noqa: BLE001
+            log.warning("Couldn't check %s after saving it: %s", ent, e)
+
+
+async def ann_state_of(app, ent):
+    code, st = await ha(app, "GET", "/states/" + ent, timeout=10)
+    v = st.get("state") if code == 200 and isinstance(st, dict) else None
+    return None if v in (None, "unknown", "unavailable") else v
+
+
 async def ann_update_dropdown(app, ent, names):
     """Set the options of a dropdown made in Settings -> Helpers. Returns (ok, error)."""
     item = await ann_helper_item(app, "input_select", ent)
     if not item:
         return False, "Home Assistant would not update it."
+    before = await ann_state_of(app, ent)
     r = await ann_save_helper(app, "input_select", item, options=names)
     if r.get("success"):
+        if before in names:
+            await ann_hold_value(app, "input_select", ent, before)
         return True, ""
     return False, (r.get("error") or {}).get("message", "Home Assistant would not update it.")
 
@@ -1798,9 +1832,12 @@ async def ann_keep_helper_state(app):
                     if code != 200:
                         raise RuntimeError("Home Assistant has not loaded it yet")
                 if item and "initial" in item:
+                    before = await ann_state_of(app, ent)
                     r = await ann_save_helper(app, domain, item)
                     if r.get("success"):
                         log.info("%s now keeps its value after a restart", ent)
+                        if before is not None:
+                            await ann_hold_value(app, domain, ent, before)
                     else:
                         log.warning("Couldn't update %s: %s", ent, (r.get("error") or {}).get("message"))
                 break
