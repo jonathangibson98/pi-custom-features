@@ -4436,11 +4436,21 @@ def conv_sources(variables, presteps, instructions, existing, fact):
 
     done_pre = set()
     for var, tpl in variables.items():
-        if var in CONV_SKIP_VARS or var.startswith("src_") or not used(var):
+        if var in CONV_SKIP_VARS or not used(var):
             continue
         t = str(tpl)
+        heading = ""
+        if var.startswith("src_"):  # written by this tool: use the source it came from if it still exists, else rebuild it from its template
+            ex = next((x for x in existing if x.get("id") == var[4:]), None)
+            if ex:
+                srcs.append({"var": var, "existing": ex.get("id"), "label": ex.get("label") or ex.get("id")})
+                labels[var] = ex.get("label") or ex.get("id")
+                continue
+            hm = re.search(r"^([^\n{}]{1,60}):\n\{\{\s*" + re.escape(var) + r"\s*\}\}", instructions, re.M)
+            if hm:
+                heading = re.sub(r"\s*\((this one only)\)\s*$", "", hm.group(1).strip(), flags=re.I).title()[:40]
         pre = next((p for p in presteps if re.search(r"\b" + re.escape(p["var"]) + r"\b", t)), None)
-        label = var.replace("_", " ").strip().title()[:40] or var
+        label = heading or var.replace("_", " ").strip().title()[:40] or var
         m = re.match(r"^\s*\{\{\s*\[(.*)\]\s*\|\s*random\s*\}\}\s*$", t, re.S)
         if m and fact:
             try:
@@ -4504,6 +4514,15 @@ async def conv_ai(app, target, instructions, branches, labels, extra):
             "\"keep_if\": \"a template test on item p, or empty\", \"uses_date\": true/false}")
     j, err = await ann_ai_json(app, ai, "Import converter", prompt)
     return (j if isinstance(j, dict) else None), err
+
+
+def conv_unwrap(text):
+    """A prompt this tool wrote: drop its own scaffolding (time line, one 'LABEL:' block per data source, the STYLE and output
+    tail) and return (prompt without the scaffolding, the task text or "")."""
+    t = re.sub(r"^Current time: \{\{ current_time \}\}\.[^\n]*\n+", "", text.strip())
+    t = re.sub(r"^[^\n{}]{1,60}:\n\{\{\s*src_\w+\s*\}\}\n+", "", t, flags=re.M)
+    m = re.search(r"YOUR TASK: ([\s\S]*?)\n\nSTYLE[^:\n]*: ", t)
+    return t, (m.group(1).strip() if m else "")
 
 
 def conv_strip_vars(text, labels):
@@ -4598,6 +4617,9 @@ async def convert_route(request):
     if branches:
         instructions = next(iter(branches.values())) or instructions
     srcs, picks, last, labels = conv_sources(variables, presteps, instructions + "\n".join(branches.values()), existing, fact)
+    missing = sorted({v for v in re.findall(r"\{\{\s*(src_\w+)", instructions) if v not in variables})
+    if missing:
+        notes.append("The prompt reads %s but the script never fills %s in, so that data was already missing before the import. Tick or add the data source you want in the form." % (", ".join(missing[:4]), "it" if len(missing) == 1 else "them"))
     if unknown:
         notes.append("These steps are not part of the form and are left out when you push: %s." % ", ".join(sorted(set(unknown))[:12]))
     auto, snotes, all_ok = conv_schedule(sched_cfg, fact)
@@ -4606,7 +4628,8 @@ async def convert_route(request):
     topic = str(((publish or {}).get("data") or {}).get("topic") or "")
     payload = str(((publish or {}).get("data") or {}).get("payload") or "")
     extra = ("The result is saved to a file with this payload template: %s\n" % payload[:600]) if publish else ""
-    j, aerr = await conv_ai(app, target, instructions, branches, labels, extra)
+    instructions_clean, built_task = conv_unwrap(instructions) if re.search(r"\{\{\s*src_\w+", instructions) else (instructions, "")
+    j, aerr = await conv_ai(app, target, instructions_clean, branches, labels, extra)
     used_ai = j is not None
     if not used_ai:
         notes.append("The AI Task could not split the prompt (%s), so your prompt was kept as the instructions." % (aerr or "no answer"))
@@ -4617,7 +4640,7 @@ async def convert_route(request):
     original = clean if (target == "fact" or kind == "script") else ""
     m = re.search(r"under (\d+) characters|(\d+) characters or less", instructions)
     length = int(j.get("length") or 0) or (int(m.group(1) or m.group(2)) if m else 0)
-    task = str(j.get("task") or "").strip() or conv_strip_vars(instructions, labels)
+    task = (built_task if target == "announcement" and built_task else "") or str(j.get("task") or "").strip() or conv_strip_vars(instructions_clean, labels)
     prefix = fact_settings().get("mqtt_prefix") or ""
     fpath = topic[len(prefix):] if prefix and topic.startswith(prefix) else topic
     if publish and prefix and not topic.startswith(prefix):
