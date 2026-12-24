@@ -734,7 +734,7 @@ window.__hbAddon = "ai_builder";
     </div>
 
     <section class="card" id="importbox" hidden>
-      <div class="ch"><h2>Import your script</h2><p>Paste a Home Assistant script (YAML). It becomes an announcement here, so you can edit, push and run it from this add-on.</p></div>
+      <div class="ch"><h2>Import your script or automation</h2><p>Paste a Home Assistant script or automation (YAML), or load one you already have. It becomes an announcement here, so you can edit, push and run it from this add-on.</p></div>
       <textarea id="impyaml" class="code" spellcheck="false" style="min-height:220px" placeholder="alias: My announcement&#10;sequence:&#10;  - action: ai_task.generate_data&#10;    ..."></textarea>
       <p class="help">Works with just the script, the script with its id on top (the way it looks in scripts.yaml), or only the list of steps.</p>
       <label class="l" for="impid">Script id (optional)</label>
@@ -742,6 +742,8 @@ window.__hbAddon = "ai_builder";
       <p class="help">Leave blank to make a new script. Type the id of a script you already have in Home Assistant to take it over: pushing replaces it, and automations that call it keep working.</p>
       <label class="l" for="imppick">Or load one you already have</label>
       <div class="row"><select id="imppick" style="max-width:420px"></select><button class="btn sm" id="imppickgo">Load</button></div>
+      <label class="l" for="impautopick">Or load an automation you already have</label>
+      <div class="row"><select id="impautopick" style="max-width:420px"></select><button class="btn sm" id="impautogo">Load</button></div>
       <label class="l">How to bring it in</label>
       <label class="check"><input type="radio" name="impmode" value="convert" checked> Turn it into a normal announcement I edit with the form (recommended)</label>
       <label class="check"><input type="radio" name="impmode" value="raw"> Keep it exactly as written (edit the YAML yourself)</label>
