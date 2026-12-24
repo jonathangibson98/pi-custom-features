@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.37.1 - 2026-12-24
+
+- **Fix: importing a script or automation this tool wrote no longer loses its data.** The importer skipped every `src_...` variable, assuming the source still existed, so when it didn't (for example you deleted and re-imported) the data was dropped and the prompt kept a dangling placeholder. Now a source that still exists is reused, and one that is gone is rebuilt from the variable's own text, named from its heading.
+- **Cleaner instructions on import.** The tool's own scaffolding (the time line, the one block per data source, the style tail) is stripped, and the "Your task" text is taken exactly as written, so the instructions no longer come out duplicated or mangled.
+- If a script's prompt uses a `src_` placeholder it never defines, the import now says so.
+
 ## 3.37.0 - 2026-12-24
 
 - **Send the whole answer to Discord.** New tick box under "Where it plays": Send the whole answer to Discord and other non-phone notifications. Before, every notification only got the AI's one-line banner. With it on, Discord (and any notifier that isn't a phone app) gets the full text, split into messages under 1,900 characters so Discord's 2,000 limit can't cut it off. Phone apps still get the short banner.
