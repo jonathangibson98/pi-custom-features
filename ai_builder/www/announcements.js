@@ -537,8 +537,11 @@ function makeYaml(s0, o) {
     y += "  - alias: Stop if the AI answer was not usable\n    if:\n      - condition: template\n        value_template: \"{{ speech | length == 0 }}\"\n    then:\n"
       + (cardOn && s.cardWhen === "start" ? `      - action: input_boolean.turn_off\n        target:\n          entity_id: ${cs}\n` : "") + "      - stop: The AI answer was not usable JSON\n";
   } else {
-    const sp = s.json ? "{{ (announcement.data | from_json).speech }}" : "{{ announcement.data }}";
-    y += `  - variables:\n      speech: '${sp}'\n`;
+    if (s.json) {  /* the AI was asked for JSON. If it comes back cut off or with a raw line break in it, from_json fails and the whole run used to crash: read what it can, else take the text out by hand */
+      y += "  - alias: Read the answer\n    variables:\n      ann_raw: |-\n" + ind("{{ announcement.data | string | replace('```json', '') | replace('```', '') | trim }}", 8)
+        + "\n      ann_json: |-\n" + ind("{% set d = ann_raw | from_json(default={}) %}{{ d if d is mapping else {} }}", 8)
+        + "\n      speech: |-\n" + ind("{% if ann_json.get('speech') %}{{ ann_json.get('speech') }}{% else %}{{ ann_raw | regex_replace('^\\s*\\{\\s*\"speech\"\\s*:\\s*\"', '') | regex_replace('\"\\s*,\\s*\"notification\"[\\s\\S]*$', '') | regex_replace('\"?\\s*\\}?\\s*$', '') | replace('\\\\\"', '\"') }}{% endif %}", 8) + "\n";
+    } else y += `  - variables:\n      speech: '{{ announcement.data }}'\n`;
   }
   /* The AI answer is in hand by now. The music is only paused or turned down right before the speech, so there is no silent wait. */
   if (speak && flag) y += `  - action: input_boolean.turn_on\n    target:\n      entity_id: ${flag}\n`;
@@ -562,7 +565,7 @@ function makeYaml(s0, o) {
   if (sp_on) y += `      - action: tts.speak\n        target:\n          entity_id: ${O.tts_entity}\n        data:\n          message: '{{ speech }}'\n          media_player_entity_id: ${A}\n`;
   if (al.length) y += "      - action: notify.alexa_media\n        data:\n          target:\n" + al.map(a => "            - " + a).join("\n") + "\n          message: '{{ speech }}'\n          data:\n            type: tts\n";
   const isSvc = id => { const e = ENT.find(x => x.id === id); return e ? !!e.svc : /^notify\.mobile_app_/.test(id) };
-  const ne = nt.filter(i => !isSvc(i)), ns = nt.filter(isSvc), msg = "          title: " + n + "\n          message: " + (F ? "\"{{ ann_json.get('notification', '') or speech[:100] }}\"" : "'{{ (announcement.data | from_json).notification }}'") + "\n";
+  const ne = nt.filter(i => !isSvc(i)), ns = nt.filter(isSvc), msg = "          title: " + n + "\n          message: " + ((F || s.json) ? "\"{{ ann_json.get('notification', '') or speech[:100] }}\"" : "'{{ announcement.data }}'") + "\n";
   /* "Send the whole answer": anything that is not a phone app gets the full text, cut into pieces under Discord's 2000 character limit. */
   const isPhone = id => /^notify\.mobile_app_/.test(id), whole = !!s.nfull;
   const msgFull = "            title: " + n + "\n            message: \"{{ speech[repeat.item:repeat.item + 1900] }}\"\n";
