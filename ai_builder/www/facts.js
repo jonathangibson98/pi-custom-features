@@ -439,6 +439,7 @@ async function importConvert(b, typed) {
   const id = typed || (/^[a-z0-9_]{1,60}$/.test(r.id || "") ? r.id : "") || uniqueId(fslug(r.name));
   if (LIB.some(x => x.id === id)) { imsg(id + " is already in My facts. Open it from the list below.", "bad"); return; }
   const takeover = (await loadAutos()).some(a => a.id === id);
+  await claimOneSources(id);  /* the new data sources belong to this one from this moment, not only after the first save */
   $("#importbox").hidden = true; $("#impyaml").value = ""; $("#impid").value = ""; $("#impauto").value = ""; imsg("");
   openEditor(Object.assign(blankState(), r.state, {original: r.original}), {id, isNew: true, pushed: false, saved: false, fixedId: true},
     convertNote(r, "fact") + " " + (takeover ? "Pushing replaces your automation " + id + " in place (a copy of the old one is saved first)." : "Pushing creates it as one automation in Home Assistant."));
@@ -863,6 +864,7 @@ function paintState() {
 }
 function openEditor(state, c, note) {
   cur = Object.assign({id: null, isNew: true, pushed: false, saved: false}, c);
+  if (cur.id && cur.saved !== false && (state.src || []).length) claimOneSources(cur.id, state.src).then(ch => { if (ch && E) drawForm(); });  /* heals a source an older version left unowned */
   E = full(state);
   $("#msg").textContent = ""; $("#tres").replaceChildren();
   const n = $("#enote"); n.hidden = !note; if (note) n.firstElementChild.textContent = note;
@@ -909,7 +911,7 @@ async function persist(push) {
   btns.forEach(b => b.disabled = false);
   if (!r.ok) { say(r.detail || r.error || "That failed.", "bad"); if (!cur.saved && !cur.pushed && !cur.fixedId) cur.id = null; paintState(); return; }
   cur.saved = true; cur.isNew = false; if (push) cur.pushed = true; dirty = false; paintState(); notifyChanged("facts");
-  claimOneSources(cur.id).then(ch => { if (ch && E) drawForm(); });
+  if (await claimOneSources(cur.id) && E) drawForm();  /* waited for, so leaving the page right after saving cannot lose them */
   const am = push ? (isAsAuto(s) ? (s.auto.on ? " It runs " + autoSummary(s.auto) + "." : " It has no schedule, so use Run now.") + (r.cleaned ? " The old script and schedule automation were removed." : "") : ownAuto(s) ? " Your automation is pushed exactly as written." : s.raw == null && s.auto.on ? " The schedule (" + autoSummary(s.auto) + ") is on." : r.auto === "removed" ? " The old schedule was removed." : "") : "";
   say(push ? "Done. " + (viaAuto(s) ? "The automation" : "script." + cur.id) + " is up to date in Home Assistant." + am : "Saved. Home Assistant still has the previous version." + (cur.pushed ? " Push to update it." : ""), "ok");
   if (r.id_note) say($("#msg").textContent + " " + r.id_note, "ok");

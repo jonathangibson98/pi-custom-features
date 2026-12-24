@@ -63,11 +63,15 @@ async function addOneSource(o) {
   return {source: S.sources.find(x => x.id === n.id) || n};
 }
 /* Once an automation or script is saved it has its id: hand it the sources made for it while it was new. */
-async function claimOneSources(id) {
-  if (!id || !(S.sources || []).some(x => x.scope === "one" && x.owner === "__new")) return false;
+/* Hand every "not saved yet" source (or just the ones in `only`) to this item for good. Always reads what is saved first, so it never
+   trusts a stale page. Returns true when something changed. */
+async function claimOneSources(id, only) {
+  if (!id) return false;
   const fresh = await api("ann/options");
   if (fresh.error || !Array.isArray(fresh.sources)) return false;
-  fresh.sources.forEach(x => { if (x.scope === "one" && x.owner === "__new") x.owner = id; });
+  let n = 0;
+  fresh.sources.forEach(x => { if (x.scope === "one" && x.owner === "__new" && (!only || only.includes(x.id))) { x.owner = id; n++; } });
+  if (!n) return false;
   const saved = await api("ann/settings", fresh);
   if (saved.error) return false;
   S = saved; if (!Array.isArray(S.sources)) S.sources = [];

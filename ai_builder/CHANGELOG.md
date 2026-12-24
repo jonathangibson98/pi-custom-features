@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.37.0 - 2026-12-24
+
+- **Send the whole answer to Discord.** New tick box under "Where it plays": Send the whole answer to Discord and other non-phone notifications. Before, every notification only got the AI's one-line banner. With it on, Discord (and any notifier that isn't a phone app) gets the full text, split into messages under 1,900 characters so Discord's 2,000 limit can't cut it off. Phone apps still get the short banner.
+
+## 3.36.2 - 2026-12-24
+
+- **Fix: "this one only" data sources no longer vanish.** Sources made by an import were only handed to their automation by a background step after the first Save, so if that didn't finish (or you left before saving) they became invisible and the automation lost them. They now belong to the automation the moment the import finishes, and Save waits for the hand-off. Opening a saved announcement or fact also repairs any source an older version left stranded.
+
 ## 3.36.1 - 2026-12-24
 
 - **Real two-button question after an import.** The share prompt is now a proper box with "Keep just for this one" and "Add to all data sources" (the browser's own prompt hid Cancel on phones). Tapping a button is the only way to close it.
