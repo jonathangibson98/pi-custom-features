@@ -101,8 +101,8 @@ function makeAuto(s0, sid) {
   const a = SCHED.fill(Object.assign(defAuto(), (s0 && s0.auto) || {}));
   if (!a.on) return "";
   const T = SCHED.triggers(a);
-  if (!T.length) return "";
-  const y = "alias: " + JSON.stringify((s0.name || "Announcement") + " (auto)") + "\ndescription: " + ASK + "\nmode: single\nmax_exceeded: silent\ntriggers:\n" + T.join("") + SCHED.conditionsYaml(a);
+  if (!T.length && !a.noTrigger) return "";
+  const y = "alias: " + JSON.stringify((s0.name || "Announcement") + " (auto)") + "\ndescription: " + ASK + "\nmode: single\nmax_exceeded: silent\n" + (T.length ? "triggers:\n" + T.join("") : "triggers: []\n") + SCHED.conditionsYaml(a);
   return y + "actions:\n  - action: script." + sid + "\n";
 }
 const autoProblem = s => s.auto && s.auto.on && !makeAuto(s, "x") ? "The schedule needs something to start it. Pick one on the When tab." : "";

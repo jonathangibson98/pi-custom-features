@@ -174,8 +174,8 @@ function makeAuto(s0, sid) {
   const s = full(s0), a = s.auto;
   if (!a.on) return "";
   const T = SCHED.triggers(a);
-  if (!T.length) return "";
-  let y = "alias: " + JSON.stringify((s.name || "Fact") + " (auto)") + "\ndescription: " + FASK + "\nmode: restart\ntriggers:\n" + T.join("") + SCHED.conditionsYaml(a);
+  if (!T.length && !a.noTrigger) return "";
+  let y = "alias: " + JSON.stringify((s.name || "Fact") + " (auto)") + "\ndescription: " + FASK + "\nmode: restart\n" + (T.length ? "triggers:\n" + T.join("") : "triggers: []\n") + SCHED.conditionsYaml(a);
   y += "actions:\n  - action: script." + sid + "\n";
   return y;
 }
