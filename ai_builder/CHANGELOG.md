@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.37.2 - 2026-12-24
+
+- **Fix: a script crashing with "from_json got invalid input".** When an announcement sends notifications, the AI is asked for JSON. If its answer came back cut off, or with a raw line break or quote inside the text, Home Assistant could not read it and the whole script stopped. The generated script now reads the JSON if it can and otherwise pulls the spoken text out by hand, so it still speaks and notifies. The notification falls back to the first 100 characters of the text. Push the announcement again to get this.
+
 ## 3.37.1 - 2026-12-24
 
 - **Fix: importing a script or automation this tool wrote no longer loses its data.** The importer skipped every `src_...` variable, assuming the source still existed, so when it didn't (for example you deleted and re-imported) the data was dropped and the prompt kept a dangling placeholder. Now a source that still exists is reused, and one that is gone is rebuilt from the variable's own text, named from its heading.
