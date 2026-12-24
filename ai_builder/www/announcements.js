@@ -291,7 +291,7 @@ function pickBox(parent, attr, key, label, on) {
 function st() {
   if (rawMode) return {name: $("#name").value, raw: $("#rawyaml").value, auto: autoState()};
   return {name: $("#name").value, auto: autoState(), src: $$("[data-s]:checked").map(c => c.dataset.s), outs: $$("[data-o]:checked").map(c => c.dataset.o),
-    json: $$('[data-o^="n:"]:checked').length > 0, pers: Object.fromEntries($$("[data-p]").map(t => [t.dataset.p, t.value])),
+    json: $$('[data-o^="n:"]:checked').length > 0, nfull: !!$("#nfull").checked, pers: Object.fromEntries($$("[data-p]").map(t => [t.dataset.p, t.value])),
     usePers: $("#usePers").checked && !!O.personality_select, followPers: $("#followPers").checked, one: $("#one").value, len: +$("#len").value || 1000,
     task: $("#task").value.trim(), ai: AIPICK, vol: +$("#vol").value / 100, pause: $("#musmode").value !== "leave", lower: $("#musmode").value === "lower", lowTo: +$("#lowto").value / 100, lowPlayers: [...LOWP],
     cardSw: CARD.sw, cardWhen: $("#cardwhen").value || "talk", cardOff: $("#cardoff").checked, cardHold: Math.max(0, Math.round(+$("#cardhold").value || 0)), acts: JSON.parse(JSON.stringify(ACTS))};
@@ -321,6 +321,7 @@ function applyState(s) {
   if (s.name != null) $("#name").value = s.name;
   $$("[data-s]").forEach(c => c.checked = (s.src || []).includes(c.dataset.s));
   $$("[data-o]").forEach(c => c.checked = (s.outs || []).includes(c.dataset.o));
+  $("#nfull").checked = !!s.nfull;
   $$("[data-p]").forEach(t => { if (s.pers && s.pers[t.dataset.p] != null) t.value = s.pers[t.dataset.p] });
   if (s.usePers != null) $("#usePers").checked = !!s.usePers && !!O.personality_select;
   $("#followPers").checked = followOf(s, persList()); syncPersBox();
@@ -562,8 +563,16 @@ function makeYaml(s0, o) {
   if (al.length) y += "      - action: notify.alexa_media\n        data:\n          target:\n" + al.map(a => "            - " + a).join("\n") + "\n          message: '{{ speech }}'\n          data:\n            type: tts\n";
   const isSvc = id => { const e = ENT.find(x => x.id === id); return e ? !!e.svc : /^notify\.mobile_app_/.test(id) };
   const ne = nt.filter(i => !isSvc(i)), ns = nt.filter(isSvc), msg = "          title: " + n + "\n          message: " + (F ? "\"{{ ann_json.get('notification', '') or speech[:100] }}\"" : "'{{ (announcement.data | from_json).notification }}'") + "\n";
-  if (ne.length) y += "      - action: notify.send_message\n        target:\n          entity_id:\n" + ne.map(a => "            - " + a).join("\n") + "\n        data:\n" + msg;
-  ns.forEach(a => { y += "      - action: " + a + "\n        data:\n" + msg });
+  /* "Send the whole answer": anything that is not a phone app gets the full text, cut into pieces under Discord's 2000 character limit. */
+  const isPhone = id => /^notify\.mobile_app_/.test(id), whole = !!s.nfull;
+  const msgFull = "            title: " + n + "\n            message: \"{{ speech[repeat.item:repeat.item + 1900] }}\"\n";
+  const rep = body => "      - repeat:\n          for_each: \"{{ range(0, speech | length, 1900) | list }}\"\n          sequence:\n" + body;
+  const entL = ids => "            - action: notify.send_message\n              target:\n                entity_id:\n" + ids.map(a => "                  - " + a).join("\n") + "\n              data:\n";
+  const neP = whole ? ne.filter(isPhone) : ne, neF = whole ? ne.filter(a => !isPhone(a)) : [], nsP = whole ? ns.filter(isPhone) : ns, nsF = whole ? ns.filter(a => !isPhone(a)) : [];
+  if (neP.length) y += "      - action: notify.send_message\n        target:\n          entity_id:\n" + neP.map(a => "            - " + a).join("\n") + "\n        data:\n" + msg;
+  if (neF.length) y += rep(entL(neF).replace(/\n$/, "\n") + msgFull.replace(/^ {12}/gm, "                "));
+  nsP.forEach(a => { y += "      - action: " + a + "\n        data:\n" + msg });
+  nsF.forEach(a => { y += rep("            - action: " + a + "\n              data:\n" + msgFull.replace(/^ {12}/gm, "                ")) });
   if (!sp_on && !al.length && !nt.length) y += "      - delay:\n          seconds: 1\n";
   /* Alexa speakers do not report when they stop talking, so wait out the time the text needs (about 16 characters a second plus 3 seconds of lead), counted from when it was sent. */
   const alexaWait = `  - alias: Wait for Alexa to finish talking\n    delay:\n      seconds: "{{ [((speech | length) / 16 + 3 - (now().timestamp() - deliver_t)) | round(0), 0] | max | int }}"\n`;
@@ -605,6 +614,7 @@ function recover(cfg) {
     if (!x || typeof x !== "object") return;
     acts.push(x);
     ["sequence", "then", "else", "parallel", "default"].forEach(k => x[k] && walk(x[k]));
+    if (x.repeat && x.repeat.sequence) { if (/1900/.test(String(x.repeat.for_each || ""))) s.nfull = true; walk(x.repeat.sequence); }  /* the "whole answer" notification pieces */
     (Array.isArray(x.choose) ? x.choose : []).forEach(c => walk(c.sequence || []));
   });
   walk(cfg.sequence || []);
