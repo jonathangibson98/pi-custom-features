@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.35.0 - 2026-12-24
+
+- **Import an automation you already have.** The Announcements import box now has a second list, **Or load an automation you already have**, next to the script list. Load one, press Import, and it is converted into an announcement (leftover steps go to the Actions tab). When you push, the old automation is replaced and a copy is kept. Pasting an automation works too.
+
 ## 3.34.0 - 2026-12-24
 
 - **Paste an automation into Announcements and it converts.** An automation used to be refused as "not a valid script". Now it is converted for you, even if "keep it as written" was picked.

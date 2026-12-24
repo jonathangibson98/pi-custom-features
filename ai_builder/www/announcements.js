@@ -848,7 +848,22 @@ function fillPick() {
   const sel = $("#imppick"); sel.replaceChildren(el("option", {value: ""}, "Choose a script..."));
   ENT.filter(e => e.id.startsWith("script.")).forEach(e => sel.append(el("option", {value: e.id.slice(7)}, e.name + " (" + e.id + ")")));
 }
-$("#importbtn").onclick = () => { $("#importbox").hidden = false; imsg(""); fillPick(); $("#impyaml").focus(); };
+function fillAutoPick() {
+  const sel = $("#impautopick"); sel.replaceChildren(el("option", {value: ""}, "Loading automations..."));
+  api("facts/automations").then(r => {
+    sel.replaceChildren(el("option", {value: ""}, "Choose an automation..."));
+    ((r && r.items) || []).forEach(x => sel.append(el("option", {value: x.id}, x.name + " (" + x.entity + ")")));
+    if (!r || !r.ok) sel.replaceChildren(el("option", {value: ""}, "Could not read your automations"));
+  });
+}
+$("#importbtn").onclick = () => { $("#importbox").hidden = false; imsg(""); fillPick(); fillAutoPick(); $("#impyaml").focus(); };
+$("#impautogo").onclick = async () => {
+  const id = $("#impautopick").value; if (!id) { imsg("Choose an automation first.", "warn"); return; }
+  imsg("Loading...");
+  const r = await api("facts/automation?id=" + encodeURIComponent(id));
+  if (!r.ok) { imsg(r.error, "bad"); return; }
+  $("#impyaml").value = r.yaml; $("#impid").value = ""; imsg("Loaded. Press Import: it is converted into an announcement and your automation is replaced when you push.", "ok");
+};
 $("#impcancel").onclick = () => { $("#importbox").hidden = true; imsg(""); };
 $("#imppickgo").onclick = async () => {
   const id = $("#imppick").value; if (!id) { imsg("Choose a script first.", "warn"); return; }
