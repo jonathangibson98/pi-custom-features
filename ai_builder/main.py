@@ -1784,8 +1784,11 @@ PERSONA_STATE = DATA / "personality_state.json"
 
 
 async def ann_check_personality(app, restarted):
-    """One look at the personality dropdown. restarted = Home Assistant or this add-on just came up. Returns the next
-    value of restarted."""
+    """One look at the personality dropdown. restarted = Home Assistant or this add-on just came up (True, or a countdown of
+    looks still to make after that). Returns the next value of restarted.
+    After a restart Home Assistant can bring the dropdown back on an OLD pick (it only saves its states now and then), not
+    just on the first choice. A real pick always carries the user who made it, a restore never does, so right after a
+    restart anything that isn't a user's pick and isn't what we saved is put back."""
     ent = str(ann_settings().get("personality_select") or "")
     if not ent.startswith("input_select."):
         return restarted
@@ -1795,15 +1798,15 @@ async def ann_check_personality(app, restarted):
         return True
     options = (st.get("attributes") or {}).get("options") or []
     saved = load_json(PERSONA_STATE, {}).get(ent)
-    # a reset lands on the first choice; anything else is a real pick and wins
-    if restarted and saved in options and saved != cur and cur == options[0]:
+    by_user = bool(((st.get("context") or {}) if isinstance(st.get("context"), dict) else {}).get("user_id"))
+    if restarted and saved in options and saved != cur and not by_user:
         code, _t = await ha_text(app, "POST", "/services/input_select/select_option", {"entity_id": ent, "option": saved})
         if code != 200:
             return True
-        log.info("%s was reset by a restart; put it back to %s", ent, saved)
+        log.info("%s came back on %s after a restart; put it back to %s", ent, cur, saved)
     elif saved != cur:
         save_json(PERSONA_STATE, {ent: cur})
-    return False
+    return 6 if restarted is True else max(0, int(restarted) - 1)  # keep watching for about a minute after a restart
 
 
 async def ann_remember_personality(app):
