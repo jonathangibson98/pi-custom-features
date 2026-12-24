@@ -23,8 +23,17 @@ button.quiet{background:transparent}
 button.x{padding:6px 10px}
 label.sw{display:inline-flex;gap:8px;align-items:center;cursor:pointer}
 code{background:#10131a;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.85em;overflow-wrap:anywhere}
-.person{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.4fr) auto;gap:6px;margin:6px 0}
-@media(max-width:600px){.person{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.person .note{grid-column:1/-1;order:5}}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin:8px 0}
+.person{border:1px solid var(--line,#ffffff22);border-radius:12px;padding:10px;background:#ffffff0a;display:grid;gap:6px;min-width:0}
+.person .top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.person .nm{font-weight:600}
+.person .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.person .meta .dateinp{flex:1 1 120px;min-width:0}
+.person .calc{font-size:.8rem;color:var(--accent);white-space:nowrap}
+.person .note{font-size:.88rem}
+.ptools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.ptools input{flex:1 1 140px;min-width:0}
+.ptools button.on{background:var(--accent);color:#06101f}
 .chip{display:inline-block;margin:3px 4px 3px 0;padding:4px 10px;border:1px dashed var(--accent);border-radius:99px;color:var(--accent);cursor:pointer;background:none}
 .ev{padding:7px 0;border-top:1px solid var(--line)}
 .ev b{display:block}
@@ -931,16 +940,50 @@ function eventsPanel(c) {
 function details(c) {
   const cfg = c.cfg, box = el("div", {style: "margin-top:10px"});
   let people = (cfg.people || []).map(p => Object.assign({}, p));
-  const list = el("div"), seen = el("div"), prev = el("div");
+  const list = el("div", {class: "people"}), tools = el("div", {class: "ptools"}), seen = el("div"), prev = el("div");
+  let q = "";
+  const calc = p => {  // a live line under each date: how old / how long
+    const m = String(p.born || "").match(/^(\d{4})(?:-(\d{2})-(\d{2}))?$/);
+    if (!m) return "";
+    const t = new Date(), y = +m[1];
+    if (!m[2]) return (cfg.kind === "birthday" ? "age " : "") + (t.getFullYear() - y) + (cfg.kind === "birthday" ? "" : " yrs");
+    let mo = (t.getFullYear() - y) * 12 + (t.getMonth() + 1 - +m[2]) - (t.getDate() < +m[3] ? 1 : 0);
+    if (mo < 0) return "";
+    const yy = Math.floor(mo / 12), mm = mo % 12;
+    if (cfg.kind === "birthday") return "age " + yy;
+    return [yy ? yy + (yy === 1 ? " year" : " years") : "", mm ? mm + (mm === 1 ? " month" : " months") : ""].filter(Boolean).join(" ") || "0 months";
+  };
+  const nextIn = p => {  // days until the next one, for sorting
+    const m = String(p.born || "").match(/^\d{4}-(\d{2})-(\d{2})$/);
+    if (!m) return 9999;
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    let d = new Date(t.getFullYear(), +m[1] - 1, +m[2]);
+    if (d < t) d = new Date(t.getFullYear() + 1, +m[1] - 1, +m[2]);
+    return Math.round((d - t) / 864e5);
+  };
+  const search = el("input", {type: "search", placeholder: "Search people", oninput: e => { q = e.target.value.trim().toLowerCase(); rows(); }});
+  const sorter = (label, fn) => el("button", {class: "quiet", onclick: () => { people.sort(fn); rows(); }}, label);
   const rows = () => {
-    list.replaceChildren(...people.map((p, i) => el("div", {class: "person"},
-      el("input", {placeholder: "Name (as in the event)", value: p.name, oninput: e => { p.name = e.target.value; }}),
-      el("input", {class: "dateinp", readonly: true, placeholder: cfg.kind === "birthday" ? "Tap to pick the birthday" : "Tap to pick the start date", value: p.born, onclick: async e => {
-        const v = await pickDate(p.born, cfg.kind === "birthday" ? "Born" : "Started");
-        if (v !== null) { p.born = v; e.target.value = v; }
-      }}),
-      el("input", {class: "note", placeholder: "Note (optional)", value: p.note, oninput: e => { p.note = e.target.value; }}),
-      el("button", {class: "x quiet", title: "Remove", onclick: () => { people.splice(i, 1); rows(); chips(); }}, "✕"))));
+    const shown = people.map((p, i) => [p, i]).filter(([p]) => !q || (p.name || "").toLowerCase().includes(q));
+    tools.replaceChildren(...(people.length > 4 ? [
+      search,
+      sorter("A–Z", (a, b) => (a.name || "").localeCompare(b.name || "")),
+      sorter("Next up", (a, b) => nextIn(a) - nextIn(b)),
+      sorter("Oldest", (a, b) => (a.born || "9999").localeCompare(b.born || "9999"))] : []));
+    list.replaceChildren(...shown.map(([p, i]) => el("div", {class: "person"},
+      el("div", {class: "top"},
+        el("input", {class: "nm", placeholder: "Name (as in the event)", value: p.name, oninput: e => { p.name = e.target.value; }}),
+        el("button", {class: "x quiet", title: "Remove", onclick: () => { people.splice(i, 1); rows(); chips(); }}, "✕")),
+      el("div", {class: "meta"},
+        el("input", {class: "dateinp", readonly: true, placeholder: cfg.kind === "birthday" ? "Tap to pick the birthday" : "Tap to pick the start date", value: p.born, onclick: async e => {
+          const v = await pickDate(p.born, cfg.kind === "birthday" ? "Born" : "Started");
+          if (v !== null) { p.born = v; rows(); }
+        }}),
+        el("span", {class: "calc"}, calc(p))),
+      p.note || p.showNote
+        ? el("input", {class: "note", placeholder: "Note (optional)", value: p.note, oninput: e => { p.note = e.target.value; }})
+        : el("button", {class: "quiet small", style: "justify-self:start;padding:2px 8px", onclick: () => { p.showNote = true; rows(); }}, "＋ Note"))));
+    if (q && !shown.length) list.append(el("p", {class: "dim small"}, "Nobody matches."));
   };
   let names = [];
   const chips = () => {
@@ -959,8 +1002,8 @@ function details(c) {
   };
   if (cfg.kind !== "plain") {
     box.append(el("h2", {}, cfg.kind === "birthday" ? "Birth years" : "Start years"),
-      el("p", {class: "small dim"}, cfg.kind === "birthday" ? "Home Assistant's birthday calendar doesn't know the year. Add it here and the calendar says how old they are turning. A year written in the event, like “Sam (1990)”, or “30th Birthday”, works too." : "Add the date it started (2022-08-19) and it counts \u201c3 years 4 months\u201d. A year alone (2022) counts whole years."),
-      list, seen, el("div", {class: "row", style: "margin-top:6px"}, el("button", {onclick: () => { people.push({name: "", born: "", note: ""}); rows(); }}, "＋ Add a person"),
+      el("p", {class: "small dim"}, cfg.kind === "birthday" ? "Home Assistant's birthday calendar doesn't know the year. Add it here and the calendar says how old they are turning. A year written in the event, like “Sam (1990)”, or “30th Birthday”, works too." : "Add the full date it started (2022-08-19) and it counts \u201c3 years 4 months so far\u201d. A year alone (2022) only counts whole years."),
+      tools, list, seen, el("div", {class: "row", style: "margin-top:6px"}, el("button", {onclick: () => { people.push({name: "", born: "", note: ""}); q = ""; search.value = ""; rows(); }}, "＋ Add a person"),
         el("button", {class: "primary", onclick: async () => { const r = await post(c, {people}); if (r.ok) { c.cfg.people = people; showPrev(); } }}, "Save")));
     rows();
   }
