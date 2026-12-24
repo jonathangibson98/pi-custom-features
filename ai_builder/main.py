@@ -4533,6 +4533,102 @@ def conv_strip_vars(text, labels):
     return re.sub(r"\{\{\s*seed\s*\}\}", "", text).strip()
 
 
+# ---------- "are the conditions passing right now?" ----------
+def cd_list(v):
+    return v if isinstance(v, list) else ([] if v is None else [v])
+
+
+def cd_q(x):
+    return json.dumps(str(x), ensure_ascii=False)
+
+
+def cd_leaf(c):
+    """(jinja expression, plain label, note) for one condition, or None when it cannot be checked from here."""
+    t, ents = c.get("condition"), [str(e) for e in cd_list(c.get("entity_id"))]
+    attr = str(c.get("attribute") or "")
+    if t == "state" and ents:
+        sts = [str(x) for x in cd_list(c.get("state"))]
+        parts = ["((state_attr(%s, %s) | string) in [%s])" % (cd_q(e), cd_q(attr), ", ".join(map(cd_q, sts))) if attr
+                 else "(states(%s) in [%s])" % (cd_q(e), ", ".join(map(cd_q, sts))) for e in ents]
+        note = "It also has to stay that way for %s minutes, which is not checked here." % (c.get("for") or {}).get("minutes") if c.get("for") else ""
+        return " and ".join(parts), "%s%s is %s" % (", ".join(ents), " (" + attr + ")" if attr else "", " or ".join(sts)), note
+    if t == "numeric_state" and ents:
+        parts, words = [], []
+        for e in ents:
+            v = "(state_attr(%s, %s) | float(none))" % (cd_q(e), cd_q(attr)) if attr else "(states(%s) | float(none))" % cd_q(e)
+            p = [v + " is not none"]
+            for k, sym in (("above", ">"), ("below", "<")):
+                if isinstance(c.get(k), (int, float)):
+                    p.append("%s %s %s" % (v, sym, c[k]))
+                    words.append("%s %s" % (k, c[k]))
+            parts.append("(" + " and ".join(p) + ")")
+        return " and ".join(parts), "%s%s is %s" % (", ".join(ents), " (" + attr + ")" if attr else "", " and ".join(dict.fromkeys(words)) or "a number"), ""
+    if t == "time":
+        parts, words = [], []
+        now_s = "now().strftime('%H:%M:%S')"
+        af, bf = c.get("after"), c.get("before")
+        if af and bf:
+            parts.append("((%s >= %s and %s < %s) if %s <= %s else (%s >= %s or %s < %s))" % (now_s, cd_q(af), now_s, cd_q(bf), cd_q(af), cd_q(bf), now_s, cd_q(af), now_s, cd_q(bf)))
+            words.append("between %s and %s" % (af, bf))
+        elif af:
+            parts.append("(%s >= %s)" % (now_s, cd_q(af)))
+            words.append("after " + str(af))
+        elif bf:
+            parts.append("(%s < %s)" % (now_s, cd_q(bf)))
+            words.append("before " + str(bf))
+        wd = [str(x).lower() for x in cd_list(c.get("weekday"))]
+        if wd:
+            parts.append("(now().strftime('%a') | lower in [" + ", ".join(map(cd_q, wd)) + "])")
+            words.append("on " + ", ".join(wd))
+        return (" and ".join(parts), "the time is " + " and ".join(words), "") if parts else None
+    if t == "template":
+        tpl = str(c.get("value_template") or "").strip()
+        if not tpl or re.search(r"\bthis\b", tpl):
+            return None
+        return "RAW:" + tpl, re.sub(r"\s+", " ", tpl)[:90], ""
+    return None
+
+
+async def cd_eval(app, c, depth=0):
+    """One condition, checked against Home Assistant right now: {label, ok: True/False/None, note, kids}."""
+    if not isinstance(c, dict) or depth > 5:
+        return {"label": "a condition", "ok": None, "note": "Could not read it.", "kids": []}
+    t = c.get("condition")
+    if t in ("and", "or", "not"):
+        kids = [await cd_eval(app, k, depth + 1) for k in cd_list(c.get("conditions"))[:30]]
+        oks = [k["ok"] for k in kids]
+        if t == "and":
+            ok = False if False in oks else (None if None in oks else True)
+        elif t == "or":
+            ok = True if True in oks else (None if None in oks else False)
+        else:
+            ok = False if True in oks else (None if None in oks else True)
+        return {"label": {"and": "All of these", "or": "Any one of these", "not": "None of these"}[t], "ok": ok, "note": "", "kids": kids}
+    if t == "trigger":
+        return {"label": "What started it", "ok": None, "note": "Depends on which trigger fires, so it is not checked here.", "kids": []}
+    leaf = cd_leaf(c)
+    if not leaf or not leaf[0]:
+        return {"label": str(c.get("value_template") or t or "a condition")[:90], "ok": None,
+                "note": "This one cannot be checked from here (it depends on the automation itself).", "kids": []}
+    expr, label, note = leaf
+    tpl = expr[4:] if expr.startswith("RAW:") else "{{ (" + expr + ") }}"
+    code, text = await ha_text(app, "POST", "/template", {"template": tpl}, timeout=10)
+    out = str(text or "").strip()
+    ok = True if code == 200 and out == "True" else False if code == 200 and out == "False" else None
+    if ok is None:
+        note = ("Home Assistant could not work it out: " + out[:100]).strip()
+    return {"label": label, "ok": ok, "note": note, "kids": []}
+
+
+async def conditions_check_route(request):
+    b = await ann_body(request)
+    conds = [c for c in cd_list(b.get("conditions")) if isinstance(c, dict)][:40]
+    res = [await cd_eval(request.app, c) for c in conds]
+    oks = [r["ok"] for r in res]
+    return web.json_response({"ok": True, "results": res, "passing": False if False in oks else (None if None in oks else True)})
+
+
+
 async def convert_route(request):
     app = request.app
     b = await ann_body(request)
@@ -5476,6 +5572,7 @@ def main():
         web.get("/api/made", made_route),
         web.post("/api/rename", rename_route),
         web.post("/api/convert", convert_route),
+        web.post("/api/conditions", conditions_check_route),
         web.post("/api/generate", generate),
         web.post("/api/template", template_only),
         web.post("/api/create", create),
