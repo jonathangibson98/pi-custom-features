@@ -1240,7 +1240,7 @@ function health(h){
  const n=k=>h.checks.filter(c=>c.level===k).length;
  document.getElementById('hsum').innerHTML=h.checks.length?`<b>${sc>=85?'Looking good':sc>=60?'A few things to look at':'Needs attention'}</b> · ${n('bad')} problem${n('bad')==1?'':'s'}, ${n('warn')} warning${n('warn')==1?'':'s'}, ${n('ok')} fine`:'Running the first checks…';
  document.getElementById('hupd').textContent=h.updated?'checked '+new Date(h.updated*1000).toLocaleTimeString():'';
- document.getElementById('checks').innerHTML=h.checks.map(c=>`<div class="chk"><span class="dot" style="background:${LV[c.level]}"></span><div><b>${esc(c.title)}</b>${c.detail?'<div class="sub">'+esc(c.detail)+'</div>':''}${c.fix?'<div class="fix">&#10148; '+esc(c.fix)+'</div>':''}</div></div>`).join('');
+ document.getElementById('checks').innerHTML=h.checks.map(c=>`<div class="chk"><span class="dot" style="background:${LV[c.level]}"></span><div><b>${esc(c.title)}</b>${c.detail?'<div class="sub">'+esc(c.detail)+'</div>':''}${c.fix?'<div class="fix">&#10148; '+esc(c.fix)+'</div>':''}${(c.ignorable||[]).map(k=>`<button type="button" class="ghost" data-ign="${esc(k)}" data-on="1" style="margin:6px 6px 0 0">Ignore ${esc(k)}</button>`).join('')}</div></div>`).join('');
  const hs=h.history||[];spark('cpu',hs,1,x=>x.toFixed(0)+'%');spark('temp',hs,2,x=>x.toFixed(0)+'°');spark('mem',hs,3,x=>x.toFixed(0)+'%');
  const d=h.db,b=document.getElementById('dbbtn');b.disabled=h.db_running;b.textContent=h.db_running?'Scanning…':'Scan now';
  if(d){document.getElementById('dbinfo').innerHTML=d.ok?`<b>${esc(d.size_text)}</b> · ${(d.states||0).toLocaleString()} state rows${d.days?' · keeps '+d.days+' days':''} · scanned ${new Date(d.t*1000).toLocaleString()} (${d.took}s)`:'<span class="warn">'+esc(d.error||'')+'</span>';
@@ -1250,7 +1250,7 @@ function health(h){
   const y=document.getElementById('dbyaml');y.hidden=!d.exclude_yaml;y.textContent=d.exclude_yaml||'';}
  document.getElementById('uacnt').textContent='('+h.unavailable.length+')';const igrow=(id,on,label)=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0"><span style="overflow-wrap:anywhere">${esc(id)}</span><button type="button" class="ghost" data-ig="${esc(id)}" data-on="${on}">${label}</button></div>`;
  document.getElementById('ua').innerHTML=h.unavailable.map(id=>igrow(id,1,'Ignore')).join('')||'None';
- document.getElementById('ig').innerHTML=(h.ignored||[]).map(id=>igrow(id,'','Stop ignoring')).join('')||'Nothing ignored';
+ document.getElementById('ig').innerHTML=(h.ignored||[]).map(id=>igrow(id,'','Stop ignoring')).join('')+(h.ignored_issues||[]).map(k=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0"><span style="overflow-wrap:anywhere">repair: ${esc(k)}</span><button type="button" class="ghost" data-ign="${esc(k)}" data-on="">Stop ignoring</button></div>`).join('')||'Nothing ignored';
  document.getElementById('iglist').innerHTML=(h.entity_ids||[]).map(id=>`<option value="${esc(id)}">`).join('');
  document.getElementById('logsrc').innerHTML='<table>'+h.log_sources.map(x=>`<tr><td style="color:${x.level==='WARNING'?LV.warn:LV.bad}">${x.level}</td><td>${esc(x.source)}</td><td class="r">${x.count}</td></tr>`).join('')+'</table>';
  document.getElementById('csize').innerHTML='<table>'+h.config_sizes.map(x=>`<tr><td class="mono">${esc(x.name)}</td><td class="r">${x.text}</td></tr>`).join('')+'</table>';
@@ -1260,6 +1260,10 @@ async function ignore(entity,on){const m=document.getElementById('igmsg');m.text
  try{const r=await (await fetch('api/ignore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entity,on})})).json();
   if(r.ok===false){m.textContent=r.error;return false}m.textContent='';health(r);return true}catch(x){m.textContent='Error: '+x;return false}}
 document.getElementById('ua').onclick=document.getElementById('ig').onclick=e=>{const b=e.target.closest('[data-ig]');if(b)ignore(b.dataset.ig,!!b.dataset.on)};
+async function ignoreIssue(kind,on){const m=document.getElementById('igmsg');m.textContent='Saving…';
+ try{const r=await (await fetch('api/ignore_issue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,on})})).json();
+  if(r.ok===false){m.textContent=r.error;return}m.textContent='';health(r)}catch(x){m.textContent='Error: '+x}}
+for(const id of ['checks','ig'])document.getElementById(id).addEventListener('click',e=>{const b=e.target.closest('[data-ign]');if(b)ignoreIssue(b.dataset.ign,!!b.dataset.on)});
 document.getElementById('igbtn').onclick=async()=>{const i=document.getElementById('igin');if(i.value.trim()&&await ignore(i.value,true))i.value=''};
 document.getElementById('dbbtn').onclick=async()=>{await fetch('api/db_scan',{method:'POST'});setTimeout(htick,1500)};
 document.getElementById('recheck').onclick=async e=>{e.target.disabled=true;e.target.textContent='Checking…';try{health(await (await fetch('api/recheck',{method:'POST'})).json())}catch(x){}e.target.disabled=false;e.target.textContent='Check again'};
@@ -1314,6 +1318,15 @@ class H(BaseHTTPRequestHandler):
         if path.endswith("api/db_scan"):
             threading.Thread(target=checks.db_scan, daemon=True).start()
             return self.send_json({"started": True})
+        if path.endswith("api/ignore_issue"):
+            try:
+                n = min(int(self.headers.get("Content-Length") or 0), 10_000)
+                body = json.loads(self.rfile.read(n) or b"{}")
+                checks.set_ignored_issue(body.get("kind"), bool(body.get("on")))
+                checks.run_all(dict(cache))
+                return self.send_json(checks.view())
+            except Exception as e:  # noqa: BLE001
+                return self.send_json({"ok": False, "error": str(e)})
         if path.endswith("api/ignore"):
             try:
                 n = min(int(self.headers.get("Content-Length") or 0), 10_000)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.0
+
+- **Ignore a repair you can't fix.** On the "Home Assistant found problems" check there is now an **Ignore <type>** button for each repair it lists (for example no_current_backup). Tap it and that repair stops showing, along with its suggested fix, and the check goes green if nothing else is wrong. Ignored repairs are listed under "Ignored" at the bottom with a **Stop ignoring** button, so it is never lost for good.
+
 ## 1.10.3 - 2026-12-24
 
 - **Launcher card: an icon you pick on your own link always shows.** The `icons:` list used to override the icon set on a link under `extra` (a leftover `icons:` line matching its path replaced it, and if that icon set wasn't loaded the icon was blank). Now the icon on the link itself wins over everything. Card version 1.2.2.
