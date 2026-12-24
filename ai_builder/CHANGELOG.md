@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.34.0 - 2026-12-24
+
+- **Paste an automation into Announcements and it converts.** An automation used to be refused as "not a valid script". Now it is converted for you, even if "keep it as written" was picked.
+- **Leftover steps go to the Actions tab.** Steps the form has no setting for (a persistent notification, a custom service, a helper reset, anything else) are added as actions that run after it talks, in their original order, instead of being dropped. References to the AI's answer (like `ai_search.data.body`) now read the announcement text, and variables they use are carried along.
+- **New action: Clear a text helper.** Sets an `input_text` (or `text`) back to empty after it talks, so the box is blank and ready to fill in again. A converted automation that ended with `input_text.set_value` to an empty value gets this action automatically.
+
 ## 3.33.0 - 2026-12-24
 
 - **Data for just one automation or script.** Announcement and fact editors have a new **Add data for just this one** box: pick an entity (and an attribute if you want one) or type a custom template, and it is saved as a data source that only that automation or script can use. It never shows up in the others or in your shared list, so you don't have to add it to all data sources. It is ticked for you straight away. If the automation is new, it is handed the data when you first save it. Deleting the automation deletes its own data too. Settings, Data sources lists them under a new **Just one** filter with the name of the automation they belong to.

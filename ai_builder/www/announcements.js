@@ -396,12 +396,13 @@ function newAct(kind) {
   }
   if (kind === "power") return Object.assign(base, {ents: [], op: "turn_on"});
   if (kind === "run") return Object.assign(base, {ents: []});
+  if (kind === "clear") return Object.assign(base, {ents: [], when: "after"});
   return Object.assign(base, {yaml: ""});
 }
 function drawActs() {
   $("#actnone").hidden = ACTS.length > 0;
   $("#actlist").replaceChildren(...ACTS.map((a, i) => {
-    const names = {music: "Shuffle / play music", power: "Turn on or off", run: "Run a script or scene", custom: "Custom action"};
+    const names = {music: "Shuffle / play music", power: "Turn on or off", run: "Run a script or scene", clear: "Clear a text helper", custom: "Custom action"};
     const f = [];
     if (a.kind === "music") {
       f.push(actField("How?", actSel([["direct", "Play a playlist, or just shuffle what's there"], ["artist", "Shuffle an artist (by name)"]], a.mode || "direct", v => { a.mode = v; drawActs(); onActs(); })));
@@ -429,6 +430,8 @@ function drawActs() {
     } else if (a.kind === "power") {
       f.push(actField("What?", picker(null, true, () => a.ents || [], v => { a.ents = v; onActs(); })));
       f.push(actField("Do", actSel([["turn_on", "Turn on"], ["turn_off", "Turn off"], ["toggle", "Toggle"]], a.op, v => { a.op = v; onActs(); })));
+    } else if (a.kind === "clear") {
+      f.push(actField("Which text helper?", picker(["input_text", "text"], true, () => a.ents || [], v => { a.ents = v; onActs(); }), "It is set back to empty, so the box is blank and ready to type in again. Put it after it talks."));
     } else if (a.kind === "run") {
       f.push(actField("Which ones?", picker(["script", "scene", "automation"], true, () => a.ents || [], v => { a.ents = v; onActs(); }), "Scenes are turned on, scripts are started and automations are triggered."));
     } else {
@@ -468,6 +471,12 @@ function actSteps(a) {
     return y;
   }
   if (a.kind === "power") return ents.length ? `  - alias: ${a.op === "turn_off" ? "Turn off" : a.op === "toggle" ? "Toggle" : "Turn on"}\n    action: homeassistant.${["turn_on", "turn_off", "toggle"].includes(a.op) ? a.op : "turn_on"}\n` + tgt(ents) : "";
+  if (a.kind === "clear") {
+    let y = ""; const by = {};
+    ents.forEach(e => { (by[e.split(".")[0]] = by[e.split(".")[0]] || []).push(e) });
+    Object.entries(by).forEach(([d, l]) => { y += `  - alias: Clear the text helper\n    action: ${d === "text" ? "text.set_value" : "input_text.set_value"}\n` + tgt(l) + `    data:\n      value: ""\n`; });
+    return y;
+  }
   if (a.kind === "run") {
     let y = ""; const by = {};
     ents.forEach(e => { (by[e.split(".")[0]] = by[e.split(".")[0]] || []).push(e) });
@@ -753,7 +762,7 @@ $("#gohelp").onclick = () => { showView("help"); $("#tabs").hidden = true; HEL.b
 
 function foldUpdate(s) {
   if (!window.foldSum) return;
-  const nm = {music: "music", power: "on/off", run: "scene/script", custom: "custom"};
+  const nm = {music: "music", power: "on/off", run: "scene/script", clear: "clear helper", custom: "custom"};
   foldSum("actcard", s.acts && s.acts.length ? s.acts.length + (s.acts.length === 1 ? " action: " : " actions: ") + [...new Set(s.acts.map(a => nm[a.kind] || a.kind))].join(", ") : "None");
   foldSum("cardcard", s.cardSw ? "On" : "Off");
   foldSum("txtcard", $("#txt-on") && $("#txt-on").checked ? "On" : "Off");
@@ -855,6 +864,7 @@ $("#impgo").onclick = async () => {
   b.disabled = true; imsg("Checking your script...");
   const r = await ann("import", {yaml: $("#impyaml").value});
   b.disabled = false;
+  if (!r.ok && r.automation) { imsg(r.error, "warn"); await importConvert(b, typed); return; }
   if (!r.ok) { imsg(r.error || "That failed.", "bad"); return; }
   const id = cleanId(typed) || r.id || uniqueId(slug(r.alias)), takeover = !!(cleanId(typed) || r.id);
   if (LIB.some(x => x.id === id)) { imsg("script." + id + " is already in My announcements. Open it from the list below.", "bad"); return; }
