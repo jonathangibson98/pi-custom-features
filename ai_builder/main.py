@@ -2828,6 +2828,10 @@ async def ann_import(request):
                 return web.json_response({"ok": False, "error": "That has more than one script in it (%s). Paste one at a time." % ", ".join(list(kids)[:6])})
     if isinstance(data, dict) and isinstance(data.get("sequence"), dict):
         data["sequence"] = [data["sequence"]]
+    if isinstance(data, list) and len(data) == 1 and isinstance(data[0], dict):
+        data = data[0]
+    if isinstance(data, dict) and "sequence" not in data and any(k in data for k in ("trigger", "triggers")) and any(k in data for k in ("action", "actions")):
+        return web.json_response({"ok": False, "automation": True, "error": "That is an automation (it has triggers), not a script, so it can't be kept as written here. It is being converted instead."})
     if not isinstance(data, dict) or not isinstance(data.get("sequence"), list) or not data["sequence"]:
         return web.json_response({"ok": False, "error": "That does not look like a Home Assistant script. It needs a sequence: list of steps."})
     if not data.get("alias"):
@@ -4655,6 +4659,36 @@ async def convert_route(request):
                     card = {"cardSw": e, "cardWhen": "talk", "cardOff": False, "cardHold": 0}
             elif act == "input_boolean.turn_off" and card and card["cardSw"] in conv_targets(st):
                 card["cardOff"] = True
+        # steps the form has no setting for become actions "after it talks", so nothing is lost
+        acts_out = []
+        rv = str((ai_steps[0] if ai_steps else {}).get("response_variable") or "")
+        handled = ("ai_task.generate_data", "tts.speak", "notify.alexa_media", "notify.send_message", "media_player.volume_set", "media_player.media_pause",
+                   "mqtt.publish", "weather.get_forecasts", "calendar.get_events", "todo.get_items")
+        def fix_refs(text):
+            if rv:
+                text = re.sub(r"\b" + re.escape(rv) + r"\.data(?:\.\w+|\[['\"]\w+['\"]\])?", "speech", text)
+            return text
+        for st, _d0 in flat:
+            act = conv_action(st)
+            d = st.get("data") if isinstance(st.get("data"), dict) else {}
+            if not act:
+                continue  # variables, conditions and branches are rebuilt by the form
+            if act in handled or (act.startswith("notify.") and act != "notify.persistent_notification") or act in ("input_boolean.turn_on", "input_boolean.turn_off", "media_player.media_play", "media_player.media_play_pause", "script.turn_on"):
+                continue
+            if act == "input_text.set_value" and str(d.get("value", "x")).strip() == "" and conv_targets(st):
+                acts_out.append({"kind": "clear", "when": "after", "ents": conv_targets(st)})
+                continue
+            body_txt = fix_refs(yaml.safe_dump([{k: v for k, v in st.items() if k != "enabled"}], sort_keys=False, allow_unicode=True, width=1000))
+            need = sorted({m for m in re.findall(r"\{\{\s*([a-z_][a-z0-9_]*)", body_txt) if m in variables and m not in ("speech",)})
+            if need:
+                vars_txt = yaml.safe_dump([{"variables": {k: variables[k] for k in need}}], sort_keys=False, allow_unicode=True, width=1000)
+                body_txt = vars_txt + body_txt
+            acts_out.append({"kind": "custom", "when": "after", "yaml": body_txt})
+        if acts_out:
+            notes.append("%d step%s the form has no setting for %s in the Actions tab, set to run after it talks: %s." % (
+                len(acts_out), "" if len(acts_out) == 1 else "s", "is" if len(acts_out) == 1 else "are",
+                ", ".join(a.get("yaml", "").split("action:")[-1].split("\n")[0].strip() if a["kind"] == "custom" else "clear " + ", ".join(a["ents"]) for a in acts_out)[:300]))
+            notes = [n for n in notes if not n.startswith("These steps are not part of the form")]
         pers, use_pers, one = {}, False, ANN_PERSONA_DEFAULT
         style = str(j.get("style") or "").strip()
         known = {p["name"]: p["style"] for p in s["personalities"]}
@@ -4687,6 +4721,8 @@ async def convert_route(request):
                  "pers": pers, "len": length or s.get("default_length") or 1000, "auto": auto, **card}
         if vol is not None:
             state["vol"] = vol
+        if acts_out:
+            state["acts"] = acts_out
         if txt:
             state["txt"] = txt
         sid = script_id or ""
