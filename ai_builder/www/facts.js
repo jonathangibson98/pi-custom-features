@@ -864,6 +864,7 @@ function paintState() {
 }
 function openEditor(state, c, note) {
   cur = Object.assign({id: null, isNew: true, pushed: false, saved: false}, c);
+  CUR_SRC = new Set(state.src || []);
   if (cur.id && cur.saved !== false && (state.src || []).length) claimOneSources(cur.id, state.src).then(ch => { if (ch && E) drawForm(); });  /* heals a source an older version left unowned */
   E = full(state);
   $("#msg").textContent = ""; $("#tres").replaceChildren();

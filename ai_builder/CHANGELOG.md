@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.37.3 - 2026-12-24
+
+- **Fix: "just this one" data sources went missing from the announcement.** The page drew its data source tick boxes before it knew which announcement was being opened, so a source owned by that announcement had no box, was left out when you saved, and the script lost its data. Opening an item now redraws the boxes for that item, always shows the sources it already uses, and keeps any it uses even if a box could not be drawn.
+- **It tells you if one is really gone.** If an announcement uses a data source that no longer exists, a red note under the sources lists it instead of dropping it silently.
+
 ## 3.37.2 - 2026-12-24
 
 - **Fix: a script crashing with "from_json got invalid input".** When an announcement sends notifications, the AI is asked for JSON. If its answer came back cut off, or with a raw line break or quote inside the text, Home Assistant could not read it and the whole script stopped. The generated script now reads the JSON if it can and otherwise pulls the spoken text out by hand, so it still speaks and notifies. The notification falls back to the first 100 characters of the text. Push the announcement again to get this.

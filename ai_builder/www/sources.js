@@ -30,9 +30,11 @@ function goSettings(page) {
 const SCOPES = [["shared", "Shared (announcements and facts)"], ["ann", "Announcements only"], ["fact", "Facts only"]];
 const scopeOf = s => (s.scope === "ann" || s.scope === "fact" || (s.scope === "one" && s.owner)) ? s.scope : "shared";
 /* "one" = made for just one automation or script (owner is its id, or "__new" while it has not been saved yet). Only that one sees it. */
+/* The data sources the item being opened already uses. Its own "just this one" sources are always shown for it, even before the page has caught up with which item is open. */
+let CUR_SRC = new Set();
 const curOwner = () => (typeof cur !== "undefined" && cur && cur.id) ? cur.id : "__new";
 const pageScope = () => (typeof SCOPE === "string" ? SCOPE : "");
-const seesScope = (s, sc) => scopeOf(s) === "one" ? (!sc || s.owner === curOwner() || (s.owner === "__new" && typeof cur !== "undefined" && cur && !cur.saved)) : (!sc || scopeOf(s) === "shared" || scopeOf(s) === sc);
+const seesScope = (s, sc) => scopeOf(s) === "one" ? (!sc || s.owner === curOwner() || CUR_SRC.has(s.id) || (s.owner === "__new" && typeof cur !== "undefined" && cur && !cur.saved)) : (!sc || scopeOf(s) === "shared" || scopeOf(s) === sc);
 /* Names of local sources end with this, so it is obvious in every list that only one automation or script can use them. */
 const LOCAL_TAG = " (this one only)";
 const tagLocal = n => { if (!String(n.label || "").endsWith(LOCAL_TAG)) n.label = (n.label || "Data") + LOCAL_TAG; };

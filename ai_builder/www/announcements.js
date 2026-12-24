@@ -290,7 +290,7 @@ function pickBox(parent, attr, key, label, on) {
 }
 function st() {
   if (rawMode) return {name: $("#name").value, raw: $("#rawyaml").value, auto: autoState()};
-  return {name: $("#name").value, auto: autoState(), src: $$("[data-s]:checked").map(c => c.dataset.s), outs: $$("[data-o]:checked").map(c => c.dataset.o),
+  return {name: $("#name").value, auto: autoState(), src: $$("[data-s]:checked").map(c => c.dataset.s).concat([...CUR_SRC].filter(id => !$$("[data-s]").some(c => c.dataset.s === id) && (S.sources || []).some(x => x.id === id))), outs: $$("[data-o]:checked").map(c => c.dataset.o),
     json: $$('[data-o^="n:"]:checked').length > 0, nfull: !!$("#nfull").checked, pers: Object.fromEntries($$("[data-p]").map(t => [t.dataset.p, t.value])),
     usePers: $("#usePers").checked && !!O.personality_select, followPers: $("#followPers").checked, one: $("#one").value, len: +$("#len").value || 1000,
     task: $("#task").value.trim(), ai: AIPICK, vol: +$("#vol").value / 100, pause: $("#musmode").value !== "leave", lower: $("#musmode").value === "lower", lowTo: +$("#lowto").value / 100, lowPlayers: [...LOWP],
@@ -349,6 +349,8 @@ function build() {
   ["srcs", "people", "persbox", "presets", "outs"].forEach(i => $("#" + i).replaceChildren());
   $("#peoplebox").hidden = !builtIns().length;
   usable().forEach(s => pickBox($(s.builtin ? "#people" : "#srcs"), "s", s.id, s.tick || s.label + (s.ai ? " (AI)" : ""), s.type === "household"));
+  const have = new Set(usable().map(x => x.id)), gone = [...CUR_SRC].filter(id => !have.has(id) && id !== "household");
+  if (gone.length) $("#srcs").append(el("p", {class: "note bad", style: "margin-top:8px"}, "This uses data that is not in your sources any more: " + gone.join(", ") + ". Add it back above, or the answer will be missing it."));
   if (!$("#srcs").children.length) $("#srcs").append(el("p", {class: "dim small"}, "No data sources yet. Add some in Settings, or just for this one below."));
   const one = $("#onesrc");
   if (one && !MODE && !one.children.length) one.append(oneSourceForm(n => { build(); const c = $$("[data-s]").find(i => i.dataset.s === n.id); if (c) c.checked = true; gen(); markDirty(); }));
@@ -698,6 +700,8 @@ function paintState() {
 }
 function openEditor(state, c, note) {
   cur = Object.assign({id: null, isNew: true, pushed: false, saved: false}, c);
+  CUR_SRC = new Set(state.src || []);
+  if (editorReady) build();  /* redraw the data source boxes now that we know which item is open, so its own "just this one" sources get a box and stay ticked */
   if (cur.id && cur.saved !== false && (state.src || []).length) claimOneSources(cur.id, state.src).then(ch => { if (ch && cur) build(); });  /* heals a source an older version left unowned */
   IMPORT = {original: state.original || "", replaces: state.replaces || "", done: !!state.replacedDone};
   $("#msg").textContent = ""; $("#tres").replaceChildren(); $("#pnote").textContent = "";
