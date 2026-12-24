@@ -229,11 +229,30 @@ const SCHED = (() => {
     const change = () => { if (O.onChange) O.onChange(); drawTop(); };
     const top = el("div", {class: "sched-top"}), tabs = el("div", {class: "seg sched-tabs"}), body = el("div", {class: "sched-body"});
     const counts = () => ({when: when(a).length, only: only(a).filter(x => !x.startsWith("at most")).length, limits: +a.gap > 0 ? 1 : 0});
+    /* "Right now": ask Home Assistant whether each condition passes at this moment */
+    const live = el("div", {class: "sched-live", style: "margin-top:12px;padding-top:10px;border-top:1px solid var(--line, rgba(255,255,255,.12))"});
+    let liveT = null, liveSeq = 0;
+    const liveNode = (n, depth) => [el("div", {style: "padding-left:" + depth * 14 + "px;margin-top:4px;font-size:.92em"},
+      (n.ok === true ? "✅ " : n.ok === false ? "❌ " : "❔ ") + n.label + (n.note ? " (" + n.note + ")" : "")), ...(n.kids || []).flatMap(k => liveNode(k, depth + 1))];
+    async function checkNow() {
+      const my = ++liveSeq, C = conditions(a);
+      if (!C.length) { live.replaceChildren(el("b", {}, "✅ Nothing blocks it right now"), el("p", {class: "help"}, "It has no conditions, so it runs whenever it triggers.")); return; }
+      live.replaceChildren(el("span", {class: "dim small"}, "Checking against Home Assistant..."));
+      const r = await api("conditions", {conditions: C});
+      if (my !== liveSeq) return;
+      if (!r || !r.ok) { live.replaceChildren(el("div", {class: "note bad"}, (r && r.error) || "Could not check them.")); return; }
+      live.replaceChildren(
+        el("b", {}, r.passing === true ? "✅ Passing right now: it would run" : r.passing === false ? "❌ Blocked right now: it would not run" : "❔ Not sure for some of them"),
+        ...r.results.flatMap(n => liveNode(n, 0)),
+        el("div", {style: "margin-top:8px"}, el("button", {type: "button", class: "btn sm", onclick: checkNow}, "Check again")),
+        el("p", {class: "help"}, "Checked just now against Home Assistant, using what you have set here (even if it is not saved yet). Times use the add-on's clock."));
+    }
     function drawTop() {
       const w = when(a), o = only(a);
+      clearTimeout(liveT); liveT = setTimeout(checkNow, 500);
       top.replaceChildren(
         el("div", {class: "sched-line"}, el("b", {}, "Runs "), w.length ? w.join(" and ") : el("span", {class: "dim"}, "nothing yet. Set a repeat, a time or an entity on the When tab.")),
-        o.length ? el("div", {class: "sched-line"}, el("b", {}, "Only if "), o.join(" · ")) : el("div", {class: "sched-line dim"}, "Always, whenever it triggers. Add limits on the Only if tab."));
+        o.length ? el("div", {class: "sched-line"}, el("b", {}, "Only if "), o.join(" · ")) : el("div", {class: "sched-line dim"}, "Always, whenever it triggers. Add limits on the Only if tab."), live);
       const c = counts();
       [...tabs.children].forEach(b => { const n = c[b.dataset.t]; b.firstChild.nodeValue = b.dataset.l + (n ? " · " + n : ""); });
     }

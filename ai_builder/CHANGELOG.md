@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.38.0 - 2026-12-24
+
+- **See whether the conditions pass right now.** Under "Runs ... / Only if ..." in the schedule panel (Announcements and Facts) there is now a live check. It asks Home Assistant about each condition at this moment and shows a tick or cross for each one, plus one line saying whether it is passing (it would run) or blocked (it would not). Groups like "any one of these" show which part passed. It checks what is on screen even if you have not saved yet, and re-checks when you change something or tap Check again. A condition it cannot judge (what started it, or one that depends on the automation itself) shows a question mark with the reason.
+
 ## 3.37.3 - 2026-12-24
 
 - **Fix: "just this one" data sources went missing from the announcement.** The page drew its data source tick boxes before it knew which announcement was being opened, so a source owned by that announcement had no box, was left out when you saved, and the script lost its data. Opening an item now redraws the boxes for that item, always shows the sources it already uses, and keeps any it uses even if a box could not be drawn.
