@@ -175,3 +175,8 @@ Every option on the add-on's **Configuration** tab, with its default. Change the
 - **Pages follow your theme:** every page in this repository picks up your Home Assistant theme and wallpaper automatically.
 - **On your phone:** the pages are built for the Home Assistant iPhone and Android apps. Turn on **Show in sidebar** to reach them from the app's menu.
 <!-- /docs:footer -->
+
+
+## Ignoring a repair you can't fix
+
+If Home Assistant keeps listing a repair you cannot or do not want to deal with (for example `no_current_backup`), tap **Ignore** next to it on the "Home Assistant found problems" check. It stops showing, and so does its suggested fix. Undo it any time under Ignored, with **Stop ignoring**.

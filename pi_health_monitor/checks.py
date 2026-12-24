@@ -45,8 +45,8 @@ def core(path):
         return json.load(r)
 
 
-def add(out, key, title, level, detail, fix=""):
-    out.append({"key": key, "title": title, "level": level, "detail": detail, "fix": fix})
+def add(out, key, title, level, detail, fix="", **extra):
+    out.append({"key": key, "title": title, "level": level, "detail": detail, "fix": fix, **extra})
 
 
 def human(n):
@@ -88,6 +88,30 @@ def set_ignored(entity, on):
         json.dump(sorted(items), f)
 
 
+IGNORE_ISSUES_FILE = os.environ.get("IGNORE_ISSUES_FILE", "/data/ignored_issues.json")
+ISSUE_RE = re.compile(r"^[a-z0-9_]{1,60}$")
+# the fix Home Assistant suggests for an issue, so ignoring the issue hides its suggestion too
+ISSUE_FIXES = {"no_current_backup": "create_full_backup"}
+
+
+def ignored_issues():
+    """Home Assistant repair types (like no_current_backup) you told the health check to stop showing."""
+    try:
+        with open(IGNORE_ISSUES_FILE) as f:
+            return [x for x in json.load(f) if isinstance(x, str)]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def set_ignored_issue(kind, on):
+    kind = str(kind or "").strip().lower()
+    if not ISSUE_RE.match(kind):
+        raise ValueError("That is not a repair type")
+    items = [x for x in ignored_issues() if x != kind] + ([kind] if on else [])
+    with open(IGNORE_ISSUES_FILE, "w") as f:
+        json.dump(sorted(items), f)
+
+
 def cant_fix(item):
     """Raspberry Pi firmware notices: Home Assistant raises them, but there is nothing to do about them from here."""
     return "firmware" in json.dumps(item).lower()
@@ -102,8 +126,10 @@ def check_resolution(out):
         return
     bad = r.get("unhealthy") or []
     uns = [x for x in r.get("unsupported") or [] if not cant_fix(x)]
-    issues = [x for x in r.get("issues") or [] if not cant_fix(x)]
-    sugg = [x for x in r.get("suggestions") or [] if not cant_fix(x)]
+    skip = ignored_issues()
+    issues = [x for x in r.get("issues") or [] if not cant_fix(x) and x.get("type") not in skip]
+    hide = {ISSUE_FIXES.get(k) for k in skip}
+    sugg = [x for x in r.get("suggestions") or [] if not cant_fix(x) and x.get("type") not in hide]
     if bad:
         add(out, "resolution", "Home Assistant says the system is unhealthy", "bad", ", ".join(bad),
             "Settings > System > Repairs shows what to do. Unhealthy systems stop getting updates.")
@@ -114,9 +140,10 @@ def check_resolution(out):
         if issues:
             txt.append("issues: " + ", ".join("%s (%s)" % (i.get("type"), i.get("context")) for i in issues[:6]))
         add(out, "resolution", "Home Assistant found problems", "warn", "; ".join(txt),
-            "See Settings > System > Repairs." + (" Suggested: " + ", ".join(s.get("type", "") for s in sugg[:4]) if sugg else ""))
+            "See Settings > System > Repairs." + (" Suggested: " + ", ".join(s.get("type", "") for s in sugg[:4]) if sugg else ""),
+            ignorable=sorted({str(i.get("type")) for i in issues if i.get("type") and ISSUE_RE.match(str(i.get("type")))}))
     else:
-        add(out, "resolution", "Home Assistant health", "ok", "No repairs, nothing unsupported or unhealthy.")
+        add(out, "resolution", "Home Assistant health", "ok", "No repairs, nothing unsupported or unhealthy." + (" (Ignoring: %s)" % ", ".join(skip) if skip else ""))
 
 
 def check_updates(out):
@@ -419,7 +446,7 @@ def view():
     return {"checks": state["checks"], "score": state["score"], "updated": state["updated"], "db": state["db"],
             "db_running": state["db_running"], "config_sizes": state.get("config_sizes") or [],
             "log_sources": state.get("log_sources") or [], "unavailable": state.get("unavailable") or [],
-            "ignored": ignored(), "entity_ids": state.get("entity_ids") or [],
+            "ignored": ignored(), "ignored_issues": ignored_issues(), "entity_ids": state.get("entity_ids") or [],
             "history": h[::max(1, len(h) // 288)]}  # about 5-minute points for the page
 
 
