@@ -126,14 +126,28 @@ def enrich(kind, people, ev, now, tz="UTC"):
             years = start.year - born[0]
             months = None
             if born[1]:  # a full start date: count the months too, like "3 years 4 months"
-                months = (start.year - born[0]) * 12 + (start.month - born[1]) - (1 if start.day < (born[2] or 1) else 0)
-                years = months // 12
-                out["months"] = months
-                out["duration"] = duration_words(months)
+                def months_at(d):
+                    return (d.year - born[0]) * 12 + (d.month - born[1]) - (1 if d.day < (born[2] or 1) else 0)
+                at_event = months_at(start)   # on the anniversary itself this is always whole years
+                so_far = months_at(now)       # how long it has been as of today: "3 years 4 months"
+                if so_far < 0:
+                    so_far = at_event
+                years = at_event // 12
+                months = so_far
+                out["months"] = so_far
+                out["duration"] = duration_words(so_far)
+                out["event_duration"] = duration_words(at_event)
                 out["born"] = f"{born[0]:04d}-{born[1]:02d}-{born[2] or 1:02d}"
             out["years"] = years
             if months is not None:
-                out["text"] = f"{name}: {out['duration']} {when}" if months > 0 else f"{name} {when}"
+                if days > 0 and years > 0 and months > 0 and months != years * 12:
+                    out["text"] = f"{name}: {out['duration']} so far ({plural(years, 'year')} {when})"
+                elif months > 0 and (days <= 0 or months == years * 12):
+                    out["text"] = f"{name}: {out['duration']} {when}"
+                elif years > 0:
+                    out["text"] = f"{name}: {plural(years, 'year')} {when}"
+                else:
+                    out["text"] = f"{name} {when}"
             else:
                 out["text"] = f"{name}: {plural(years, 'year')} {when}" if years > 0 else f"{name} {when}"
         else:

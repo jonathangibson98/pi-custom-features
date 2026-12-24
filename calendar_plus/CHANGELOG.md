@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+- **Anniversaries now count years and months.** It used to work out the length on the anniversary day itself, which is always whole years, so you only ever saw "4 years". It now counts up to today: "Jon & MJ: 3 years 4 months so far (4 years on August 19)". On the day itself it says the years, and a start date is still needed for months (a year alone, like 2022, only gives whole years).
+- **The people list is organized.** Each person is now a card (name, date with a live "age 27" or "3 years 4 months" next to it, note on request). With more than 4 people there is a search box and A–Z, Next up and Oldest buttons.
+
 ## 0.10.0 - 2026-12-22
 
 - **Backups.** Calendar Plus now saves your settings (which calendars are on, the people and dates you added, kinds, where each shows up) and the events of your Local Calendars, automatically whenever something changes. The newest 10 are kept (change it with `backup_keep`) in `/config/calendar_plus_backups`, which is also in Home Assistant's own backups.
