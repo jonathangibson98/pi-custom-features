@@ -568,16 +568,43 @@ def tokens(text):
     return out
 
 
-def build_context(states, services, text):
+_AREA_CACHE = {"t": 0.0, "map": {}, "names": []}
+
+
+async def area_map(app):
+    """Which real Home Assistant area each entity is in (its own area, else its device's area), plus the area names.
+    Cached for a minute. If it can't be read, returns empty and the AI just works without areas."""
+    if time.time() - _AREA_CACHE["t"] < 60 and _AREA_CACHE["names"]:
+        return _AREA_CACHE["map"], _AREA_CACHE["names"]
+    try:
+        ar = await ws_call(app, {"type": "config/area_registry/list"})
+        er = await ws_call(app, {"type": "config/entity_registry/list"})
+        dr = await ws_call(app, {"type": "config/device_registry/list"})
+        names = {a["area_id"]: (a.get("name") or a["area_id"]) for a in (ar.get("result") or [])}
+        dev_area = {d["id"]: d.get("area_id") for d in (dr.get("result") or [])}
+        out = {}
+        for e in (er.get("result") or []):
+            aid = e.get("area_id") or dev_area.get(e.get("device_id"))
+            if aid in names:
+                out[e["entity_id"]] = names[aid]
+        _AREA_CACHE.update(t=time.time(), map=out, names=sorted(names.values(), key=str.lower))
+    except Exception:  # noqa: BLE001 - areas are a bonus
+        log.exception("could not read areas")
+    return _AREA_CACHE["map"], _AREA_CACHE["names"]
+
+
+def build_context(states, services, text, amap=None, area_names=None):
+    amap = amap or {}
     toks = tokens(text)
     scored = []
     for s in states:
         eid = s["entity_id"]
         name = (s.get("attributes") or {}).get("friendly_name", "") or ""
-        hay = f"{eid} {name}".lower()
+        area = amap.get(eid, "")
+        hay = f"{eid} {name} {area}".lower()
         score = sum(1 for t in toks if t in hay)
         if score:
-            scored.append((score, eid, name, str(s["state"])[:30]))
+            scored.append((score, eid, name + (f" [{area}]" if area else ""), str(s["state"])[:30]))
     scored.sort(key=lambda x: (-x[0], x[1]))
     relevant = [f"{e} | {n} | {st}" for _, e, n, st in scored[:70]]
 
@@ -590,8 +617,15 @@ def build_context(states, services, text):
             always.append(f"{s['entity_id']} | {n} | {str(s['state'])[:30]}")
     domains = Counter(s["entity_id"].split(".")[0] for s in states)
     notify = sorted(k for k in services if k.startswith("notify."))
+    area_txt = ""
+    if area_names:
+        counts = Counter(amap.values())
+        area_txt = ("\n\nTHE REAL AREAS IN THIS HOME (use these exact names, never invent a room; the [brackets] after an entity "
+                    "name show its area; in a template area_entities('NAME') lists an area's entities): "
+                    + ", ".join(f"{a} ({counts.get(a, 0)})" for a in area_names))
     return (
         "ENTITIES MOST RELEVANT TO THE REQUEST (entity_id | name | state):\n" + "\n".join(relevant or ["(none matched)"])
+        + area_txt
         + "\n\nPEOPLE, ZONES AND HELPERS:\n" + "\n".join(always[:80] or ["(none)"])
         + "\n\nNOTIFY SERVICES: " + ", ".join(notify[:40])
         + "\n\nENTITY COUNT BY DOMAIN: " + ", ".join(f"{d}={c}" for d, c in domains.most_common(30))
@@ -1117,7 +1151,8 @@ async def generate(request):
         except Exception as e:
             return web.json_response({"error": f"Could not load that to edit: {e}"})
 
-    ctx = build_context(states, services, text + " " + feedback) + made_context() + "\n\n" + household_guide(states)
+    amap, area_names = await area_map(app)
+    ctx = build_context(states, services, text + " " + feedback, amap, area_names) + made_context() + "\n\n" + household_guide(states)
     prompt = build_prompt(text, b.get("kind", "auto"), ctx, existing, target, previous, feedback, cfg)
 
     parsed, last_raw = None, ""
@@ -1153,10 +1188,11 @@ async def template_only(request):
     st, states = await ha(app, "GET", "/states")
     if st != 200 or not isinstance(states, list):
         return web.json_response({"error": f"Could not read Home Assistant states: {errmsg(states)}"})
+    amap, area_names = await area_map(app)
     prompt = ("You write Home Assistant Jinja2 templates that the owner will copy and paste. Nothing is created from your "
               "answer. Write only the template itself, exactly what was asked for: no YAML around it and no entity "
               "definition, unless the request asks for YAML. Use only entity ids listed below.\n\nENTITIES:\n%s\n\n%s\n\n"
-              "REQUEST:\n%s\n" % (build_context(states, set(), text + " " + feedback) + made_context(), household_guide(states), text))
+              "REQUEST:\n%s\n" % (build_context(states, set(), text + " " + feedback, amap, area_names) + made_context(), household_guide(states), text))
     if previous:
         prompt += "\nYOUR LAST TEMPLATE:\n%s\nCHANGE IT LIKE THIS:\n%s\n" % (previous, feedback or "fix it")
     prompt += '\nReply with ONLY JSON, no code fences: {"template": "the template", "note": "one short sentence on what it does"}'

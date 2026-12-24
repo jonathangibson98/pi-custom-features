@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.32.1 - 2026-12-24
+
+- **The AI now knows your real rooms.** When you ask it to build something, it is given the actual areas set up in Home Assistant (Settings > Areas), how many things are in each, and which area every matching entity belongs to (an entity's own area, or its device's). Ask for "the living room lights" and it picks from what is really in that area instead of guessing from names. Areas are read live, so renaming a room or moving a device is picked up within a minute.
+
 ## 3.32.0 - 2026-12-24
 
 - **More kinds of trigger in "When it runs"** (Announcements and Facts). On the When tab, under *More kinds of trigger*: a button is pressed (the new Home Assistant Button pressed trigger, with single, double or triple press for remote buttons), a number goes above or below a value, someone enters or leaves a zone, an event fires, a webhook is called, a template becomes true, an MQTT message arrives, a tag is scanned, a sentence is said to Assist, and Home Assistant shuts down. Add as many as you like.
