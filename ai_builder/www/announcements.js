@@ -685,6 +685,7 @@ function paintState() {
 }
 function openEditor(state, c, note) {
   cur = Object.assign({id: null, isNew: true, pushed: false, saved: false}, c);
+  if (cur.id && cur.saved !== false && (state.src || []).length) claimOneSources(cur.id, state.src).then(ch => { if (ch && cur) build(); });  /* heals a source an older version left unowned */
   IMPORT = {original: state.original || "", replaces: state.replaces || "", done: !!state.replacedDone};
   $("#msg").textContent = ""; $("#tres").replaceChildren(); $("#pnote").textContent = "";
   const lg = $("#elegacy"); lg.hidden = !note; if (note) lg.firstElementChild.textContent = note;
@@ -736,7 +737,7 @@ async function persist(push) {
   btns.forEach(b => b.disabled = false);
   if (!(r.ok)) { say(r.detail || r.error || "That failed.", "bad"); if (!cur.saved && !cur.pushed && !cur.fixedId) cur.id = null; paintState(); return; }
   cur.saved = true; cur.isNew = false; if (push) cur.pushed = true; dirty = false; paintState(); notifyChanged("ann");
-  claimOneSources(cur.id).then(ch => { if (ch) build(); });
+  if (await claimOneSources(cur.id)) build();  /* waited for, so leaving the page right after saving cannot lose them */
   if (push && r.replaced) IMPORT.done = true;
   const am = push ? (s.auto.on ? " It runs " + autoSummary(s.auto) + "." : r.auto === "removed" ? " The old schedule was removed." : "") : "";
   say(push ? "Done. " + r.entity + " is up to date in Home Assistant." + (r.note ? " " + r.note : "") + am + (r.replaced ? " Your old automation " + r.replaced + (r.replaced_how === "removed" ? " was removed (a copy is kept)" : " was turned off") + " so it doesn't run twice." : "") : "Saved. Home Assistant still has the previous version." + (cur.pushed ? " Push to update it." : ""), "ok");
@@ -900,6 +901,7 @@ async function importConvert(b, typed) {
   const id = cleanId(typed) || cleanId(r.id) || uniqueId(slug(r.name));
   if (LIB.some(x => x.id === id)) { imsg("script." + id + " is already in My announcements. Open it from the list below.", "bad"); return; }
   const inHA = ENT.some(e => e.id === "script." + id);
+  await claimOneSources(id);  /* the new data sources belong to this one from this moment, not only after the first save */
   $("#importbox").hidden = true; $("#impyaml").value = ""; $("#impid").value = ""; imsg("");
   openEditor(Object.assign(blankState(), r.state, {original: r.original}), {id, isNew: true, pushed: false, saved: false, fixedId: true},
     convertNote(r, "announcement") + " " + (inHA ? "Pushing replaces script." + id + ", so automations that call it keep working." : "Pushing creates script." + id + "."));
