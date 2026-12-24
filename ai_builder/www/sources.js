@@ -32,7 +32,7 @@ const scopeOf = s => (s.scope === "ann" || s.scope === "fact" || (s.scope === "o
 /* "one" = made for just one automation or script (owner is its id, or "__new" while it has not been saved yet). Only that one sees it. */
 const curOwner = () => (typeof cur !== "undefined" && cur && cur.id) ? cur.id : "__new";
 const pageScope = () => (typeof SCOPE === "string" ? SCOPE : "");
-const seesScope = (s, sc) => scopeOf(s) === "one" ? (!sc || s.owner === curOwner()) : (!sc || scopeOf(s) === "shared" || scopeOf(s) === sc);
+const seesScope = (s, sc) => scopeOf(s) === "one" ? (!sc || s.owner === curOwner() || (s.owner === "__new" && typeof cur !== "undefined" && cur && !cur.saved)) : (!sc || scopeOf(s) === "shared" || scopeOf(s) === sc);
 /* Add a source that only this automation or script can use. Starts from what is saved, so nothing made elsewhere is lost. */
 async function addOneSource(o) {
   const fresh = await api("ann/options");
@@ -305,12 +305,20 @@ async function convertImport(target, yaml, autoYaml) {
   if (fresh.error) return {ok: false, error: fresh.error};
   if (!Array.isArray(fresh.sources)) fresh.sources = migrate(fresh);
   let changed = false;
+  const made = [];
   const ids = (r.sources || []).map(x => {
     if (x.existing && fresh.sources.some(s => s.id === x.existing)) return x.existing;
     const n = mk(fresh.sources, x.new.type, Object.assign({}, x.new, {template: x.new.type === "template" ? x.new.template : ""}));
-    n.ai = true; n.scope = sc;  /* made by the import, so it goes in the AI section and only where it was made */
-    fresh.sources.push(n); changed = true; return n.id;
+    n.ai = true; n.scope = "one"; n.owner = "__new";  /* made by the import: just for this one until the person says otherwise */
+    fresh.sources.push(n); made.push(n); changed = true; return n.id;
   });
+  if (made.length) {  /* ask once whether they should be shared. Cancel keeps them private to this one. */
+    const names = made.map(n => n.label).join(", ");
+    if (confirm("The import made " + made.length + " data source" + (made.length > 1 ? "s" : "") + " (" + names + "). They are set to just this " + (target === "fact" ? "fact" : "announcement") + ".\n\nOK = add them to all data sources too, so everything can use them.\nCancel = keep them just for this one.")) {
+      made.forEach(n => { delete n.scope; delete n.owner; });  /* shared by everything; still flagged as made by AI */
+      r.shared = true;
+    }
+  }
   Object.entries(r.settings_add || {}).forEach(([k, add]) => {
     const cur = Array.isArray(fresh[k]) ? fresh[k] : [], more = (add || []).filter(v => !cur.includes(v));
     if (more.length) { fresh[k] = cur.concat(more); changed = true; }
