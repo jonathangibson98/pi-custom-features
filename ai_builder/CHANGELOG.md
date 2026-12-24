@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.36.1 - 2026-12-24
+
+- **Real two-button question after an import.** The share prompt is now a proper box with "Keep just for this one" and "Add to all data sources" (the browser's own prompt hid Cancel on phones). Tapping a button is the only way to close it.
+- **Local sources say so.** Data sources made for just one automation or script now end with "(this one only)" in their name, so they are easy to spot in every list. The tag is removed if you share the source.
+
 ## 3.36.0 - 2026-12-24
 
 - **Imports keep their data sources private by default.** When importing a script or automation has to create data sources, they are now set to just that announcement or fact, so they don't clutter your shared list. You are asked once: OK adds them to all data sources too, Cancel keeps them just for this one. Sources you already had are reused as before.

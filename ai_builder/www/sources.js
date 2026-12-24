@@ -33,12 +33,30 @@ const scopeOf = s => (s.scope === "ann" || s.scope === "fact" || (s.scope === "o
 const curOwner = () => (typeof cur !== "undefined" && cur && cur.id) ? cur.id : "__new";
 const pageScope = () => (typeof SCOPE === "string" ? SCOPE : "");
 const seesScope = (s, sc) => scopeOf(s) === "one" ? (!sc || s.owner === curOwner() || (s.owner === "__new" && typeof cur !== "undefined" && cur && !cur.saved)) : (!sc || scopeOf(s) === "shared" || scopeOf(s) === sc);
+/* Names of local sources end with this, so it is obvious in every list that only one automation or script can use them. */
+const LOCAL_TAG = " (this one only)";
+const tagLocal = n => { if (!String(n.label || "").endsWith(LOCAL_TAG)) n.label = (n.label || "Data") + LOCAL_TAG; };
+const untagLocal = n => { if (String(n.label || "").endsWith(LOCAL_TAG)) n.label = n.label.slice(0, -LOCAL_TAG.length); };
+/* A proper two-button question. The browser confirm() can show only OK on a phone, so cancelling meant tapping outside it. */
+function askShare(names, what) {
+  return new Promise(done => {
+    const end = v => { wrap.remove(); done(v); };
+    const wrap = el("div", {style: "position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px"},
+      el("div", {class: "card", style: "max-width:420px;width:100%;max-height:90vh;overflow:auto"},
+        el("b", {}, "Share the new data sources?"),
+        el("p", {class: "help", style: "margin-top:8px"}, "The import made: " + names + ". Right now only this " + what + " can use them, and their names say so."),
+        el("div", {style: "display:flex;flex-direction:column;gap:8px;margin-top:12px"},
+          el("button", {type: "button", class: "btn good", onclick: () => end(false)}, "Keep just for this one"),
+          el("button", {type: "button", class: "btn", onclick: () => end(true)}, "Add to all data sources"))));
+    document.body.append(wrap);
+  });
+}
 /* Add a source that only this automation or script can use. Starts from what is saved, so nothing made elsewhere is lost. */
 async function addOneSource(o) {
   const fresh = await api("ann/options");
   if (fresh.error) return {error: fresh.error};
   if (!Array.isArray(fresh.sources)) fresh.sources = migrate(fresh);
-  const n = mk(fresh.sources, o.type || "entity", o); n.scope = "one"; n.owner = curOwner(); fresh.sources.push(n);
+  const n = mk(fresh.sources, o.type || "entity", o); n.scope = "one"; n.owner = curOwner(); tagLocal(n); fresh.sources.push(n);
   const saved = await api("ann/settings", fresh);
   if (saved.error) return {error: saved.error};
   S = saved; if (!Array.isArray(S.sources)) S.sources = [];
@@ -309,13 +327,12 @@ async function convertImport(target, yaml, autoYaml) {
   const ids = (r.sources || []).map(x => {
     if (x.existing && fresh.sources.some(s => s.id === x.existing)) return x.existing;
     const n = mk(fresh.sources, x.new.type, Object.assign({}, x.new, {template: x.new.type === "template" ? x.new.template : ""}));
-    n.ai = true; n.scope = "one"; n.owner = "__new";  /* made by the import: just for this one until the person says otherwise */
+    n.ai = true; n.scope = "one"; n.owner = "__new"; tagLocal(n);  /* made by the import: just for this one until the person says otherwise */
     fresh.sources.push(n); made.push(n); changed = true; return n.id;
   });
-  if (made.length) {  /* ask once whether they should be shared. Cancel keeps them private to this one. */
-    const names = made.map(n => n.label).join(", ");
-    if (confirm("The import made " + made.length + " data source" + (made.length > 1 ? "s" : "") + " (" + names + "). They are set to just this " + (target === "fact" ? "fact" : "announcement") + ".\n\nOK = add them to all data sources too, so everything can use them.\nCancel = keep them just for this one.")) {
-      made.forEach(n => { delete n.scope; delete n.owner; });  /* shared by everything; still flagged as made by AI */
+  if (made.length) {  /* ask once whether they should be shared. The default is just this one. */
+    if (await askShare(made.map(n => n.label).join(", "), target === "fact" ? "fact" : "announcement")) {
+      made.forEach(n => { delete n.scope; delete n.owner; untagLocal(n); });  /* shared by everything; still flagged as made by AI */
       r.shared = true;
     }
   }
