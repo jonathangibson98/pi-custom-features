@@ -9,11 +9,11 @@ const SCHED = (() => {
   const clone = x => JSON.parse(JSON.stringify(x));
   /* the settings added on top of what the pages already had; older saved schedules just get these defaults */
   const extra = () => ({homeMode: "any", from: "", to: "", win2: {from: "", to: ""}, days: [], months: [], sun: "", only: [], gap: 0, atMore: [], sunEvent: "", sunOffset: 0, watchTo: "",
-    timed: [], arrive: [], leave: [], onStart: false, calEnt: "", calEvent: "start", calOffset: 0, atEntity: "", atOffset: 0, dom: "", weeks: ""});
+    timed: [], arrive: [], leave: [], trig: [], noTrigger: false, onStart: false, calEnt: "", calEvent: "start", calOffset: 0, atEntity: "", atOffset: 0, dom: "", weeks: ""});
   const fill = a => {
     const d = extra();
     for (const k of Object.keys(d)) if (a[k] === undefined || a[k] === null) a[k] = d[k];
-    for (const k of ["home", "days", "only", "months", "atMore", "timed", "arrive", "leave"]) if (!Array.isArray(a[k])) a[k] = [];
+    for (const k of ["home", "days", "only", "months", "atMore", "timed", "arrive", "leave", "trig"]) if (!Array.isArray(a[k])) a[k] = [];
     if (!a.win2 || typeof a.win2 !== "object") a.win2 = {from: "", to: ""};
     return a;
   };
@@ -29,6 +29,33 @@ const SCHED = (() => {
   /* minutes (negative = before) as Home Assistant's "-00:30:00" */
   const offset = v => { const m = Math.round(+v || 0); return (m < 0 ? "-" : "") + String(Math.floor(Math.abs(m) / 60)).padStart(2, "0") + ":" + String(Math.abs(m) % 60).padStart(2, "0") + ":00"; };
   const beforeAfter = v => { const m = Math.round(+v || 0); return m ? Math.abs(m) + " min " + (m < 0 ? "before " : "after ") : "at "; };
+
+
+  /* ---------- the other trigger types ---------- */
+  const secs = v => Math.max(0, Math.round(+v || 0));
+  const forYaml = v => secs(v) > 0 ? `    for:\n      seconds: ${secs(v)}\n` : "";
+  /* label, what each needs, and the YAML. Each one is complete only when its main field is filled. */
+  const TRIG = {
+    button: {label: "A button is pressed", ok: t => !!t.entity, yaml: t => {
+      const multi = /^event\./.test(t.entity) && t.count;
+      return `  - trigger: button.pressed\n    target:\n      entity_id: ${t.entity}\n` + (multi ? `    options:\n      press_count: ${q(t.count)}\n` : ""); },
+      text: t => "when " + name(t.entity) + " is pressed" + (/^event\./.test(t.entity) && t.count ? " (" + (t.count === "1" ? "single" : t.count === "2" ? "double" : t.count + "x") + ")" : "")},
+    numeric: {label: "A number goes above or below a value", ok: t => !!t.entity && (t.above !== "" && t.above != null || t.below !== "" && t.below != null), yaml: t =>
+      `  - trigger: numeric_state\n    entity_id: ${t.entity}\n` + (t.attr ? `    attribute: ${t.attr}\n` : "") + (t.above !== "" && t.above != null ? `    above: ${+t.above}\n` : "") + (t.below !== "" && t.below != null ? `    below: ${+t.below}\n` : "") + forYaml(t.for),
+      text: t => name(t.entity) + (t.above !== "" && t.above != null ? " goes above " + t.above : "") + (t.below !== "" && t.below != null ? " goes below " + t.below : "")},
+    zone: {label: "Someone enters or leaves a zone", ok: t => !!t.entity && !!t.zone, yaml: t =>
+      `  - trigger: zone\n    entity_id: ${t.entity}\n    zone: ${t.zone}\n    event: ${t.event === "leave" ? "leave" : "enter"}\n`,
+      text: t => name(t.entity) + (t.event === "leave" ? " leaves " : " enters ") + name(t.zone)},
+    event: {label: "An event fires", ok: t => !!(t.text || "").trim(), yaml: t => `  - trigger: event\n    event_type: ${q((t.text || "").trim())}\n`, text: t => "event " + t.text},
+    webhook: {label: "A webhook is called", ok: t => true, yaml: t => `  - trigger: webhook\n    webhook_id: ${q(t.text || "")}\n    allowed_methods:\n      - POST\n      - GET\n    local_only: true\n`, text: t => "webhook " + (t.text || "(new id)")},
+    template: {label: "A template becomes true", ok: t => !!(t.text || "").trim(), yaml: t => `  - trigger: template\n    value_template: ${q((t.text || "").trim())}\n` + forYaml(t.for), text: t => "template becomes true"},
+    mqtt: {label: "An MQTT message arrives", ok: t => !!(t.text || "").trim(), yaml: t => `  - trigger: mqtt\n    topic: ${q((t.text || "").trim())}\n` + ((t.payload || "").trim() ? `    payload: ${q(t.payload.trim())}\n` : ""), text: t => "MQTT " + t.text},
+    tag: {label: "A tag is scanned", ok: t => !!(t.text || "").trim(), yaml: t => `  - trigger: tag\n    tag_id: ${q((t.text || "").trim())}\n`, text: t => "tag " + t.text},
+    sentence: {label: "A sentence is said to Assist", ok: t => !!(t.text || "").trim(), yaml: t => `  - trigger: conversation\n    command:\n      - ${q((t.text || "").trim())}\n`, text: t => "you say \"" + t.text + "\""},
+    shutdown: {label: "Home Assistant shuts down", ok: t => true, yaml: t => `  - trigger: homeassistant\n    event: shutdown\n`, text: t => "when Home Assistant shuts down"}
+  };
+  const trigList = a => (a.trig || []).filter(t => t && TRIG[t.type] && TRIG[t.type].ok(t));
+  const randomId = () => "ai_builder_" + Math.random().toString(36).slice(2, 10);
 
   /* ---------- YAML ---------- */
   const q = v => JSON.stringify(String(v));
@@ -100,6 +127,7 @@ const SCHED = (() => {
   /* the triggers, each one a block that starts with "  - trigger:" */
   function triggers(a) {
     const T = [];
+    if (a.noTrigger) return T;
     if (+a.every > 0) {
       if (a.unit === "hours") T.push(`  - trigger: time_pattern\n    hours: "/${Math.min(23, Math.max(1, Math.round(+a.every)))}"\n    minutes: 0\n`);
       else T.push(`  - trigger: time_pattern\n    minutes: "/${Math.min(59, Math.max(1, Math.round(+a.every)))}"\n`);
@@ -117,13 +145,15 @@ const SCHED = (() => {
       T.push(`  - trigger: sun\n    event: ${a.sunEvent}\n` + (m ? `    offset: "${m < 0 ? "-" : ""}${hh}:${mm}:00"\n` : ""));
     }
     if (a.watch) T.push(`  - trigger: state\n    entity_id: ${a.watch}\n` + (a.watchAttr ? `    attribute: ${a.watchAttr}\n` : "") + (a.watchTo ? `    to: ${q(a.watchTo)}\n` : "") + (+a.watchFor > 0 ? `    for:\n      seconds: ${Math.round(+a.watchFor)}\n` : ""));
+    trigList(a).forEach(t => T.push(TRIG[t.type].yaml(t)));
     return T;
   }
-  const hasTrigger = a => !!(a && ((+a.every > 0) || isTime(a.at) || (a.atMore || []).some(isTime) || timedList(a).length || a.atEntity || (a.arrive || []).length || (a.leave || []).length || a.calEnt || a.onStart || a.sunEvent || a.watch));
+  const hasTrigger = a => !!(a && (a.noTrigger || trigList(a).length || (+a.every > 0) || isTime(a.at) || (a.atMore || []).some(isTime) || timedList(a).length || a.atEntity || (a.arrive || []).length || (a.leave || []).length || a.calEnt || a.onStart || a.sunEvent || a.watch));
 
   /* ---------- plain-words summary ---------- */
   function when(a) {
     const p = [];
+    if (a.noTrigger) return ["no trigger (you add it in Home Assistant)"];
     if (+a.every > 0) p.push("every " + Math.round(+a.every) + (a.unit === "hours" ? " h" : " min"));
     const times = [a.at, ...(a.atMore || [])].filter(isTime);
     if (times.length) p.push("daily at " + times.join(", "));
@@ -134,6 +164,7 @@ const SCHED = (() => {
     if (a.calEnt) p.push(beforeAfter(a.calOffset) + "an event " + (a.calEvent === "end" ? "ends" : "starts") + " in " + name(a.calEnt));
     if (a.onStart) p.push("when Home Assistant starts");
     if (a.sunEvent) { const m = Math.round(+a.sunOffset || 0); p.push((m ? Math.abs(m) + " min " + (m < 0 ? "before " : "after ") : "at ") + a.sunEvent); }
+    trigList(a).forEach(t => p.push(TRIG[t.type].text(t)));
     if (a.watch) p.push("when " + a.watch + (a.watchTo ? " changes to " + a.watchTo : " changes"));
     return p;
   }
@@ -254,7 +285,44 @@ const SCHED = (() => {
       const calEv = el("select", {style: "width:auto"}, [["start", "starts"], ["end", "ends"]].map(([v, l]) => el("option", {value: v}, l)));
       calEv.value = a.calEvent || "start"; calEv.onchange = () => { a.calEvent = calEv.value; change(); };
       const start = el("input", {type: "checkbox", checked: !!a.onStart}); start.onchange = () => { a.onStart = start.checked; change(); };
+      /* the other trigger types: one card per trigger */
+      const trigBox = el("div", {});
+      const drawTrigs = () => {
+        trigBox.replaceChildren(...a.trig.map((t, i) => {
+          const type = el("select", {style: "width:auto;max-width:100%"}, Object.entries(TRIG).map(([k, v]) => el("option", {value: k}, v.label))); type.value = t.type;
+          type.onchange = () => { const keep = t.entity; Object.keys(t).forEach(k => delete t[k]); t.type = type.value; if (t.type === "webhook") t.text = randomId(); change(); drawTrigs(); };
+          const txt = (ph, key, w) => { const x = el("input", {value: t[key] || "", placeholder: ph, style: "max-width:" + (w || 320) + "px;margin-top:6px"}); x.oninput = () => { t[key] = x.value; change(); }; return x; };
+          const nb = (ph, key) => { const x = el("input", {type: "number", step: "any", value: t[key] ?? "", placeholder: ph, style: "width:120px"}); x.oninput = () => { t[key] = x.value === "" ? "" : +x.value; change(); }; return x; };
+          const pick = (doms, key) => picker(doms, false, () => t[key] ? [t[key]] : [], v => { t[key] = v[0] || ""; change(); if (t.type === "button") drawTrigs(); });
+          const forBox = () => el("div", {class: "inline", style: "margin-top:6px"}, el("span", {class: "dim small"}, "only after it has held for"), num(() => t.for, v => t.for = secs(v), 70), el("span", {class: "dim small"}, "seconds"));
+          let f = [];
+          if (t.type === "button") {
+            const c = el("select", {style: "width:auto;margin-top:6px"}, [["", "Any press"], ["1", "Single press"], ["2", "Double press"], ["3", "Triple press"]].map(([v, l]) => el("option", {value: v}, l)));
+            c.value = t.count || ""; c.onchange = () => { t.count = c.value; change(); };
+            f = [pick(["button", "input_button", "event"], "entity"), /^event\./.test(t.entity || "") ? c : el("p", {class: "help"}, "Pick a button, a button helper, or a remote's button (event) entity. Event entities can be limited to single, double or triple presses.")];
+          } else if (t.type === "numeric") {
+            f = [pick(null, "entity"), el("div", {class: "inline", style: "margin-top:6px"}, el("span", {class: "dim small"}, "above"), nb("a number", "above"), el("span", {class: "dim small"}, "below"), nb("a number", "below")), txt("attribute (blank = state)", "attr", 220), forBox()];
+          } else if (t.type === "zone") {
+            const ev = el("select", {style: "width:auto;margin-top:6px"}, [["enter", "enters"], ["leave", "leaves"]].map(([v, l]) => el("option", {value: v}, l))); ev.value = t.event || "enter"; ev.onchange = () => { t.event = ev.value; change(); };
+            f = [pick(["person", "device_tracker"], "entity"), ev, pick(["zone"], "zone")];
+          } else if (t.type === "event") f = [txt("event name, like my_custom_event", "text")];
+          else if (t.type === "webhook") f = [txt("webhook id", "text"), el("p", {class: "help"}, "Call it at http://your-home-assistant:8123/api/webhook/ plus this id. Only local network calls are accepted.")];
+          else if (t.type === "template") f = [txt("{{ states('sensor.x') | float > 5 }}", "text", 420), forBox()];
+          else if (t.type === "mqtt") f = [txt("topic, like home/door", "text"), txt("payload (blank = any)", "payload", 240)];
+          else if (t.type === "tag") f = [txt("tag id", "text")];
+          else if (t.type === "sentence") f = [txt("a sentence, like movie time", "text"), el("p", {class: "help"}, "Say or type it to Assist. Use [brackets] for optional words and {name} for a wildcard.")];
+          else f = [el("p", {class: "help"}, "Runs when Home Assistant is shutting down. There is nothing to pick.")];
+          return el("div", {class: "card sub", style: "margin-top:8px"}, el("div", {class: "inline"}, type, el("button", {type: "button", class: "btn sm", onclick: () => { a.trig.splice(i, 1); change(); drawTrigs(); }}, "Remove")), ...f);
+        }));
+      };
+      drawTrigs();
+      const addTrig = el("select", {style: "width:auto;margin-top:8px"}, el("option", {value: ""}, "+ Add another kind of trigger..."), ...Object.entries(TRIG).map(([k, v]) => el("option", {value: k}, v.label)));
+      addTrig.onchange = () => { if (!addTrig.value) return; const t = {type: addTrig.value}; if (t.type === "webhook") t.text = randomId(); a.trig.push(t); addTrig.value = ""; change(); drawTrigs(); };
+      const none = el("input", {type: "checkbox", checked: !!a.noTrigger}); none.onchange = () => { a.noTrigger = none.checked; change(); drawWhen(); };
+      const noneBox = el("label", {class: "check", style: "margin-bottom:8px"}, none, el("span", {}, "No trigger: I'll add it myself in the automation"));
+      if (a.noTrigger) { body.replaceChildren(noneBox, el("p", {class: "help"}, "The automation is created with an empty trigger list, so it never starts by itself until you add a trigger in Settings > Automations. Run now still works. The conditions on the Only if tab are still added.")); return; }
       body.replaceChildren(
+        noneBox,
         el("p", {class: "help"}, "Pick one or more ways to start it. They all work at the same time."),
         field("Repeat every", el("div", {class: "inline"}, num(() => a.every, v => a.every = v), un), el("p", {class: "help"}, "0 turns the repeat off. Minutes up to 59, hours up to 23.")),
         field("At these times", times, el("div", {class: "inline", style: "margin-top:6px"},
@@ -271,7 +339,8 @@ const SCHED = (() => {
           el("div", {class: "inline", style: "margin-top:6px"}, offsetBox("atOffset"), el("span", {class: "dim small"}, "minutes (negative = before)")),
           el("p", {class: "help"}, "A time helper, or a timestamp sensor such as your phone's next alarm.")),
         field("When this entity changes", picker(null, false, () => a.watch ? [a.watch] : [], v => { a.watch = v[0] || ""; drawWatchOpts(); change(); }), watchOpts),
-        field("Restarts", el("label", {class: "check"}, start, el("span", {}, "Also run when Home Assistant starts"))));
+        field("Restarts", el("label", {class: "check"}, start, el("span", {}, "Also run when Home Assistant starts"))),
+        field("More kinds of trigger", trigBox, addTrig, el("p", {class: "help"}, "Button pressed, a number crossing a value, entering a zone, an event, a webhook, a template, an MQTT message, a tag, an Assist sentence, or Home Assistant shutting down.")));
     }
 
     function drawOnly() {

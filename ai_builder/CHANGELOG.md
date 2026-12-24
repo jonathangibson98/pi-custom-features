@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.32.0 - 2026-12-24
+
+- **More kinds of trigger in "When it runs"** (Announcements and Facts). On the When tab, under *More kinds of trigger*: a button is pressed (the new Home Assistant Button pressed trigger, with single, double or triple press for remote buttons), a number goes above or below a value, someone enters or leaves a zone, an event fires, a webhook is called, a template becomes true, an MQTT message arrives, a tag is scanned, a sentence is said to Assist, and Home Assistant shuts down. Add as many as you like.
+- **"No trigger" checkbox.** Tick *No trigger: I'll add it myself in the automation* and the automation is created with an empty trigger list, so you can add whatever trigger you want in Settings > Automations. Run now still works, and the Only if conditions are still added.
+
 ## 3.31.3 - 2026-12-24
 
 - **Personality no longer jumps back to an old pick (like Roast) after a restart.** The restart protection only fixed a reset to the first choice (Default), so when Home Assistant brought the dropdown back on an older pick it counted that as your choice and saved it. Now, for about a minute after a restart, anything that isn't a pick made by a person is put back to what you last chose. Picks you make yourself are always kept.
