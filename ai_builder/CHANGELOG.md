@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.32.1 - 2026-12-24
+
+- **The AI now knows your real rooms.** When you ask it to build something, it is given the actual areas set up in Home Assistant (Settings > Areas), how many things are in each, and which area every matching entity belongs to (an entity's own area, or its device's). Ask for "the living room lights" and it picks from what is really in that area instead of guessing from names. Areas are read live, so renaming a room or moving a device is picked up within a minute.
+
 ## 3.31.3 - 2026-12-24
 
 - **Personality no longer jumps back to an old pick (like Roast) after a restart.** The restart protection only fixed a reset to the first choice (Default), so when Home Assistant brought the dropdown back on an older pick it counted that as your choice and saved it. Now, for about a minute after a restart, anything that isn't a pick made by a person is put back to what you last chose. Picks you make yourself are always kept.
