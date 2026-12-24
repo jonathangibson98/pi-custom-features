@@ -11,7 +11,7 @@
  * Docs:        dashboard_cards/README.md
  */
 
-const VERSION = "1.2.1";
+const VERSION = "1.2.2";
 
 const DEFAULTS = {
   title: "Launcher",
@@ -158,7 +158,8 @@ function buildItems(cfg, hass, addons) {
     if (!item.forced && matches(item, cfg.hide)) return; // links you add by hand under extra are never hidden
     seen.add(item.path);
     item.name = lookup(item, cfg.names) || item.name;
-    item.icon = lookup(item, cfg.icons) || item.icon || guessIcon(item.name);
+    // An icon you picked on a link yourself (under extra) always wins. Otherwise: icons list, then the item's own, then a guess.
+    item.icon = (item.forced && item.icon) || lookup(item, cfg.icons) || item.icon || guessIcon(item.name);
     items.push(item);
   };
 

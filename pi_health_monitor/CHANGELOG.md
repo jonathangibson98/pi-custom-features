@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.3 - 2026-12-24
+
+- **Launcher card: an icon you pick on your own link always shows.** The `icons:` list used to override the icon set on a link under `extra` (a leftover `icons:` line matching its path replaced it, and if that icon set wasn't loaded the icon was blank). Now the icon on the link itself wins over everything. Card version 1.2.2.
+
 ## 1.10.2 - 2026-12-22
 
 - **Launcher card: links you add under `extra` are never hidden.** A `hide` entry like `browser-mod` matches part of a name, so it also hid your own link to `/browser-mod-config`. Now `hide` only hides the automatic items, so you can hide the automatic one and keep your own. Card version 1.2.1.
