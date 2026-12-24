@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.33.0 - 2026-12-24
+
+- **Data for just one automation or script.** Announcement and fact editors have a new **Add data for just this one** box: pick an entity (and an attribute if you want one) or type a custom template, and it is saved as a data source that only that automation or script can use. It never shows up in the others or in your shared list, so you don't have to add it to all data sources. It is ticked for you straight away. If the automation is new, it is handed the data when you first save it. Deleting the automation deletes its own data too. Settings, Data sources lists them under a new **Just one** filter with the name of the automation they belong to.
+
 ## 3.32.1 - 2026-12-24
 
 - **The AI now knows your real rooms.** When you ask it to build something, it is given the actual areas set up in Home Assistant (Settings > Areas), how many things are in each, and which area every matching entity belongs to (an entity's own area, or its device's). Ask for "the living room lights" and it picks from what is really in that area instead of guessing from names. Areas are read live, so renaming a room or moving a device is picked up within a minute.

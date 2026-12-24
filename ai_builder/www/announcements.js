@@ -348,7 +348,9 @@ function build() {
   ["srcs", "people", "persbox", "presets", "outs"].forEach(i => $("#" + i).replaceChildren());
   $("#peoplebox").hidden = !builtIns().length;
   usable().forEach(s => pickBox($(s.builtin ? "#people" : "#srcs"), "s", s.id, s.tick || s.label + (s.ai ? " (AI)" : ""), s.type === "household"));
-  if (!$("#srcs").children.length) $("#srcs").append(el("p", {class: "dim small"}, "No data sources yet. Add some in Settings."));
+  if (!$("#srcs").children.length) $("#srcs").append(el("p", {class: "dim small"}, "No data sources yet. Add some in Settings, or just for this one below."));
+  const one = $("#onesrc");
+  if (one && !MODE && !one.children.length) one.append(oneSourceForm(n => { build(); const c = $$("[data-s]").find(i => i.dataset.s === n.id); if (c) c.checked = true; gen(); markDirty(); }));
   if (O.speaker && O.tts_entity) pickBox($("#outs"), "o", "tts", "Main speaker (TTS)", 1);
   (O.alexa_targets || []).forEach(a => pickBox($("#outs"), "o", "a:" + a, "Alexa: " + a, 1));
   (O.notify_targets || []).forEach(a => pickBox($("#outs"), "o", "n:" + a, "Phone: " + a, 0));
@@ -725,6 +727,7 @@ async function persist(push) {
   btns.forEach(b => b.disabled = false);
   if (!(r.ok)) { say(r.detail || r.error || "That failed.", "bad"); if (!cur.saved && !cur.pushed && !cur.fixedId) cur.id = null; paintState(); return; }
   cur.saved = true; cur.isNew = false; if (push) cur.pushed = true; dirty = false; paintState(); notifyChanged("ann");
+  claimOneSources(cur.id).then(ch => { if (ch) build(); });
   if (push && r.replaced) IMPORT.done = true;
   const am = push ? (s.auto.on ? " It runs " + autoSummary(s.auto) + "." : r.auto === "removed" ? " The old schedule was removed." : "") : "";
   say(push ? "Done. " + r.entity + " is up to date in Home Assistant." + (r.note ? " " + r.note : "") + am + (r.replaced ? " Your old automation " + r.replaced + (r.replaced_how === "removed" ? " was removed (a copy is kept)" : " was turned off") + " so it doesn't run twice." : "") : "Saved. Home Assistant still has the previous version." + (cur.pushed ? " Push to update it." : ""), "ok");

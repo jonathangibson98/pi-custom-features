@@ -750,6 +750,7 @@ function drawForm() {
   const tick = s => { const i = el("input", {type: "checkbox", checked: (E.src || []).includes(s.id)}); i.onchange = () => { E.src = i.checked ? [...E.src, s.id] : E.src.filter(x => x !== s.id); changed(); }; return el("label", {class: "pick", title: s.label}, i, el("span", {}, s.tick || s.label)); };
   if (P.length) add(c2, el("label", {class: "l"}, "People"), el("div", {class: "pickgrid"}, ...P.map(tick)));
   add(c2, el("label", {class: "l"}, "Data to include (optional)"));
+  add(c2, oneSourceForm(n => { E.src = [...(E.src || []), n.id]; changed(); drawForm(); }));
   const g = el("div", {class: "pickgrid"});
   U.forEach(s => g.append(tick(s)));
   if (!U.length) g.append(el("p", {class: "dim small"}, "No data sources yet. Add some in Settings, or use Helper > Add something to talk about."));
@@ -908,6 +909,7 @@ async function persist(push) {
   btns.forEach(b => b.disabled = false);
   if (!r.ok) { say(r.detail || r.error || "That failed.", "bad"); if (!cur.saved && !cur.pushed && !cur.fixedId) cur.id = null; paintState(); return; }
   cur.saved = true; cur.isNew = false; if (push) cur.pushed = true; dirty = false; paintState(); notifyChanged("facts");
+  claimOneSources(cur.id).then(ch => { if (ch && E) drawForm(); });
   const am = push ? (isAsAuto(s) ? (s.auto.on ? " It runs " + autoSummary(s.auto) + "." : " It has no schedule, so use Run now.") + (r.cleaned ? " The old script and schedule automation were removed." : "") : ownAuto(s) ? " Your automation is pushed exactly as written." : s.raw == null && s.auto.on ? " The schedule (" + autoSummary(s.auto) + ") is on." : r.auto === "removed" ? " The old schedule was removed." : "") : "";
   say(push ? "Done. " + (viaAuto(s) ? "The automation" : "script." + cur.id) + " is up to date in Home Assistant." + am : "Saved. Home Assistant still has the previous version." + (cur.pushed ? " Push to update it." : ""), "ok");
   if (r.id_note) say($("#msg").textContent + " " + r.id_note, "ok");
