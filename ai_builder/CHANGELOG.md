@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.36.0 - 2026-12-24
+
+- **Imports keep their data sources private by default.** When importing a script or automation has to create data sources, they are now set to just that announcement or fact, so they don't clutter your shared list. You are asked once: OK adds them to all data sources too, Cancel keeps them just for this one. Sources you already had are reused as before.
+
 ## 3.35.0 - 2026-12-24
 
 - **Import an automation you already have.** The Announcements import box now has a second list, **Or load an automation you already have**, next to the script list. Load one, press Import, and it is converted into an announcement (leftover steps go to the Actions tab). When you push, the old automation is replaced and a copy is kept. Pasting an automation works too.
