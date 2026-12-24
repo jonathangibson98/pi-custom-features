@@ -28,9 +28,59 @@ function goSettings(page) {
   location.href = page || "settings";
 }
 const SCOPES = [["shared", "Shared (announcements and facts)"], ["ann", "Announcements only"], ["fact", "Facts only"]];
-const scopeOf = s => (s.scope === "ann" || s.scope === "fact") ? s.scope : "shared";
+const scopeOf = s => (s.scope === "ann" || s.scope === "fact" || (s.scope === "one" && s.owner)) ? s.scope : "shared";
+/* "one" = made for just one automation or script (owner is its id, or "__new" while it has not been saved yet). Only that one sees it. */
+const curOwner = () => (typeof cur !== "undefined" && cur && cur.id) ? cur.id : "__new";
 const pageScope = () => (typeof SCOPE === "string" ? SCOPE : "");
-const seesScope = (s, sc) => !sc || scopeOf(s) === "shared" || scopeOf(s) === sc;
+const seesScope = (s, sc) => scopeOf(s) === "one" ? (!sc || s.owner === curOwner()) : (!sc || scopeOf(s) === "shared" || scopeOf(s) === sc);
+/* Add a source that only this automation or script can use. Starts from what is saved, so nothing made elsewhere is lost. */
+async function addOneSource(o) {
+  const fresh = await api("ann/options");
+  if (fresh.error) return {error: fresh.error};
+  if (!Array.isArray(fresh.sources)) fresh.sources = migrate(fresh);
+  const n = mk(fresh.sources, o.type || "entity", o); n.scope = "one"; n.owner = curOwner(); fresh.sources.push(n);
+  const saved = await api("ann/settings", fresh);
+  if (saved.error) return {error: saved.error};
+  S = saved; if (!Array.isArray(S.sources)) S.sources = [];
+  return {source: S.sources.find(x => x.id === n.id) || n};
+}
+/* Once an automation or script is saved it has its id: hand it the sources made for it while it was new. */
+async function claimOneSources(id) {
+  if (!id || !(S.sources || []).some(x => x.scope === "one" && x.owner === "__new")) return false;
+  const fresh = await api("ann/options");
+  if (fresh.error || !Array.isArray(fresh.sources)) return false;
+  fresh.sources.forEach(x => { if (x.scope === "one" && x.owner === "__new") x.owner = id; });
+  const saved = await api("ann/settings", fresh);
+  if (saved.error) return false;
+  S = saved; if (!Array.isArray(S.sources)) S.sources = [];
+  return true;
+}
+/* "Add data for just this one": a small form. onAdded(source) runs after it is saved. */
+function oneSourceForm(onAdded) {
+  const kind = el("select", {style: "width:auto"}, el("option", {value: "entity"}, "Entity / attribute"), el("option", {value: "template"}, "Custom template"));
+  const label = el("input", {type: "text", placeholder: "What to call it (for example Gate camera)"});
+  let ent = "";
+  const pk = picker(null, false, () => ent ? [ent] : [], v => { ent = v[0] || ""; });
+  const attr = el("input", {type: "text", placeholder: "Attribute (optional, leave empty for the whole entity)"});
+  const tpl = el("textarea", {rows: 3, placeholder: "{{ states('sensor.example') }}"});
+  const msg = el("p", {class: "dim small"}), go = el("button", {type: "button", class: "btn sm good"}, "Add for just this one");
+  const sync = () => { const t = kind.value === "template"; pk.hidden = attr.hidden = t; tpl.hidden = !t; };
+  kind.onchange = sync; sync();
+  go.onclick = async () => {
+    const t = kind.value === "template", name = label.value.trim() || (t ? "Custom data" : ent);
+    if (!t && !ent) { msg.textContent = "Pick an entity first."; return; }
+    if (t && !tpl.value.trim()) { msg.textContent = "Type the template first."; return; }
+    go.disabled = true; msg.textContent = "Saving...";
+    const r = await addOneSource(t ? {type: "template", label: name, template: tpl.value.trim()} : {type: "entity", label: name, entity: ent, attribute: attr.value.trim()});
+    go.disabled = false;
+    if (r.error) { msg.textContent = r.error; return; }
+    label.value = attr.value = tpl.value = ""; ent = ""; msg.textContent = "Added. It is ticked here and no other automation or script can use it.";
+    onAdded(r.source);
+  };
+  return el("div", {class: "card sub", style: "margin-top:12px"}, el("b", {}, "Add data for just this one"),
+    el("p", {class: "dim small"}, "Data only this automation or script can use. It never shows up in the other ones or in your shared list."),
+    kind, el("label", {class: "l"}, "Name"), label, pk, attr, tpl, go, msg);
+}
 /* With a Household sensor picked, people and their music are not data sources you set up: they are built-in ticks in their own section. */
 const builtIns = () => { const H = S.household_sensor; if (!H) return [];
   const old = (S.sources || []).find(x => x.type === "household");  /* keep its id, so scripts already made stay ticked */
@@ -316,7 +366,7 @@ function srcManager(host, o) {
   const list = S.sources || (S.sources = []);
   const dirty = () => { if (o.changed) o.changed(); };
   const kindOf = x => x.ai ? "ai" : scopeOf(x);
-  const where = x => scopeOf(x) === "shared" ? "Announcements and facts" : scopeOf(x) === "ann" ? "Announcements only" : "Facts only";
+  const where = x => scopeOf(x) === "shared" ? "Announcements and facts" : scopeOf(x) === "ann" ? "Announcements only" : scopeOf(x) === "one" ? 'Just one: ' + (x.owner === "__new" ? "a new one" : x.owner) : "Facts only";
   const prevBox = x => {
     const p = SRC_PREV[x.id]; if (!p) return null;
     const box = el("div", {class: "card sub", style: "margin-top:10px"});
@@ -369,7 +419,7 @@ function srcManager(host, o) {
       el("button", {class: "btn sm" + (open ? " primary" : ""), onclick: () => { SRC_OPEN = open ? "" : x.id; o.redraw(); }}, open ? "Done" : "Edit")));
     r.append(el("div", {style: "margin-top:10px"}, el("span", {class: "dim small", style: "display:block;margin-bottom:6px"}, "Used by"),
       el("div", {class: "seg"}, [["shared", "Both"], ["ann", "Announcements"], ["fact", "Facts"]].map(([v, l]) => el("button", {type: "button", class: scopeOf(x) === v ? "on" : "", onclick: () => {
-        if (scopeOf(x) === v) return; if (v === "shared") delete x.scope; else x.scope = v; dirty(); o.redraw(); }}, l)))));
+        if (scopeOf(x) === v) return; delete x.owner; if (v === "shared") delete x.scope; else x.scope = v; dirty(); o.redraw(); }}, l)))));
     const pb = prevBox(x); if (pb) r.append(pb);
     if (open) {
       r.append(aiBox(x), editor(x));
@@ -382,12 +432,12 @@ function srcManager(host, o) {
     return r;
   };
   const shown = S.household_sensor ? list.filter(x => x.type !== "household") : list;
-  const counts = {all: shown.length, shared: 0, ann: 0, fact: 0, ai: 0};
+  const counts = {all: shown.length, shared: 0, ann: 0, fact: 0, one: 0, ai: 0};
   shown.forEach(x => { counts[scopeOf(x)]++; if (x.ai) counts.ai++; });
   const q = el("input", {type: "search", placeholder: "Search your sources", value: SRC_Q, autocomplete: "off"});
   q.oninput = () => { SRC_Q = q.value; const pos = q.selectionStart; o.redraw(); const n = host.querySelector("input[type=search]"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* ignore */ } } };
   if (S.household_sensor) host.append(el("p", {class: "help"}, "People are built in from your Household sensor (" + S.household_sensor + "), so they need no source here. Tick Include everyone's info or Include music preferences when you make something."));
-  host.append(q, el("div", {class: "chips", style: "margin-top:8px"}, [["all", "All"], ["shared", "Both"], ["ann", "Announcements"], ["fact", "Facts"], ["ai", "Made by AI"]].map(([k, l]) =>
+  host.append(q, el("div", {class: "chips", style: "margin-top:8px"}, [["all", "All"], ["shared", "Both"], ["ann", "Announcements"], ["fact", "Facts"], ["one", "Just one"], ["ai", "Made by AI"]].map(([k, l]) =>
     el("button", {type: "button", class: "chip" + (SRC_F === k ? " on" : ""), onclick: () => { SRC_F = k; o.redraw(); }}, l + " " + counts[k]))));
   const t = SRC_Q.trim().toLowerCase();
   const mine = shown.filter(x => (SRC_F === "all" || (SRC_F === "ai" ? !!x.ai : scopeOf(x) === SRC_F)) && (!t || (x.label + " " + x.type + " " + (x.entity || "") + " " + (x.entities || []).join(" ")).toLowerCase().includes(t)));

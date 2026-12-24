@@ -691,6 +691,8 @@ Every option on the add-on's **Configuration** tab, with its default. Change the
 <!-- /docs:footer -->
 
 ## Data sources: shared, your own, and made by AI
+Need some data for only one automation or script? Use **Add data for just this one** in its editor (under the data ticks). That source is private to it: no other automation or script sees it, it is removed when the automation is deleted, and it shows in Settings, Data sources under **Just one**.
+
 Each data source is **Shared** (announcements and facts both can use it), **Announcements only** or **Facts only**. Set it when you add the source, or under **Used by** while editing it. Settings on each page lists what that page can use in three groups: Shared, that page's own, and **Made by AI**. Sources the helper or an import creates go in **Made by AI** and only for the kind that made them (tap **Keep** to move one into your own list). A source that reads the same thing as one you already have is reused instead of duplicated. Existing sources stay shared.
 
 

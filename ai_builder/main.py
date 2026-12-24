@@ -1722,6 +1722,17 @@ async def ann_entities(request):
     return web.json_response(sorted(ents, key=lambda e: e["id"]))
 
 
+def drop_owned_sources(owner):
+    """Data sources made for just one automation or script go with it when it is deleted."""
+    st = load_json(ANN_SETTINGS, {})
+    src = st.get("sources")
+    if isinstance(src, list):
+        keep = [x for x in src if not (isinstance(x, dict) and x.get("scope") == "one" and x.get("owner") == owner)]
+        if len(keep) != len(src):
+            st["sources"] = keep
+            save_json(ANN_SETTINGS, st)
+
+
 async def ann_save_settings(request):
     body = await ann_body(request)
     clean = {k: v for k, v in body.items() if k in ANN_DEFAULTS and k != "helper_ai_task_entity"}
@@ -1730,8 +1741,13 @@ async def ann_save_settings(request):
     if isinstance(clean.get("sources"), list):  # who can use a source, and whether an AI made it
         for x in clean["sources"]:
             if isinstance(x, dict):
-                if x.get("scope") not in ("ann", "fact"):
+                if x.get("scope") == "one" and isinstance(x.get("owner"), str) and x["owner"].strip():
+                    x["owner"] = x["owner"].strip()[:80]  # just for one automation or script (its id; "__new" until it is first saved)
+                elif x.get("scope") in ("ann", "fact"):
+                    x.pop("owner", None)
+                else:
                     x.pop("scope", None)
+                    x.pop("owner", None)
                 if x.get("ai"):
                     x["ai"] = True
                 else:
@@ -2763,6 +2779,7 @@ async def ann_library_delete(request):
     if await ann_drop(app, "automation", sid):
         removed_script = True
     lib.pop(sid, None)
+    drop_owned_sources(sid)
     save_json(ANN_LIB, lib)
     return web.json_response({"ok": True, "script_deleted": removed_script})
 
@@ -3290,6 +3307,7 @@ async def fact_library_delete(request):
     st_ = lib.get(sid, {}).get("state") or {}
     if st_.get("autoOnly"):  # your own automation: only forget it here
         lib.pop(sid, None)
+        drop_owned_sources(sid)
         save_json(FACTS_LIB, lib)
         return web.json_response({"ok": True, "script_deleted": False})
     if fact_is_auto(st_):  # a generated fact that is one automation: remove it from HA only if this tool made it
@@ -3303,6 +3321,7 @@ async def fact_library_delete(request):
                 await ha_text(app, "POST", "/services/automation/reload", {})
                 removed = True
         lib.pop(sid, None)
+        drop_owned_sources(sid)
         save_json(FACTS_LIB, lib)
         return web.json_response({"ok": True, "script_deleted": removed})
     if body.get("delete_script"):
@@ -3320,6 +3339,7 @@ async def fact_library_delete(request):
             await ha_text(app, "DELETE", f"/config/automation/config/{aid}")
             await ha_text(app, "POST", "/services/automation/reload", {})
     lib.pop(sid, None)
+    drop_owned_sources(sid)
     save_json(FACTS_LIB, lib)
     return web.json_response({"ok": True, "script_deleted": removed})
 
