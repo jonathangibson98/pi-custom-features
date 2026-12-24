@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.31.3 - 2026-12-24
+
+- **Personality no longer jumps back to an old pick (like Roast) after a restart.** The restart protection only fixed a reset to the first choice (Default), so when Home Assistant brought the dropdown back on an older pick it counted that as your choice and saved it. Now, for about a minute after a restart, anything that isn't a pick made by a person is put back to what you last chose. Picks you make yourself are always kept.
+
 ## 3.31.2 - 2026-12-22
 
 - **The personality you picked now survives more.** Saving the dropdown (when you change your personality list, or when the add-on starts and tidies the helper) makes Home Assistant rebuild it, and it could come back on an old pick or the first one. The add-on now remembers your pick before saving and puts it back afterwards. The same goes for the speech time helpers. The existing restart protection stays.
