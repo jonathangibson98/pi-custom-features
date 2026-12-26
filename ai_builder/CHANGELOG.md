@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.39.0 - 2026-12-26
+
+- **Cards sliders have − and + buttons and a typeable value.** Every slider in the Cards design controls (Height, Inside cushion, Outside gap, Corner roundness, Content size, Background strength, Background blur, Border thickness) now has a **−** and a **+** on each side that move the value by 5. From "As is" the first + goes to the smallest value, and − at the smallest value goes back to "As is". Tap the value (like 200px) to type a number; it is kept between the smallest and largest value, and an empty box means "As is".
+
 ## 3.38.0 - 2026-12-24
 
 - **See whether the conditions pass right now.** Under "Runs ... / Only if ..." in the schedule panel (Announcements and Facts) there is now a live check. It asks Home Assistant about each condition at this moment and shows a tick or cross for each one, plus one line saying whether it is passing (it would run) or blocked (it would not). Groups like "any one of these" show which part passed. It checks what is on screen even if you have not saved yet, and re-checks when you change something or tap Check again. A condition it cannot judge (what started it, or one that depends on the automation itself) shows a question mark with the reason.
