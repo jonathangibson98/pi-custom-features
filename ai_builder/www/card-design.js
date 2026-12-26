@@ -104,14 +104,25 @@
           }}, text)))));
       });
       SLIDERS.forEach(([key, label, min, max, step, unit]) => {
-        const off = min - step, val = el("b", {}, key in D ? D[key] + unit : "As is");
+        const off = min - step, show = () => key in D ? D[key] + unit : "As is";
+        const val = el("input", {type: "text", class: "dval", inputmode: "numeric", "aria-label": label + " (type a number)"});
         const r = el("input", {type: "range", min: off, max: max, step: step, "aria-label": label});
-        r.value = key in D ? D[key] : off;
-        r.oninput = () => {
-          if (+r.value <= off) delete D[key]; else D[key] = +r.value;
-          val.textContent = key in D ? D[key] + unit : "As is"; changed();
+        const sync = () => { val.value = show(); r.value = key in D ? D[key] : off; };
+        const setTo = n => {   /* not a number means "as is"; typed numbers are kept between the smallest and largest value */
+          if (!isFinite(n)) delete D[key]; else D[key] = Math.max(min, Math.min(max, Math.round(n)));
+          sync(); changed();
         };
-        box.append(el("div", {class: "dctl", "data-d": "1"}, el("div", {class: "top"}, el("span", {}, label), val), r));
+        r.oninput = () => setTo(+r.value <= off ? NaN : +r.value);
+        val.onfocus = () => { val.value = key in D ? D[key] : ""; setTimeout(() => val.select(), 0); };
+        val.onchange = () => { const t = val.value.trim(); if (t === "") delete D[key]; else if (/^-?\d+(\.\d+)?/.test(t)) setTo(parseFloat(t)); sync(); changed(); };
+        val.onkeydown = e => { if (e.key === "Enter") val.blur(); };
+        val.onblur = sync;
+        /* the buttons move by 5; from "As is" the first + lands on the smallest value */
+        const nudge = d => () => { const cur = key in D ? D[key] : null; setTo(cur === null ? (d > 0 ? min : NaN) : cur + d < min ? NaN : cur + d); };
+        const minus = el("button", {class: "btn sm stp", type: "button", "aria-label": label + " minus 5", onclick: nudge(-5)}, "\u2212");
+        const plus = el("button", {class: "btn sm stp", type: "button", "aria-label": label + " plus 5", onclick: nudge(5)}, "+");
+        sync();
+        box.append(el("div", {class: "dctl", "data-d": "1"}, el("div", {class: "top"}, el("span", {}, label), val), el("div", {class: "srow"}, minus, r, plus)));
       });
       COLOURS.forEach(([key, label]) => {
         const pick = el("input", {type: "color", "aria-label": label});
