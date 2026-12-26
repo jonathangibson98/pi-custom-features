@@ -823,6 +823,16 @@ window.__hbAddon = "ai_builder";
         <div class="msg" id="pvmsg" role="status" aria-live="polite"></div>
       </section>
 
+      <section class="card" id="sendsec" hidden>
+        <div class="ch"><h2>🚀 Put it on my dashboard</h2><p id="sendnote">Adds this card to the end of the view you pick. After that, saving here keeps the dashboard card up to date. A copy of the dashboard is kept first so you can undo it in Dashboards.</p></div>
+        <div id="sendform">
+          <label class="l" for="swhere">Which dashboard and view?</label>
+          <select id="swhere"></select>
+          <div class="row" style="margin-top:10px"><button class="btn primary" id="sendbtn">Save and put it on the dashboard</button></div>
+        </div>
+        <div class="msg" id="sendmsg" role="status" aria-live="polite"></div>
+      </section>
+
       <section class="card" id="cardsec" hidden>
         <div class="ch"><h2><span class="n">3</span>The card</h2><p>You can edit the YAML by hand. Copy it into a Manual card on your dashboard.</p></div>
         <div id="notes"></div>

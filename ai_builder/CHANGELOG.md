@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.41.0 - 2026-12-26
+
+- **Put a card on a dashboard from the Cards editor.** New box **🚀 Put it on my dashboard**: pick a dashboard and view, tap the button, and the card is saved and added to the end of that view (the last section in a sections view). It is then linked, so every later Save updates the dashboard card. A copy of the dashboard is kept first. Cards already on a dashboard just say where they are.
+
 ## 3.40.0 - 2026-12-26
 
 - **Cards can receive a finished card from another add-on.** Local Hub's Party Lights page has a **Send to AI Builder** button that opens this Cards tab with its dashboard card already in the editor, ready to check and save.
