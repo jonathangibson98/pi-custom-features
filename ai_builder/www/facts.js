@@ -85,6 +85,7 @@ function buildPrompt(s, chosen) {
   if (s.seed) L.push("Random seed for variety: {{ seed }}.");
   if (L.length) P.push(L.join("\n"));
   P.push("YOUR TASK: " + ((s.task || "").trim() || "Share one surprising, true fact."));
+  if (chosen.some(c => c.topic)) P.push("Write about the RANDOM TOPIC above. If it is empty, pick something from the other lists given instead. Do not default to music, bands or artists" + (chosen.some(c => c.id === "music_prefs") ? ": the music preferences are only there as backup context and are often left out" : "") + ".");
   if (s.real) P.push(isJson ? "Every item must be real public knowledge that can be verified. If you are not sure about an item, leave it out. Never invent anything: no made up names, dates or numbers." : "The fact must be real public knowledge that can be verified. If you are not sure a detail is true, pick a different fact. Never invent anything: no made up names, dates or numbers.");
   if (s.obscure) P.push("Go obscure. Deep cuts only. Do NOT use famous, overused facts" + ((s.skip || "").trim() ? " (for example: " + s.skip.trim() + ")" : "") + ".");
   if (s.noPeople) P.push("The fact must NOT reference or be about any person in our household or friend group, or their pets, jobs or relationships. Do not say things like \"someone is in\" or \"our\".");
@@ -114,6 +115,16 @@ function makeYaml(s0, o) {
   return "alias: " + JSON.stringify(s.name || "Fact") + "\ndescription: " + FASK + "\nmode: restart\nsequence:\n" + stepsYaml(s, o);
 }
 
+/* with a random topic ticked, the music preferences only come along about 1 run in 10, so the facts are not all about bands */
+const srcBody = (c, chosen) => {
+  const topic = chosen.some(x => x.topic); let b = body(c);
+  if (!topic) return b;
+  if (c.id === "music_prefs") return "{% if range(10) | random == 0 %}" + b.trim() + "{% endif %}";
+  if (c.type !== "template" || c.builtin) return b;
+  /* a template of yours with artist and genre lines: genres go, artists come along about 1 run in 10, the rest stays */
+  return String(b).split("\n").map(l => /^\s*(?:favou?rite )?(?:music )?genres?\s*:/i.test(l) ? "" : /^\s*(?:favou?rite )?(?:music )?artists?\s*:/i.test(l) ? "{% if range(10) | random == 0 %}" + l.trim() + "{% endif %}" : l).join("\n");
+};
+
 /* the steps (load data, pick random details, ask the AI, clean up, publish). A script has them under sequence:, an automation under actions: */
 function stepsYaml(s, o) {
   const name = JSON.stringify(s.name || "Fact"), picks = pickList(s), lr = lastRef(s), isJson = s.style === "json";
@@ -121,7 +132,7 @@ function stepsYaml(s, o) {
   let y = "";
   if (chosen.length) y += "  - variables:\n      current_time: '{{ now().strftime(''%A, %B %-d %Y %-I:%M %p %Z'') }}'\n";
   chosen.forEach(c => { y += genPre(c) });
-  if (chosen.length) y += "  - alias: Load data sources\n    variables:\n" + chosen.map(c => { const b = body(c).trim(); return b ? `      src_${c.id}: |-\n` + ind(b, 8) : `      src_${c.id}: ""` }).join("\n") + "\n";
+  if (chosen.length) y += "  - alias: Load data sources\n    variables:\n" + chosen.map(c => { const b = srcBody(c, chosen).trim(); return b ? `      src_${c.id}: |-\n` + ind(b, 8) : `      src_${c.id}: ""` }).join("\n") + "\n";
   const useLast = s.avoidLast && !!lr.entity && !isJson, V = [];
   if (useLast) V.push("      old_fact: |-\n" + ind(lr.attr
     ? `{{ state_attr('${lr.entity}', '${lr.attr}') | default('', true) }}`
@@ -305,6 +316,24 @@ async function updateAll() {
     if (r.ok) ok++; else bad.push(it.name + ": " + (r.detail || r.error));
   }
   flash("Updated " + ok + " of " + todo.length + " with your current settings." + (bad.length ? " Failed: " + bad.join("; ") : ""), bad.length ? "bad" : "ok");
+  loadLib();
+}
+
+/* Facts that already run off the random interest sensor get the random topic ticked once, so they stop leaning on band lists.
+   Anything that was pushed is pushed again; a fact you wrote by hand (script or automation kept as written) is left alone. */
+async function migrateTopic() {
+  if (!topicBuiltIn().length) return;
+  const todo = LIB.filter(it => { const s = it.state || {}; return !s.topicV && s.raw == null && !s.autoOnly && !ownAuto(s) && s.style !== "json"
+    && (s.auto || {}).watch === TOPIC_SENSOR && (s.src || []).length && !(s.src || []).includes("random_topic"); });
+  if (!todo.length) return;
+  let ok = 0; const bad = [];
+  for (const it of todo) {
+    const s = clone(it.state); s.src = [...s.src, "random_topic"]; s.topicV = 1;
+    let r = await fapi("library/save", {id: it.id, name: it.name, state: s});
+    if (r.ok && it.pushed_at) r = await fapi("push", pushBody(s, it.id));
+    if (r.ok) ok++; else bad.push(it.name + ": " + (r.detail || r.error));
+  }
+  flash("Switched " + ok + " fact" + (ok === 1 ? "" : "s") + " over to the random topic from Personalized Info" + (todo.some(x => x.pushed_at) ? " and updated Home Assistant" : "") + "." + (bad.length ? " Failed: " + bad.join("; ") : ""), bad.length ? "bad" : "ok");
   loadLib();
 }
 
@@ -1108,4 +1137,5 @@ Promise.all([api("ann/options"), api("facts/options"), api("ann/entities").then(
   setupNote(); drawHelper(); drawSettings();
   if (FMODE) { showView("set"); return; }
   await loadLib(); showView("lib");
+  await migrateTopic();
 });

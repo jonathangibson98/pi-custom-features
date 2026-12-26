@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.42.0 - 2026-12-26
+
+- **Fact Maker: Random topic.** If Personalized Info's `sensor.random_interest` exists, facts get a new tick, "Use the random topic from Personalized Info", under People. The AI is told to write about that one topic and not to default to music.
+- With it ticked, Music preferences only come along about 1 run in 10, and in your own template sources the genre lines are dropped and the artist lines come along about 1 run in 10. Sports, hobbies and everything else stay.
+- Facts that are already triggered by `sensor.random_interest` are switched over once, automatically, and pushed again if they were already in Home Assistant. Facts you wrote by hand (script or automation kept as written) and list facts are left alone.
+
 ## 3.41.0 - 2026-12-26
 
 - **Put a card on a dashboard from the Cards editor.** New box **🚀 Put it on my dashboard**: pick a dashboard and view, tap the button, and the card is saved and added to the end of that view (the last section in a sections view). It is then linked, so every later Save updates the dashboard card. A copy of the dashboard is kept first. Cards already on a dashboard just say where they are.

@@ -106,11 +106,16 @@ function oneSourceForm(onAdded) {
     kind, el("label", {class: "l"}, "Name"), label, pk, attr, tpl, go, msg);
 }
 /* With a Household sensor picked, people and their music are not data sources you set up: they are built-in ticks in their own section. */
-const builtIns = () => { const H = S.household_sensor; if (!H) return [];
+const TOPIC_SENSOR = "sensor.random_interest";
+const TOPIC_TPL = `{% set t = states('${TOPIC_SENSOR}') %}{{ '' if t in ['unknown', 'unavailable', 'none', ''] else t }}`;
+/* Personalized Info's shuffle sensor: one topic per run, picked there (and not music unless you turned that on). Facts page only. */
+const topicBuiltIn = () => (pageScope() === "fact" && typeof ENT !== "undefined" && Array.isArray(ENT) && ENT.some(e => e.id === TOPIC_SENSOR))
+  ? [{id: "random_topic", type: "template", label: "Random topic", tick: "Use the random topic from Personalized Info", builtin: true, topic: true, template: TOPIC_TPL}] : [];
+const builtIns = () => { const H = S.household_sensor; if (!H) return topicBuiltIn();
   const old = (S.sources || []).find(x => x.type === "household");  /* keep its id, so scripts already made stay ticked */
   return [{id: old ? old.id : "household", type: "household", label: "Everyone's info", tick: "Include everyone's info", builtin: true, text: old ? old.text || "" : ""},
-    {id: "music_prefs", type: "template", label: "Music preferences", tick: "Include music preferences", builtin: true, template: `{{ state_attr('${H}', 'music_text') or '' }}`}]; };
-const usable = () => { const B = builtIns(); return B.concat((S.sources || []).filter(s => !(B.length && s.type === "household"))).filter(s => seesScope(s, pageScope())).filter(s => {
+    {id: "music_prefs", type: "template", label: "Music preferences", tick: "Include music preferences", builtin: true, template: `{{ state_attr('${H}', 'music_text') or '' }}`}].concat(topicBuiltIn()); };
+const usable = () => { const B = builtIns(); return B.concat((S.sources || []).filter(s => !(B.some(b => b.type === "household") && s.type === "household"))).filter(s => seesScope(s, pageScope())).filter(s => {
   if (["weather", "news", "todo", "trash", "entity"].includes(s.type)) return !!s.entity;
   if (s.type === "calendar") return (s.entities || []).length > 0;
   if (s.type === "template") return !!(s.template || "").trim();
