@@ -15,11 +15,11 @@
   .chips .btn.on{background:var(--accent);color:#fff}
   .dctl{margin:12px 0}
   .dctl .top{display:flex;justify-content:space-between;gap:8px}
-  .dctl input[type=range]{flex:1;min-width:0;width:100%}
+  .dctl input[type=range]{flex:1;min-width:0;width:100%;margin:0;height:40px}
   .dctl .top{align-items:center}
-  .dctl .dval{width:90px;text-align:right;font-weight:700;padding:4px 8px}
+  .dctl input.dval{box-sizing:border-box;width:96px;height:40px;margin:0;padding:0 10px;text-align:right;font-weight:700;line-height:40px}
   .dctl .srow{display:flex;align-items:center;gap:10px}
-  .dctl .stp{min-width:40px;height:40px;font-size:20px;padding:0;line-height:1}
+  .dctl button.stp{box-sizing:border-box;flex:0 0 44px;width:44px;height:40px;margin:0;padding:0;display:inline-flex;align-items:center;justify-content:center;text-align:center;font-size:22px;line-height:1}
   #livebox{position:sticky;top:60px;z-index:4;background:var(--bg,#111);padding:6px 0}
   #lsize{max-width:170px}
   #lstage{height:0;margin-top:6px;border:1px solid var(--line);border-radius:10px;box-sizing:content-box}
