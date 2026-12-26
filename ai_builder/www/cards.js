@@ -191,6 +191,15 @@ async function takeHandoff() {
   openEditor(blank(), {}); useSource(x, false);
   say("Started from " + x.name + ". Describe the look if you like, then Build the card.", "ok");
 }
+/* another add-on (Local Hub's Party page) handed us finished card YAML */
+function takeYaml() {
+  let h = null;
+  try { h = JSON.parse(localStorage.getItem("aib_card_yaml") || "null"); localStorage.removeItem("aib_card_yaml"); } catch (e) { h = null; }
+  if (!h || !h.yaml || Date.now() - (h.t || 0) > 120000) return;
+  openEditor(Object.assign(blank(), {name: h.name || "Card", yaml: String(h.yaml)}), {});
+  say("Card received. Check it, then Save it or push it to a dashboard.", "ok");
+}
+window.addEventListener("storage", e => { if (e.key === "aib_card_yaml" && e.newValue) takeYaml(); });
 window.addEventListener("storage", e => { if (e.key === "aib_card_from" && e.newValue) takeHandoff(); });
 onChanged(async () => { await loadMade(); if (!$("#v-lib").hidden) renderLib(); else drawFrom(); });
 const openNew = () => openEditor(blank(), {});
@@ -315,6 +324,7 @@ Promise.all([api("ann/options"), api("ann/entities").then(r => Array.isArray(r) 
   if (o && !o.error) S = o; ENT = e; setupNote(); await loadLib(); showView("lib");
   if (window.restoreDraft) restoreDraft();
   await takeHandoff();
+  takeYaml();
 });
 
 askAI($("#askhost"), () => ({section: "cards", name: $("#name").value.trim(), ai: S.ai_task_entity || "",
