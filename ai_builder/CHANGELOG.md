@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.39.1 - 2026-12-26
+
+- **Cards sliders line up.** The − and + buttons and the typeable value are now the same height as the slider, with the symbols centered.
+
 ## 3.39.0 - 2026-12-26
 
 - **Cards sliders have − and + buttons and a typeable value.** Every slider in the Cards design controls (Height, Inside cushion, Outside gap, Corner roundness, Content size, Background strength, Background blur, Border thickness) now has a **−** and a **+** on each side that move the value by 5. From "As is" the first + goes to the smallest value, and − at the smallest value goes back to "As is". Tap the value (like 200px) to type a number; it is kept between the smallest and largest value, and an empty box means "As is".
