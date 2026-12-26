@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.40.0 - 2026-12-26
+
+- **Cards can receive a finished card from another add-on.** Local Hub's Party Lights page has a **Send to AI Builder** button that opens this Cards tab with its dashboard card already in the editor, ready to check and save.
+
 ## 3.39.1 - 2026-12-26
 
 - **Cards sliders line up.** The − and + buttons and the typeable value are now the same height as the slider, with the symbols centered.
