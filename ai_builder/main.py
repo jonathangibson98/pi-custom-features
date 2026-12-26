@@ -3735,6 +3735,20 @@ async def cards_add(request):
     return web.json_response({"ok": True, "item": item})
 
 
+async def cards_library_send(request):
+    """Put a saved card on a dashboard view for the first time."""
+    b = await ann_body(request)
+    url = str(b.get("url") or "")
+    try:
+        title = next((x.get("title") or url for x in await DASH.list_all(request.app) if (x.get("url_path") or "") == url), url)
+        item, msg = await CARD_SYNC.send(request.app, str(b.get("id") or ""), url, title, int(b.get("view") or 0))
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": "Home Assistant did not take it: %s" % str(e)[:300]})
+    if msg:
+        return web.json_response({"ok": False, "error": msg})
+    return web.json_response({"ok": True, "item": item})
+
+
 async def cards_dash_preview(request):
     """Put the card, as it is in the editor, on a hidden copy of a dashboard view."""
     app = request.app
@@ -5625,6 +5639,7 @@ def main():
         web.get("/api/cards/views", cards_views),
         web.get("/api/cards/dash_cards", cards_dash_cards),
         web.post("/api/cards/add", cards_add),
+        web.post("/api/cards/library/send", cards_library_send),
         web.post("/api/cards/dash_preview", cards_dash_preview),
         # backup / import
         web.get("/api/backup", backup_info),

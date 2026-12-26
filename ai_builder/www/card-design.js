@@ -143,10 +143,37 @@
       ...(E.link ? [el("option", {value: "alone"}, "The card by itself")] : []),
       ...(r.views || []).map(v => el("option", {value: JSON.stringify({url: v.url, view: v.view})}, v.label)));
     if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+    const sw = $("#swhere"), kp = sw.value;
+    sw.replaceChildren(el("option", {value: ""}, "Pick a dashboard view"), ...(r.views || []).map(v => el("option", {value: JSON.stringify({url: v.url, view: v.view})}, v.label)));
+    if ([...sw.options].some(o => o.value === kp)) sw.value = kp;
   }
+  /* the Put it on my dashboard box: a card already on a dashboard is updated by Save, so it only says where it is */
+  function drawSend() {
+    const has = !!($("#yaml").value || "").trim();
+    $("#sendsec").hidden = !has;
+    $("#sendform").hidden = !!E.link;
+    $("#sendnote").textContent = E.link ? "This card is on your " + E.link.title + " dashboard. Saving here keeps it up to date." :
+      "Adds this card to the end of the view you pick. After that, saving here keeps the dashboard card up to date. A copy of the dashboard is kept first so you can undo it in Dashboards.";
+  }
+  $("#sendbtn").onclick = async () => {
+    const m = $("#sendmsg"), w = $("#swhere").value;
+    if (!w) { m.className = "msg warn"; m.textContent = "Pick a dashboard view first."; return; }
+    const b = $("#sendbtn"); b.disabled = true; m.className = "msg"; m.textContent = "Saving, then adding it...";
+    try {
+      await designFlush();
+      if (dirty || !cur.saved) await $("#save").onclick();
+      if (!cur.saved) { m.className = "msg bad"; m.textContent = "It could not be saved, so it was not sent."; return; }
+      if (E.link) { m.className = "msg ok"; m.textContent = "It was already on a dashboard and was updated."; drawSend(); return; }
+      const r = await api("cards/library/send", Object.assign({id: cur.id}, JSON.parse(w)));
+      if (!r.ok) { m.className = "msg bad"; m.textContent = r.error; return; }
+      E.link = r.item.state.link;
+      m.className = "msg ok"; m.textContent = "Done. It is at the end of " + E.link.title + (E.link.view ? " > " + E.link.view : "") + ". Open that dashboard and refresh it.";
+      drawSend(); notifyChanged("cards");
+    } finally { b.disabled = false; }
+  };
   window.designDraw = () => {
     const has = !!($("#yaml").value || "").trim();
-    $("#designsec").hidden = !has; $("#dashsec").hidden = !has;
+    $("#designsec").hidden = !has; $("#dashsec").hidden = !has; drawSend(); $("#sendmsg").textContent = "";
     $("#dmsg").textContent = ""; $("#pvmsg").textContent = "";
     clearTimeout(timer); timer = null;
     if (has) { drawControls(); loadViews(); }

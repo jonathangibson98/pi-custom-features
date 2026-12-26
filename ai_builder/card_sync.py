@@ -315,6 +315,48 @@ class CardSync:
         link["n"] = number(units(config), next(u for u in units(config) if u[2] is card), link["sensor"])
         return ""
 
+    async def send(self, app, cid, url, title, view):
+        """Put a saved, not-yet-linked card at the end of one dashboard view, and link it so later saves update it.
+        Returns (item, message): the message is set (and item None) when it could not be done."""
+        async with self.lock:
+            lib = self.library()
+            item = lib.get(cid)
+            if not item:
+                return None, "Save the card first."
+            state = item["state"]
+            if state.get("link"):
+                return None, "That card is already on your %s dashboard. Save sends your changes there." % state["link"].get("title", "")
+            try:
+                card = yaml.safe_load(state.get("yaml") or "")
+            except yaml.YAMLError:
+                card = None
+            if not isinstance(card, dict) or not card.get("type"):
+                return None, "That YAML is not a card."
+            inner = card.get("card")
+            if isinstance(card.get("cards"), list) or (isinstance(inner, dict) and isinstance(inner.get("cards"), list)):
+                return None, "Stacks can't be sent and kept in step. Paste a stack in by hand."
+            config = await self.dash.get_config(app, url)
+            views = (config or {}).get("views") or []
+            if not 0 <= view < len(views):
+                return None, "That dashboard view is not there any more. Pick it again."
+            v = views[view]
+            if isinstance(v.get("sections"), list) and v["sections"]:
+                v["sections"][-1].setdefault("cards", []).append(card)   # a sections view: the last section
+            elif v.get("type") == "panel" and v.get("cards"):
+                return None, "That view shows a single card full screen, so there is no room to add one."
+            else:
+                v.setdefault("cards", []).append(card)
+            self.dash.keep_version(url, json.loads(json.dumps(config)), "Before Cards added a card")
+            await self.dash.save_config(app, url, config)
+            found = units(config)
+            unit = next((u for u in found if u[2] is card), None)
+            link = {"url": url, "title": title, "sensor": "", "n": number(found, unit, "") if unit else 0, "hash": digest(card)}
+            link["view_no"], link["view"] = view_of(config, card)
+            state["link"] = link
+            item["updated"] = time.strftime("%Y-%m-%d %H:%M")
+            self.save_library(lib)
+            return item, ""
+
     async def loop(self, app):
         await asyncio.sleep(20)
         while True:
