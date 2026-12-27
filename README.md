@@ -2,12 +2,12 @@
 
 # 🏠 Pi Custom Features
 
-**12 Home Assistant add-ons for building, partying, tracking and talking to your home, all with pages that match your theme.**
+**7 Home Assistant add-ons for building, partying, tracking and talking to your home, all with pages that match your theme.**
 
 [![Validate](https://github.com/jonathangibson98/pi-custom-features/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/jonathangibson98/pi-custom-features/actions/workflows/validate.yml)
 [![Publish images](https://github.com/jonathangibson98/pi-custom-features/actions/workflows/publish-ghcr.yml/badge.svg?branch=main)](https://github.com/jonathangibson98/pi-custom-features/actions/workflows/publish-ghcr.yml)
 [![License: MIT](https://img.shields.io/github/license/jonathangibson98/pi-custom-features?color=blue)](LICENSE)
-![Add-ons](https://img.shields.io/badge/add--ons-12-41BDF5?logo=homeassistant&logoColor=white)
+![Add-ons](https://img.shields.io/badge/add--ons-7-41BDF5?logo=homeassistant&logoColor=white)
 ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational)
 [![Images on GHCR](https://img.shields.io/badge/images-GHCR-2ea44f?logo=docker&logoColor=white)](https://github.com/jonathangibson98?tab=packages)
 [![Last commit](https://img.shields.io/github/last-commit/jonathangibson98/pi-custom-features?logo=github)](https://github.com/jonathangibson98/pi-custom-features/commits/main)
@@ -39,16 +39,8 @@
 | | Add-on | Version | What it does |
 |:---:|---|:---:|---|
 | <img src="ai_builder/icon.png" width="44" alt=""> | **[Creator & AI Builder](ai_builder/)**<br><sub>[docs](ai_builder/DOCS.md) · [changelog](ai_builder/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fai_builder%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Describe what you want in plain English and your Home Assistant AI builds it: automations, scripts, scenes, helpers, template sensors, dashboards and cards. Also voice announcements, dashboard facts, text-file sensors and backups. |
-| <img src="photo_shuffle/icon.png" width="44" alt=""> | **[Photo Hub](photo_shuffle/)**<br><sub>[docs](photo_shuffle/DOCS.md) · [changelog](photo_shuffle/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fphoto_shuffle%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Everything photos in one place: folder shuffles and Unsplash collections as image entities, one wallpaper for every add-on page, a Photo Editor with AI tools, and SVG Maker. |
+| <img src="photo_shuffle/icon.png" width="44" alt=""> | **[Photo Hub](photo_shuffle/)**<br><sub>[docs](photo_shuffle/DOCS.md) · [changelog](photo_shuffle/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fphoto_shuffle%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Everything photos in one place: folder shuffles and Unsplash collections as image entities, one wallpaper for every add-on page, a Photo Editor with AI tools, SVG Maker, and photo upload with AI analysis. |
 | <img src="zone_creator/icon.png" width="44" alt=""> | **[Zone Creator](zone_creator/)**<br><sub>[docs](zone_creator/DOCS.md) · [changelog](zone_creator/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fzone_creator%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Search an address, drop a pin and create a Home Assistant zone, with optional AI name and icon suggestions. |
-| <img src="calendar_plus/icon.png" width="44" alt=""> | **[Calendar Plus](calendar_plus/)**<br><sub>[docs](calendar_plus/DOCS.md) · [changelog](calendar_plus/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fcalendar_plus%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Add calendar links (ICS or CalDAV) as real calendars, and add extra info like how old someone is turning on their birthday. |
-| <img src="svg_maker/icon.png" width="44" alt=""> | **[SVG Maker](svg_maker/)**<br><sub>[docs](svg_maker/DOCS.md) · [changelog](svg_maker/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fsvg_maker%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Turn photos into clean, scalable SVG icons. **Moved into Photo Hub**: this stand-alone add-on still works but gets no new features. |
-
-### Fun & media
-
-| | Add-on | Version | What it does |
-|:---:|---|:---:|---|
-| <img src="party_lights/icon.png" width="44" alt=""> | **[Party Lights](party_lights/)**<br><sub>[docs](party_lights/DOCS.md) · [changelog](party_lights/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fparty_lights%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Music-synced lights, 25 light modes, color themes and 20+ party games, run from a phone-friendly page, a dashboard dropdown, an automation or MQTT. |
 
 ### Voice & AI
 
@@ -67,11 +59,7 @@
 
 | | Add-on | Version | What it does |
 |:---:|---|:---:|---|
-| <img src="release_tracker/icon.png" width="44" alt=""> | **[Release Tracker](release_tracker/)**<br><sub>[docs](release_tracker/DOCS.md) · [changelog](release_tracker/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Frelease_tracker%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Track anything with a release date and get told when it drops: shows, movies, games and DLC, albums, celebrities, tech, merch and events. |
 | <img src="team_tracker_lite/icon.png" width="44" alt=""> | **[Team Tracker Lite](team_tracker_lite/)**<br><sub>[docs](team_tracker_lite/DOCS.md) · [changelog](team_tracker_lite/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fteam_tracker_lite%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | One lightweight sports sensor: pick any team from a menu and switch whenever you like. |
-| <img src="sleep_tracker/icon.png" width="44" alt=""> | **[Sleep Tracker](sleep_tracker/)**<br><sub>[docs](sleep_tracker/DOCS.md) · [changelog](sleep_tracker/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fsleep_tracker%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Knows who's asleep by checking several signals at once (phone, Focus, lights, TV, motion), with MQTT sensors and sleep history. |
-| <img src="work_hours/icon.png" width="44" alt=""> | **[Work Hours Tracker](work_hours/)**<br><sub>[docs](work_hours/DOCS.md) · [changelog](work_hours/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fwork_hours%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Logs the time people spend in chosen zones, one file per person, with MQTT sensors and pay periods. |
-| <img src="duty_hub/icon.png" width="44" alt=""> | **[Duty Hub](duty_hub/)**<br><sub>[docs](duty_hub/DOCS.md) · [changelog](duty_hub/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fduty_hub%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Bills with due dates and repeats, money you owe and money people owe you, and other responsibilities, with daily reminders and Home Assistant sensors. |
 
 <details>
 <summary><b>Feature lists for every add-on</b> (tap to open)</summary>
@@ -92,19 +80,9 @@
 - **Wallpaper**: one background for every add-on page in this repository, with darken, lighten and blur
 - **Photo Editor**: crop, adjust, filters and AI edits through your `ai_task` entity
 - **SVG Maker**: trace photos into clean SVG icons, or have the AI draw a logo
+- **Analyze**: upload one photo or a batch from your phone, let an AI describe each one (objects, scene, tags), and save it to a destination you tap
 - Pictures move between tabs in one tap (edit a shuffle photo, set it as wallpaper, trace it as an icon)
 - Resizes images for dashboards (default 1920 px, JPEG quality 85)
-
-#### Party Lights
-
-- **Music sync**: lights take their colors from the album art, plus an album-art brightness/color sensor for dashboards
-- **25 light modes**: disco, chase, comet, ping pong, heartbeat, aurora, ocean, fireworks, lava lamp, shuffle and more
-- **Color themes**: holidays, album art, team colors, your own, or AI colors from a description
-- **20+ games**: freeze dance, red light green light, trivia, truth or dare, never have I ever, name that tune, power hour, shot caller, last call, light roulette, hot potato, dance battle…
-- **Control it from anywhere**: a mode dropdown made for you, `hassio.addon_stdin`, or 8 simple MQTT entities (party, mode, colors, brightness, speed, game, quick hit, status)
-- **Music sync checklist** shows exactly why the lights are or aren't following the music
-- iPhone-first page with a bottom tab bar and pull-up settings sheets
-- Lights are put back the way they were when the party ends
 
 #### Voice Chat
 
@@ -129,16 +107,9 @@
 - Per add-on CPU and RAM (or per container when run in Docker)
 - Health checks: storage wear, updates, backups, repairs, log errors and unavailable entities
 - **Database**: which entities fill your recorder database the most
+- **Recorder settings**: choose what to stop recording and how long to keep history, edited in `recorder.yaml` with backups and a config check
 - AI fix tips through your `ai_task` entity
 - Runs as an add-on or as a plain Docker container
-
-#### Release Tracker
-
-- TV and movies (TMDB), games and DLC (IGDB), music (MusicBrainz), celebrities, and anything else you type in
-- Per-person lists, so each household member follows their own things
-- One sensor (`sensor.release_tracker_releases`) with every upcoming release as attributes, for dashboards and automations
-- Notifications when something drops, to everyone or one person
-- AI help to fill in dates and details
 
 #### Team Tracker Lite
 
@@ -148,43 +119,12 @@
 - Optional calendar feed on port 8100 for your phone
 - **Score lights**: flash lights in the team's colors when they score
 
-#### Sleep Tracker
-
-- Suggests signals for each person and their bedroom automatically
-- Only calls it when enough signals agree for long enough
-- Asleep sensors and sleep/wake times over MQTT
-- Last night's sleep, a 7-night average, naps and interruptions as sensors, plus sleep history
-- AI help to tune the signals
-
-#### Work Hours Tracker
-
-- Pick people and their work zones in the sidebar
-- Each person gets their own pay period (one or two weeks, starting any day)
-- Hours in the current pay period as sensors over MQTT
-- One CSV per person (default `/homeassistant/work_hours`, kept 365 days)
-- Grace time so a quick trip out doesn't split the day, and a minimum visit length
-
-#### Duty Hub
-
-- Bills with due dates and repeats (weekly, monthly, yearly or your own); paying one moves it to the next date
-- Add your bills calendar and its events show up as bills, amounts read from the title
-- Money you owe and money owed to you, by person, with partial payments
-- Other responsibilities share the same dates and repeats, so new kinds are easy to add
-- Daily reminder to your phone and MQTT sensors: next due, overdue, due soon, totals owed
-
 #### Zone Creator
 
 - Searches three free geocoders at once (US Census, OpenStreetMap, Photon)
 - Paste coordinates, drag the pin and set the radius on the map
 - AI name and icon suggestions through your `ai_task` entity
 - Zones appear immediately in Home Assistant
-
-#### SVG Maker
-
-- Auto crop (circle, rounded, square or full) and auto-enhance
-- Color or black-and-white tracing (vtracer)
-- AI logos through your `ai_task` entity
-- Icons saved to `/homeassistant/custom_icons` with icon-friendly names
 
 </details>
 
@@ -209,17 +149,11 @@
 |---|:---:|:---:|:---:|:---:|:---:|
 | [Creator & AI Builder](ai_builder/) | optional | ✨ | 8100 | ✅ | — |
 | [Photo Hub](photo_shuffle/) | optional | ✨ | — | ✅ | — |
-| [Party Lights](party_lights/) | optional | ✨ | — | ✅ | — |
 | [Voice Chat](voice_chat/) | — | — | 8443 | ✅ | ✅ |
 | [Personal AI Speech](personal_ai_speech/) | — | — | 8880 | ✅ | — |
 | [Pi Health Monitor](pi_health_monitor/) | — | ✨ | — | ✅ | ✅ |
-| [Release Tracker](release_tracker/) | optional | ✨ | — | — | — |
 | [Team Tracker Lite](team_tracker_lite/) | optional | ✨ | 8100 | ✅ | — |
-| [Sleep Tracker](sleep_tracker/) | optional | ✨ | — | — | — |
-| [Work Hours Tracker](work_hours/) | optional | ✨ | — | ✅ | — |
-| [Duty Hub](duty_hub/) | optional | — | — | ✅ | — |
 | [Zone Creator](zone_creator/) | — | ✨ | — | ✅ | — |
-| [SVG Maker](svg_maker/) | — | — | — | ✅ | — |
 
 - **MQTT**: the [Mosquitto broker](https://github.com/home-assistant/addons/tree/master/mosquitto) add-on is found automatically. Using your own broker? Fill in the `mqtt_*` options. "Optional" add-ons still work without it but don't make entities.
 - **AI Task** ✨: any integration that offers an `ai_task` entity (Google Gemini, OpenAI, Anthropic, Ollama, Personal AI…). AI buttons use the add-on's `ai_task_entity` option; if that's empty they use the household default AI (`select.default_ai_task`, set in the Personalized Info add-on), then the first AI Task found.
@@ -249,14 +183,9 @@ sequence:
   - repeat:
       for_each:
         - ai_builder
-        - release_tracker
-        - sleep_tracker
-        - work_hours
-        - duty_hub
         - photo_shuffle
         - voice_chat
         - team_tracker_lite
-        - svg_maker
         - zone_creator
         - personal_ai_speech
       sequence:
@@ -271,7 +200,7 @@ sequence:
       message: Every add-on was asked to back up. Each saves to the backup folder on its Configuration tab.
 ```
 
-`e15fb2fe` is the prefix Home Assistant gives this repository. To check yours, open any of these add-ons and look at the end of the page address (for example `.../e15fb2fe_sleep_tracker/info`). Add-ons that aren't installed or running are skipped.
+`e15fb2fe` is the prefix Home Assistant gives this repository. To check yours, open any of these add-ons and look at the end of the page address (for example `.../e15fb2fe_photo_shuffle/info`). Add-ons that aren't installed or running are skipped.
 
 ## Run without Home Assistant
 
@@ -352,17 +281,11 @@ pi-custom-features/
 │   ├── sync_theme.py           injects ha-theme.js into every page
 │   └── sync_mobile.py          injects ha-mobile.css into every page
 ├── ai_builder/                 Creator & AI Builder
-├── duty_hub/                   Duty Hub
-├── party_lights/               Party Lights
 ├── personal_ai_speech/         Personal AI Speech
 ├── photo_shuffle/              Photo Hub
 ├── pi_health_monitor/          Pi Health Monitor + standalone Docker
-├── release_tracker/            Release Tracker
-├── sleep_tracker/              Sleep Tracker
-├── svg_maker/                  SVG Maker
 ├── team_tracker_lite/          Team Tracker Lite
 ├── voice_chat/                 Voice Chat + standalone Docker
-├── work_hours/                 Work Hours Tracker
 ├── zone_creator/               Zone Creator
 ├── repository.yaml             makes this repo addable in the Add-on Store
 ├── LICENSE

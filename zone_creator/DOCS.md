@@ -9,7 +9,7 @@
 
 | | |
 |---|---|
-| Version | `1.4.3` |
+| Version | `1.4.4` |
 | Slug | `zone_creator` |
 | Architectures | `aarch64`, `amd64` |
 | Opens from | the sidebar (**Zone Creator**, ingress) |

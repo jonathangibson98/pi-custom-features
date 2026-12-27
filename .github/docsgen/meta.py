@@ -3,15 +3,15 @@
 REPO = "jonathangibson98/pi-custom-features"
 RAW = "https://raw.githubusercontent.com/" + REPO + "/main"
 
-ORDER = ["ai_builder", "photo_shuffle", "party_lights", "voice_chat", "personal_ai_speech", "pi_health_monitor",
-         "release_tracker", "team_tracker_lite", "sleep_tracker", "work_hours", "zone_creator", "svg_maker", "calendar_plus"]
+ORDER = ["ai_builder", "photo_shuffle", "voice_chat", "personal_ai_speech", "pi_health_monitor",
+         "team_tracker_lite", "zone_creator"]
 
 CATEGORY = {
-    "ai_builder": "Build & create", "photo_shuffle": "Build & create", "svg_maker": "Build & create",
-    "party_lights": "Fun & media", "voice_chat": "Voice & AI", "personal_ai_speech": "Voice & AI",
-    "pi_health_monitor": "System", "release_tracker": "Tracking", "team_tracker_lite": "Tracking",
-    "sleep_tracker": "Tracking", "work_hours": "Tracking", "zone_creator": "Build & create",
-    "calendar_plus": "Tracking",
+    "ai_builder": "Build & create", "photo_shuffle": "Build & create", 
+    "voice_chat": "Voice & AI", "personal_ai_speech": "Voice & AI",
+    "pi_health_monitor": "System", "team_tracker_lite": "Tracking",
+    "zone_creator": "Build & create",
+    
 }
 
 META = {
@@ -42,21 +42,6 @@ META = {
             "Resizes images for dashboards (default 1920 px, JPEG quality 85)",
         ],
         "needs": ["MQTT (Mosquitto add-on or your own broker)", "A free Unsplash access key (only for Unsplash)", "An `ai_task` entity (only for AI edits, logos and photo analysis)"],
-    },
-    "party_lights": {
-        "tagline": "Music-synced lights, 25 light modes, color themes and 20+ party games, run from a phone-friendly page, a dashboard "
-                   "dropdown, an automation or MQTT.",
-        "features": [
-            "**Music sync**: lights take their colors from the album art, plus an album-art brightness/color sensor for dashboards",
-            "**25 light modes**: disco, chase, comet, ping pong, heartbeat, aurora, ocean, fireworks, lava lamp, shuffle and more",
-            "**Color themes**: holidays, album art, team colors, your own, or AI colors from a description",
-            "**20+ games**: freeze dance, red light green light, trivia, truth or dare, never have I ever, name that tune, power hour, shot caller, last call, light roulette, hot potato, dance battle…",
-            "**Control it from anywhere**: a mode dropdown made for you, `hassio.addon_stdin`, or 8 simple MQTT entities (party, mode, colors, brightness, speed, game, quick hit, status)",
-            "**Music sync checklist** shows exactly why the lights are or aren't following the music",
-            "iPhone-first page with a bottom tab bar and pull-up settings sheets",
-            "Lights are put back the way they were when the party ends",
-        ],
-        "needs": ["Color lights", "A TTS engine and speakers (optional, for announcements)", "MQTT (optional, for the Home Assistant entities)", "An `ai_task` entity (optional)"],
     },
     "voice_chat": {
         "tagline": "Hands-free voice conversation with any Home Assistant conversation agent, answered out loud on the speakers you choose.",
@@ -96,17 +81,6 @@ META = {
         "needs": ["Nothing extra", "An `ai_task` entity (optional, for fix tips)"],
         "docker": True,
     },
-    "release_tracker": {
-        "tagline": "Track anything with a release date and get told when it drops: shows, movies, games and DLC, albums, celebrities, tech, merch and events.",
-        "features": [
-            "TV and movies (TMDB), games and DLC (IGDB), music (MusicBrainz), celebrities, and anything else you type in",
-            "Per-person lists, so each household member follows their own things",
-            "One sensor (`sensor.release_tracker_releases`) with every upcoming release as attributes, for dashboards and automations",
-            "Notifications when something drops, to everyone or one person",
-            "AI help to fill in dates and details",
-        ],
-        "needs": ["Free TMDB key (TV, movies, celebrities)", "Free Twitch client ID and secret (games)", "MQTT (optional)"],
-    },
     "team_tracker_lite": {
         "tagline": "One lightweight sports sensor: pick any team from a menu and switch whenever you like.",
         "features": [
@@ -118,40 +92,6 @@ META = {
         ],
         "needs": ["MQTT (Mosquitto add-on or your own broker)"],
     },
-    "sleep_tracker": {
-        "tagline": "Knows who's asleep by checking several signals at once (phone, Focus, lights, TV, motion), with MQTT sensors and sleep history.",
-        "features": [
-            "Suggests signals for each person and their bedroom automatically",
-            "Only calls it when enough signals agree for long enough",
-            "Asleep sensors and sleep/wake times over MQTT",
-            "Last night's sleep, a 7-night average, naps and interruptions as sensors, plus sleep history",
-            "AI help to tune the signals",
-        ],
-        "needs": ["The Home Assistant phone app (best signals)", "MQTT (Mosquitto add-on or your own broker)"],
-    },
-    "work_hours": {
-        "tagline": "Logs the time people spend in chosen zones, one file per person, with MQTT sensors and pay periods.",
-        "features": [
-            "Pick people and their work zones in the sidebar",
-            "Each person gets their own pay period (one or two weeks, starting any day)",
-            "Hours in the current pay period as sensors over MQTT",
-            "One CSV per person (default `/homeassistant/work_hours`, kept 365 days)",
-            "Grace time so a quick trip out doesn't split the day, and a minimum visit length",
-        ],
-        "needs": ["`person` entities with location", "MQTT (Mosquitto add-on or your own broker)"],
-    },
-    "calendar_plus": {
-        "tagline": "Add calendar links (ICS or CalDAV) as real calendars, and add extra info like how old someone is turning on their birthday.",
-        "features": [
-            "Paste a calendar link or CalDAV server and it becomes a real calendar, checked every 30 seconds (includes the Live Calendar integration)",
-            "Or pick any calendar already in Home Assistant and turn it on",
-            "Birthday calendars: add each person's birth year and the sensor says how old they are turning",
-            "Anniversary calendars: counts the years",
-            "Reads a year or an age written in the event too, like \u201cSam (1990)\u201d or \u201c30th Birthday\u201d",
-            "One sensor per calendar with the next event, a ready-made sentence, days until, and an upcoming list",
-        ],
-        "needs": ["A calendar in Home Assistant (Google Calendar, Local Calendar, Birthdays, any)"],
-    },
     "zone_creator": {
         "tagline": "Search an address, drop a pin and create a Home Assistant zone, with optional AI name and icon suggestions.",
         "features": [
@@ -161,16 +101,5 @@ META = {
             "Zones appear immediately in Home Assistant",
         ],
         "needs": ["Nothing extra", "An `ai_task` entity (optional)"],
-    },
-    "svg_maker": {
-        "tagline": "Turn photos into clean, scalable SVG icons. **Moved into Photo Hub**: this stand-alone add-on still works but gets no new features.",
-        "features": [
-            "Auto crop (circle, rounded, square or full) and auto-enhance",
-            "Color or black-and-white tracing (vtracer)",
-            "AI logos through your `ai_task` entity",
-            "Icons saved to `/homeassistant/custom_icons` with icon-friendly names",
-        ],
-        "needs": ["Nothing extra", "An `ai_task` entity (optional)"],
-        "deprecated": True,
     },
 }
