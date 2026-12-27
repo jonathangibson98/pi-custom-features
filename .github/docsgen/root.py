@@ -12,8 +12,8 @@ from meta import CATEGORY, META, ORDER, RAW, REPO  # noqa: E402
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GH = "https://github.com/" + REPO
 ADD_REPO = "https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=" + quote(GH, safe="")
-BACKUP_SLUGS = ["ai_builder", "release_tracker", "sleep_tracker", "work_hours", "photo_shuffle", "voice_chat",
-                "team_tracker_lite", "svg_maker", "zone_creator", "personal_ai_speech"]
+BACKUP_SLUGS = ["ai_builder", "photo_shuffle", "voice_chat",
+                "team_tracker_lite", "zone_creator", "personal_ai_speech"]
 
 
 def cfg(slug):
@@ -172,7 +172,7 @@ def main():
     w("```")
     w("")
     w("`e15fb2fe` is the prefix Home Assistant gives this repository. To check yours, open any of these add-ons and look at the end of the page "
-      "address (for example `.../e15fb2fe_sleep_tracker/info`). Add-ons that aren't installed or running are skipped.")
+      "address (for example `.../e15fb2fe_photo_shuffle/info`). Add-ons that aren't installed or running are skipped.")
     w("")
     w("## Run without Home Assistant")
     w("")
