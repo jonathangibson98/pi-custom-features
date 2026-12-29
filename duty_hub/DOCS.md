@@ -102,7 +102,11 @@ With MQTT the buy list is part of the one sensor, **`sensor.duty_hub`**, next to
 
 If you used `sensor.stuff_to_buy` before 1.8.0, it is removed automatically. Point any card or automation at `sensor.duty_hub` and the same attribute names (`needs`, `wants`, `need_items` and so on).
 
-## Dashboard to-do lists and card
+## Dashboard card (no to-do lists needed)
+
+The card saves ticks and new items straight through Duty Hub over MQTT and reads them from `sensor.duty_hub_lists`. You do not need any to-do lists. If you set some up earlier, tap **Stop using to-do lists** in Settings, then delete them in Home Assistant under Settings > Devices & services > Local To-do. To keep a card on the old to-do lists, add `source: todo` to it.
+
+## Dashboard to-do lists and card (optional)
 
 Duty Hub keeps up to three Home Assistant **to-do lists** in step with your bills and buy list, and comes with its own **dashboard card** that shows them with tick boxes.
 

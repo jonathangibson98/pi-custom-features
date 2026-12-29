@@ -42,6 +42,8 @@ BACKUP = addon_backup.Backup("duty_hub", "Duty Hub", VERSION, [("data", DATA_DIR
 
 AVAIL = "duty_hub/status"
 STATE_TOPIC = "duty_hub/state"
+LISTS_TOPIC = "duty_hub/lists"  # what the dashboard card shows: bills due, need, want (no to-do lists needed)
+CMD_TOPIC = "duty_hub/cmd"      # the card sends ticks and additions here
 DEVICE = {"identifiers": ["duty_hub"], "name": "Duty Hub", "manufacturer": "jonathangibson98",
           "model": "Responsibilities", "sw_version": VERSION}
 INGRESS_OK = {"172.30.32.2", "127.0.0.1", "::1"}
@@ -729,6 +731,11 @@ def publish_discovery():
            "json_attributes_topic": STATE_TOPIC, "json_attributes_template": "{{ value_json.attributes | tojson }}",
            "availability_topic": AVAIL, "device": DEVICE}
     c.publish("homeassistant/sensor/duty_hub/overview/config", json.dumps(cfg), qos=1, retain=True)
+    lists = {"name": "Lists", "unique_id": "duty_hub_lists", "default_entity_id": "sensor.duty_hub_lists", "icon": "mdi:format-list-checks",
+             "state_topic": LISTS_TOPIC, "value_template": "{{ value_json.count }}",
+             "json_attributes_topic": LISTS_TOPIC, "json_attributes_template": "{{ value_json | tojson }}",
+             "availability_topic": AVAIL, "device": DEVICE}
+    c.publish("homeassistant/sensor/duty_hub/lists/config", json.dumps(lists), qos=1, retain=True)
     for comp, key in OLD_ENTITIES:  # an empty retained message removes an entity Home Assistant already has
         c.publish("homeassistant/%s/duty_hub/%s/config" % (comp, key), "", qos=1, retain=True)
 
@@ -742,6 +749,65 @@ def publish_state(force=False):
     if payload != mq["last"] or force:
         c.publish(STATE_TOPIC, payload, qos=1, retain=True)
         mq["last"] = payload
+    publish_lists(force)
+
+
+def lists_payload():
+    """The three lists the card shows, straight from Duty Hub's own data (kept small: the first 40 of each)."""
+    with lock:
+        every, buy, st = all_items(today()), data["buy"], data["settings"]
+        out = {k: [{"uid": d["id"], "summary": d["summary"], "description": d["description"]}
+                   for d in engine.todo_desired(every, buy, st, today(), k)[:40]] for k in ("bills", "need", "want")}
+    out["count"] = sum(len(v) for v in out.values())
+    return out
+
+
+def publish_lists(force=False):
+    c = mq["client"]
+    if not c or not mq["ready"]:
+        return
+    try:
+        payload = json.dumps(lists_payload(), sort_keys=True)
+    except Exception as e:  # noqa: BLE001
+        log("Could not build the card lists: %s" % str(e)[:80])
+        return
+    if payload != mq.get("last_lists") or force:
+        c.publish(LISTS_TOPIC, payload, qos=1, retain=True)
+        mq["last_lists"] = payload
+
+
+def handle_cmd(raw):
+    """A tick or an addition from the dashboard card, sent over MQTT. Same effect as ticking in the add-on itself."""
+    try:
+        cmd = json.loads(raw)
+        action, target = str(cmd.get("action", "")), str(cmd.get("list", ""))
+        if target not in ("bills", "need", "want"):
+            return
+        if action == "tick":
+            item_id = str(cmd.get("id", ""))[:80]
+            if item_id:
+                todo_tick(target, item_id)
+        elif action == "add" and target != "bills":
+            name = " ".join(str(cmd.get("name", "")).split())[:120]
+            if not name:
+                return
+            with lock:
+                if len(data["buy"]) >= engine.MAX_BUY:
+                    return
+                data["buy"].append(engine.clean_buy({"want": target, "name": name}, None, local_now().isoformat(timespec="seconds")))
+        else:
+            return
+        with app.app_context():
+            changed()
+    except (ValueError, TypeError, KeyError):
+        return
+    except Exception as e:  # noqa: BLE001
+        log("Card command failed: %s" % str(e)[:80])
+
+
+def _on_message(client, userdata, msg):
+    if msg.topic == CMD_TOPIC:
+        handle_cmd(msg.payload.decode("utf-8", "ignore"))
 
 
 def _on_connect(client, userdata, flags, rc, props=None):
@@ -752,6 +818,7 @@ def _on_connect(client, userdata, flags, rc, props=None):
     mq["ready"] = True
     client.publish(AVAIL, "online", qos=1, retain=True)
     publish_discovery()
+    client.subscribe(CMD_TOPIC, qos=1)
     publish_state(force=True)
     log("MQTT connected, sensors published")
 
@@ -782,6 +849,7 @@ def start_mqtt():
     c.will_set(AVAIL, "offline", qos=1, retain=True)
     c.on_connect = _on_connect
     c.on_disconnect = _on_disconnect
+    c.on_message = _on_message
     c.reconnect_delay_set(1, 60)
     mq["client"] = c
     c.connect_async(creds["host"], creds["port"], 60)

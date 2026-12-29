@@ -3,7 +3,8 @@
  * Shows what is due and your buy list with tick boxes:
  *   type: custom:duty-hub-card
  *
- * It reads and ticks the Home Assistant to-do lists that Duty Hub keeps in step (Duty Hub > Settings > Dashboard to-do lists).
+ * It reads sensor.duty_hub_lists and sends ticks straight to the Duty Hub add-on, so no to-do lists are needed.
+ * Older setups that only have to-do lists still work: it falls back to them when that sensor is missing (or set source: todo).
  * Which lists to use comes from sensor.duty_hub, so no setup is needed. Optional settings:
  *   title: Home                  # heading, default "Duty Hub"
  *   show: [bills, need, want]    # which sections to show, in this order
@@ -52,6 +53,22 @@
       return 2 + this._config.show.reduce((n, k) => n + Math.min((this._items[k] || []).length, 8) + 1, 0);
     }
 
+    _addon() {
+      const c = this._config;
+      if (c.source === "todo") return false;
+      const h = this._hass;
+      return !!(h && h.states[c.lists || "sensor.duty_hub_lists"]);
+    }
+
+    _addonItems(key) {
+      const st = this._hass.states[this._config.lists || "sensor.duty_hub_lists"];
+      return ((st && st.attributes && st.attributes[key]) || []).map(i => ({uid: i.uid, summary: i.summary, description: i.description, status: "needs_action"}));
+    }
+
+    _send(payload) {
+      return this._hass.callService("mqtt", "publish", {topic: "duty_hub/cmd", payload: JSON.stringify(payload)});
+    }
+
     _entity(key) {
       const c = this._config;
       if (c[key]) return c[key];
@@ -62,6 +79,18 @@
     set hass(h) {
       this._hass = h;
       if (!this._config) return;
+      if (this._addon()) {
+        const st = h.states[this._config.lists || "sensor.duty_hub_lists"];
+        const sig = st.state + "|" + st.last_updated;
+        if (sig !== this._asig) {
+          this._asig = sig;
+          for (const key of this._config.show) this._items[key] = this._addonItems(key);
+          for (const u of [...this._gone]) if (!this._config.show.some(k => this._items[k].some(i => i.uid === u))) this._gone.delete(u);
+          this._msg = "";
+          this._draw();
+        }
+        return;
+      }
       for (const key of this._config.show) {
         const st = h.states[this._entity(key)];
         const sig = st ? st.state + "|" + st.last_updated : "missing";
@@ -100,6 +129,10 @@
     _tick(key, uid) {
       this._gone.add(uid);
       this._draw();
+      if (this._addon()) {
+        this._send({action: "tick", list: key, id: uid}).catch(e => { this._gone.delete(uid); this._msg = "Could not reach Duty Hub: " + (e && e.message ? e.message : "try again"); this._draw(); });
+        return;
+      }
       this._call("update_item", {entity_id: this._entity(key), item: uid, status: "completed"}, key);
     }
 
@@ -107,6 +140,10 @@
       text = String(text || "").trim();
       if (!text) return;
       this._busy[key] = true;
+      if (this._addon()) {
+        this._send({action: "add", list: key, name: text.slice(0, 120)}).catch(e => { this._msg = "Could not reach Duty Hub: " + (e && e.message ? e.message : "try again"); this._draw(); }).then(() => { this._busy[key] = false; });
+        return;
+      }
       this._call("add_item", {entity_id: this._entity(key), item: text.slice(0, 120)}, key).then(() => { this._busy[key] = false; });
     }
 
@@ -158,7 +195,7 @@
       const S = SECTIONS[key], items = this._items[key];
       const ent = this._entity(key);
       const head = (n) => `<h2><span>${S.icon} ${esc(S.label)}</span><em>${n == null ? "" : n}</em></h2>`;
-      if (items === null || (this._hass && !this._hass.states[ent])) {
+      if (!this._addon() && (items === null || (this._hass && !this._hass.states[ent]))) {
         return head("") + `<div class="miss">The list ${esc(ent)} was not found. In Duty Hub open Settings → Dashboard to-do lists and tap Create the lists for me.</div>`;
       }
       if (!items) return head("") + `<div class="empty">Loading…</div>`;
