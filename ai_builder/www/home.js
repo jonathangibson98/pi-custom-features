@@ -6,6 +6,7 @@ const BUILTIN = [
   ["ai", "announcements", "Announcements", "📣", "#ff8c42", "app#announcements"], ["ai", "facts", "Facts", "💡", "#f2b705", "app#facts"],
   ["ai", "test", "Test", "🧪", "#2ec4b6", "app#test"], ["ai", "files", "Files", "📁", "#6c8cff", "app#files"],
   ["ai", "backup", "Backup", "💾", "#59b36b", "app#backup"], ["ai", "settings", "AI settings", "⚙️", "#8a8fb5", "app#settings"],
+  ["ai", "sources", "Data sources", "🧬", "#7a8cff", "app#sources"], ["ai", "factsettings", "Facts settings", "🎛", "#c9a227", "app#factsettings"],
   ["health", "health", "Health", "❤️", "#ff4d6d", "app#health"], ["health", "recorder", "Recorder", "🗄", "#ffb703", "app#recorder"],
   ["health", "addons", "Add-ons", "🧩", "#2ec4b6", "app#addons"], ["health", "logs", "Logs", "📜", "#8a8fb5", "app#logs"],
   ["location", "zones", "Zones", "📍", "#ef476f", "app#zones"],

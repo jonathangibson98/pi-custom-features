@@ -11,6 +11,8 @@
   header{flex:none;display:flex;align-items:center;gap:18px;padding:0 16px;background:var(--bg2);border-bottom:1px solid var(--line)}
   .brand{font-weight:700;letter-spacing:-.01em;white-space:nowrap;display:flex;align-items:center;gap:9px}
   .brand i{width:22px;height:22px;border-radius:7px;background:var(--accent);display:grid;place-items:center;color:var(--accent-ink);font-style:normal;font-size:.8rem}
+  .back{flex:none;padding:12px 4px;font-weight:700;color:var(--accent);text-decoration:none;white-space:nowrap}
+  .ptitle{flex:1;text-align:right;font-weight:600;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   header .tabs{margin:0;border:0;flex:1}
   header .tab{padding:14px 14px}
   #frames{flex:1;position:relative;min-height:0}
@@ -709,10 +711,12 @@ window.__hbAddon = "ai_builder";
 <!-- /ha-theme -->
 
 <header>
-  <a class="brand" href="./" title="Home" style="color:inherit;text-decoration:none"><svg viewBox="24 24 208 208" width="24" height="24" aria-hidden="true"><rect x="40" y="40" width="80" height="80" rx="18" fill="#8ea2ff"/><rect x="136" y="40" width="80" height="80" rx="18" fill="#7ee0b0"/><rect x="40" y="136" width="80" height="80" rx="18" fill="#ffcf70"/><rect x="136" y="136" width="80" height="80" rx="18" fill="#c39bff"/></svg><span>HA Hub</span></a>
-  <nav class="tabs" id="groups" aria-label="Sections"></nav>
+  <a class="back" href="./" aria-label="Back to the home page">&#8592; Home</a>
+  <div class="ptitle" id="ptitle"></div>
 </header>
-<nav class="tabs sub" id="subs" aria-label="Pages"></nav>
+<nav class="tabs" id="groups" hidden></nav>
+<nav class="tabs sub" id="subs" hidden></nav>
+
 <div id="frames"></div>
 <script src="polish.js"></script>
 <script>
@@ -736,9 +740,9 @@ const MENU = [
     {id: "logs", label: "Logs", src: "manager/?embed=1#logs"}]},
   {id: "location", label: "Location", pages: [{id: "zones", label: "Zones", src: "manager/?embed=1#zones", hint: "Create and manage Home Assistant zones"}]},
   {id: "settings", label: "Settings", pages: [
-    {id: "settings", label: "General", hint: "AI Task, speakers, phones, personalities, defaults"},
+    {id: "settings", label: "AI settings", hint: "AI Task, speakers, phones, personalities, defaults"},
     {id: "sources", label: "Data sources", hint: "What the AI is told: share them, preview them, have the AI change them"},
-    {id: "factsettings", label: "Facts", hint: "Where facts are saved and how they behave"}]},
+    {id: "factsettings", label: "Facts settings", hint: "Where facts are saved and how they behave"}]},
 ];
 const PAGES = MENU.flatMap(g => g.pages.map(p => Object.assign({group: g.id}, p)));
 const frames = document.getElementById("frames"), groups = document.getElementById("groups"), subs = document.getElementById("subs");
@@ -751,7 +755,7 @@ function show(t) {
   lastIn[g.id] = p.id;
   groups.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.g === g.id));
   subs.replaceChildren(...(g.pages.length > 1 ? g.pages.map(x => { const b = document.createElement("button"); b.className = "tab" + (x.id === p.id ? " on" : ""); b.textContent = x.label; if (x.hint) b.title = x.hint; b.onclick = () => show(x.id); return b; }) : []));
-  subs.hidden = g.pages.length < 2;
+  subs.hidden = true; document.getElementById("ptitle").textContent = p.label;
   for (const x of PAGES) {
     const f = document.getElementById("f-" + x.id);
     if (x.id === p.id && !f.getAttribute("src")) f.setAttribute("src", x.src || x.id);  /* load each page the first time it is opened, then keep it alive */

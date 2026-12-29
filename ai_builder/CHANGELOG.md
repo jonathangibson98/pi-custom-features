@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.0.1
+
+- **The home page is now the main page.** The top menu is gone: tap a tile to open that page, and tap **← Home** (top left) to come back and pick another. The page name shows at the top right.
+- New tiles for **Data sources** and **Facts settings** (they used to be under Settings tabs).
+
 ## 4.0.0
 
 **AI Builder and the Health Monitor / Home Assistant Manager are now one add-on, "HA Hub".** Same slug, so every setting, script, fact, file and backup you have in AI Builder is exactly where it was.
