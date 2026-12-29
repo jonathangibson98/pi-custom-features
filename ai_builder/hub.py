@@ -16,6 +16,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
+import aiohttp
 from aiohttp import web
 
 log = logging.getLogger("hub")
@@ -32,7 +33,15 @@ ID_RE = re.compile(r"^[a-z0-9_\-]{1,40}$")
 _CFG = os.environ.get("HA_CONFIG_DIR", "/homeassistant")
 LIB_DIRS = {"icons": _CFG + "/custom_icons", "www": _CFG + "/www", "media": "/media"}
 LIB_EXT = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
-SECRET_KEYS = {"ha_token", "files_api_token", "mqtt_password"}
+SECRET_KEYS = {"ha_token", "files_api_token", "mqtt_password", "admin_password", "ssh_password"}
+MF_PORT = 8097  # nginx of the Mobile Files part, only reachable inside the add-on
+MF_DIR = Path(__file__).resolve().parent / "mf"
+MF_OPTION_KEYS = ("admin_user", "admin_password", "root_path", "hide_from_web", "hide_from_samba", "trash_path", "samba_enabled",
+                  "puid", "pgid", "terminal_enabled", "ssh_username", "ssh_password", "ssh_authorized_keys", "ssh_sftp",
+                  "ssh_allow_tcp_forwarding", "packages", "init_commands")
+HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade",
+       "host", "content-length", "content-encoding"}
+APP_KEYS = {"ai": "app_ai_builder", "health": "app_manager", "location": "app_location", "files": "app_files"}
 
 
 class Hub:
@@ -69,6 +78,98 @@ class Hub:
                 log.warning("Manager helper could not start: %s", e)
             fails = fails + 1 if time.time() - started < 30 else 0
             await asyncio.sleep(min(5 * 2 ** fails, 120))
+
+    def apps_on(self):
+        o = self._options_now()
+        return {k: o.get(v, True) is not False for k, v in APP_KEYS.items()}
+
+    async def apps_get(self, request):
+        return web.json_response({"ok": True, "apps": self.apps_on()})
+
+    # ------------------------------------------------------------ Mobile Files, Samba, terminal, SSH
+    async def run_mf(self):
+        env = dict(os.environ, PYTHONUNBUFFERED="1")
+        fails = 0
+        while True:
+            started = time.time()
+            try:
+                self.mf_proc = await asyncio.create_subprocess_exec(
+                    "bash", str(MF_DIR / "start.sh"), env=env, stdin=asyncio.subprocess.DEVNULL, start_new_session=True,
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+                async for line in self.mf_proc.stdout:
+                    log.info("[files] %s", line.decode("utf-8", "replace").rstrip()[:300])
+                await self.mf_proc.wait()
+            except asyncio.CancelledError:
+                self.stop_mf()
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.warning("Files part could not start: %s", e)
+            fails = fails + 1 if time.time() - started < 30 else 0
+            await asyncio.sleep(min(5 * 2 ** fails, 120))
+
+    def stop_mf(self):
+        p = getattr(self, "mf_proc", None)
+        if p and p.returncode is None:
+            try:
+                os.killpg(p.pid, 15)
+            except OSError:
+                pass
+
+    async def files_proxy(self, request):
+        """/mfiles/<anything> goes to the Mobile Files part (pages, downloads, uploads and the web terminal)."""
+        if not self.apps_on()["files"]:
+            return web.Response(status=404, text="The Files app is switched off in the add-on options.")
+        tail = request.match_info.get("tail", "")
+        url = "http://127.0.0.1:%d/%s" % (MF_PORT, tail)
+        if request.query_string:
+            url += "?" + request.query_string
+        # Home Assistant already signed the person in (the Hub only answers its ingress gateway), so tell the files part that
+        hdrs = {k: v for k, v in request.headers.items() if k.lower() not in HOP and k.lower() not in ("cookie", "x-real-ip", "origin")}
+        hdrs["X-Real-IP"] = "172.30.32.2"
+        hdrs["Accept-Encoding"] = "identity"
+        if request.headers.get("Content-Length"):
+            hdrs["Content-Length"] = request.headers["Content-Length"]
+        if request.headers.get("Upgrade", "").lower() == "websocket":
+            return await self._ws_bridge(request, url.replace("http://", "ws://", 1), hdrs)
+        has_body = request.method not in ("GET", "HEAD") and (request.can_read_body or request.headers.get("Content-Length"))
+        try:
+            async with request.app["http"].request(request.method, url, headers=hdrs, data=request.content if has_body else None,
+                                                   timeout=aiohttp.ClientTimeout(total=None, sock_read=3600), allow_redirects=False) as r:
+                out = web.StreamResponse(status=r.status)
+                for k, v in r.headers.items():
+                    if k.lower() not in HOP:
+                        if k.lower() == "location" and v.startswith("/"):
+                            v = "/mfiles" + v
+                        out.headers[k] = v
+                if r.headers.get("Content-Length"):
+                    out.content_length = int(r.headers["Content-Length"])
+                await out.prepare(request)
+                async for chunk in r.content.iter_chunked(65536):
+                    await out.write(chunk)
+                await out.write_eof()
+                return out
+        except (aiohttp.ClientConnectionError, asyncio.TimeoutError):
+            return web.Response(status=503, text="The Files part is still starting. Try again in a few seconds.")
+
+    async def _ws_bridge(self, request, url, hdrs):
+        protos = [p.strip() for p in request.headers.get("Sec-WebSocket-Protocol", "").split(",") if p.strip()]
+        ws = web.WebSocketResponse(protocols=protos, max_msg_size=0)
+        await ws.prepare(request)
+        try:
+            async with request.app["http"].ws_connect(url, protocols=protos, headers={"X-Real-IP": "172.30.32.2"}, max_msg_size=0) as up:
+                async def pump(src, dst):
+                    async for m in src:
+                        if m.type == aiohttp.WSMsgType.TEXT:
+                            await dst.send_str(m.data)
+                        elif m.type == aiohttp.WSMsgType.BINARY:
+                            await dst.send_bytes(m.data)
+                        else:
+                            break
+                    await dst.close()
+                await asyncio.gather(pump(ws, up), pump(up, ws), return_exceptions=True)
+        except Exception as e:  # noqa: BLE001
+            log.info("Terminal connection closed: %s", e)
+        return ws
 
     async def proxy(self, request):
         """/manager/<anything> goes to the helper program."""
@@ -215,6 +316,78 @@ class Hub:
             return web.Response(status=404)
         return web.Response(body=p.read_bytes(), content_type=IMG_TYPES[ext],
                             headers={"Content-Security-Policy": "sandbox; default-src 'none'", "Cache-Control": "max-age=3600"})
+
+    # ------------------------------------------------------------ import from the old Mobile Files & Samba add-on
+    async def find_old_mf(self, app):
+        for a in (await self._sup(app, "/addons")).get("addons", []):
+            if str(a.get("slug", "")).endswith("_mobile_files"):
+                return a
+        return None
+
+    async def import_mf(self, app):
+        """Copy the old add-on's options, and (when it is running) its Samba users, shares and favourites."""
+        old = await self.find_old_mf(app)
+        if not old:
+            return {"ok": False, "error": "The old Mobile Files & Samba add-on is not installed, so there is nothing to copy."}
+        slug = old["slug"]
+        info = await self._sup(app, "/addons/%s/info" % slug)
+        oo = info.get("options") or {}
+        now = self._options_now()
+        new = dict(now)
+        for k in MF_OPTION_KEYS:
+            if k in oo and oo[k] not in (None,):
+                new[k] = oo[k]
+        for k in ("wallpaper", "ai_task_entity"):
+            if oo.get(k) and not now.get(k):
+                new[k] = oo[k]
+        async with app["http"].post(SUP + "/addons/self/options", json={"options": new},
+                                    headers={"Authorization": "Bearer " + SUP_TOKEN}, timeout=30) as r:
+            j = await r.json()
+        if r.status != 200 or j.get("result") == "error":
+            return {"ok": False, "error": "Home Assistant refused the old settings: %s" % str(j.get("message") or "")[:300]}
+        done, notes = ["its options"], []
+        if old.get("state") != "started":
+            notes.append("The old add-on is not running, so its Samba shares, users and favourites could not be read. Start it and press this again.")
+        else:
+            user, pw = oo.get("admin_user") or "admin", oo.get("admin_password") or ""
+            base = "http://%s:8080" % slug.replace("_", "-")
+            try:
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as s:
+                    async with s.post(base + "/api/login", json={"username": user, "password": pw}) as r:
+                        if r.status != 200:
+                            raise RuntimeError("the old add-on did not accept the admin login (it needs admin_password set)")
+                    me = await (await s.get(base + "/api/me")).json()
+                    sm = await (await s.get(base + "/api/samba")).json()
+                cfg = {"global": sm.get("global_") or {}, "shares": sm.get("shares") or [], "users": sm.get("users") or [],
+                       "favorites": me.get("favorites") or [], "settings": me.get("settings") or {}}
+                cdir = Path(self.hm_data.parent) / "mf"
+                cdir.mkdir(parents=True, exist_ok=True)
+                target = cdir / "config.json"
+                if target.exists():
+                    target.replace(cdir / "config.before-import.json")
+                target.write_text(json.dumps(cfg, indent=2))
+                done.append("Samba shares, users (names only) and favourites")
+                if cfg["users"]:
+                    notes.append("Samba passwords cannot be copied. Set each user's password again in Files > Samba.")
+            except Exception as e:  # noqa: BLE001
+                notes.append("Could not read the old Samba settings: %s" % str(e)[:160])
+        (self.hm_data.parent / "mf_imported").write_text("1")
+        return {"ok": True, "restart": True, "message": "Copied " + " and ".join(done) + ". Restart the add-on to use them. "
+                + " ".join(notes) + " Then stop the old add-on and set ports 445, 139 and 22 in this add-on's Network section."}
+
+    async def mf_info(self, request):
+        try:
+            old = await self.find_old_mf(request.app)
+            return web.json_response({"ok": True, "found": bool(old), "name": (old or {}).get("name"),
+                                      "imported": (self.hm_data.parent / "mf_imported").exists()})
+        except Exception as e:  # noqa: BLE001
+            return web.json_response({"ok": False, "error": str(e)[:200]})
+
+    async def mf_import(self, request):
+        try:
+            return web.json_response(await self.import_mf(request.app))
+        except Exception as e:  # noqa: BLE001
+            return web.json_response({"ok": False, "error": "Could not import: %s" % str(e)[:200]})
 
     async def old_info(self, request):
         try:

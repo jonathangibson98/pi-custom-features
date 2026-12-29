@@ -1,5 +1,5 @@
 name: "Home Assistant Hub"
-version: "4.1.0"
+version: "4.2.0"
 slug: ai_builder
 "image": "ghcr.io/jonathangibson98/{arch}-addon-ai_builder"
 description: "One home for everything: build automations, dashboards, cards, helpers and more from plain English, edit whole dashboards sized for your TV or tablet, make voice announcements and facts, manage text-file sensors, and back it all up."
@@ -20,8 +20,14 @@ services:
   - mqtt:want
 ports:
   8100/tcp: null
+  22/tcp: null
+  139/tcp: null
+  445/tcp: null
 ports_description:
   8100/tcp: "Files REST API for automations and scripts (needs files_api_token)"
+  22/tcp: "SSH and SFTP (set ssh_password or ssh_authorized_keys first)"
+  139/tcp: "Samba (Windows file sharing)"
+  445/tcp: "Samba (Windows file sharing)"
 map:
   - type: homeassistant_config
     read_only: false
@@ -40,7 +46,13 @@ map:
     read_only: false
   - type: ssl
     read_only: false
+  - type: ssl
+    read_only: false
 options:
+  app_ai_builder: true
+  app_manager: true
+  app_location: true
+  app_files: true
   log_level: info
   ai_task_entity: ai_task.google_ai_task
   request_timeout: 180
@@ -62,7 +74,28 @@ options:
   predownload_core: false
   launcher_card: true
   default_radius: 100
+  admin_user: admin
+  admin_password: ""
+  root_path: /
+  hide_from_web: []
+  hide_from_samba: []
+  trash_path: /share/.mobile_files_trash
+  samba_enabled: true
+  puid: 0
+  pgid: 0
+  terminal_enabled: true
+  ssh_username: root
+  ssh_password: ""
+  ssh_authorized_keys: []
+  ssh_sftp: false
+  ssh_allow_tcp_forwarding: false
+  packages: []
+  init_commands: []
 schema:
+  app_ai_builder: bool?
+  app_manager: bool?
+  app_location: bool?
+  app_files: bool?
   log_level: list(debug|info|warning|error)
   ai_task_entity: str
   request_timeout: int(30,600)
