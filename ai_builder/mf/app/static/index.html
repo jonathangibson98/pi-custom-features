@@ -1,0 +1,1474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Mobile Files</title>
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--bg:#0f1115;--panel:#181b22;--panel2:#1f232c;--line:#2a2f3a;--text:#e8eaf0;--muted:#8b93a5;--accent:#4f8cff;--danger:#ff5d6c;--ok:#3ecf8e;--r:12px}
+@media (prefers-color-scheme:light){:root{--bg:#f4f5f8;--panel:#fff;--panel2:#eef0f5;--line:#dde0e8;--text:#171a21;--muted:#6a7183}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:var(--danger)}
+button.solid-danger{background:var(--danger);border-color:var(--danger);color:#fff}
+button.link{background:none;border:0;color:var(--accent);padding:6px 8px}
+button:disabled{opacity:.45}
+input[type=text],input[type=password],input[type=search],input[type=number],select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+label.f{display:block;margin:12px 0 4px;color:var(--muted);font-size:13px}
+.setlist{width:100%;font:13px/1.5 ui-monospace,Menlo,monospace;resize:vertical;margin-top:8px;background:var(--panel2);color:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:env(safe-area-inset-top) 12px 0}
+.bar{display:flex;align-items:center;gap:8px;height:52px}
+.bar h1{font-size:18px;margin:0;flex:1;white-space:nowrap}
+.bar h1 small{font-size:11px;color:var(--muted);font-weight:400;margin-left:4px}
+.tabs{display:flex;gap:4px}
+.tabs button{flex:1;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted)}
+.tabs button.on{color:var(--text);border-color:var(--accent)}
+main{max-width:860px;margin:0 auto;padding:12px 12px calc(96px + env(safe-area-inset-bottom))}
+.tools{display:flex;gap:8px;margin-bottom:8px}
+.tools input{flex:1}
+.tools button{flex:none;padding:10px 12px}
+.favs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:4px;scrollbar-width:none}
+.favs::-webkit-scrollbar{display:none}
+.chip{flex:none;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:13px;white-space:nowrap}
+.chip.on{border-color:var(--accent);color:var(--accent)}
+.crumbs{display:flex;flex-wrap:wrap;gap:2px;align-items:center;font-size:14px;margin-bottom:8px;color:var(--muted)}
+.crumbs a{color:var(--accent);cursor:pointer;padding:4px 2px}
+.crumbs .sp{flex:1}
+.crumbs button{background:none;border:0;padding:4px 8px;font-size:18px;color:var(--muted)}
+.crumbs button.on{color:#f5c542}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--line);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.row:last-child{border:0}
+.row.sel{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.row .ic{width:28px;text-align:center;font-size:20px;flex:none}
+.row .nm{flex:1;min-width:0}
+.row .nm b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .nm small{color:var(--muted);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row input[type=checkbox]{width:20px;height:20px;flex:none}
+.row .more{background:none;border:0;padding:6px 10px;font-size:20px;color:var(--muted)}
+.row .act{padding:8px 10px;font-size:14px}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+.note{color:var(--muted);font-size:12px;text-align:center;margin:10px 0}
+.fab{position:fixed;left:12px;right:12px;justify-content:flex-end;flex-wrap:wrap;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;gap:10px;z-index:4;pointer-events:none}
+.fab button{box-shadow:0 4px 14px #0006;padding:12px 14px;border-radius:30px;pointer-events:auto}
+.selbar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom));z-index:6}
+.selbar .top{display:flex;align-items:center;gap:8px;margin-bottom:6px;padding:0 4px}
+.selbar .top span{flex:1;color:var(--muted)}
+.selbar .acts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;max-width:620px;margin:0 auto}
+.selbar .acts button{padding:8px 2px;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.selbar .acts button i{font-style:normal;font-size:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.card h2{margin:0 0 4px;font-size:16px}
+.card p{margin:0 0 8px;color:var(--muted);font-size:13px}
+.sec{margin:18px 4px 8px;font-size:16px}
+.chk{display:flex;align-items:center;gap:10px;padding:8px 0}
+.chk input{width:20px;height:20px;flex:none}
+.chk small{display:block;color:var(--muted);font-size:12px}
+.pill{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:4px 10px;margin:2px 4px 2px 0;font-size:13px}
+.pill.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--danger);margin-right:6px}
+.dot.ok{background:var(--ok)}
+pre{background:var(--panel2);border-radius:10px;padding:10px;overflow:auto;font-size:12px;margin:8px 0 0;white-space:pre-wrap}
+code.addr{display:block;flex:1;background:var(--panel2);border-radius:8px;padding:8px 10px;font-size:13px;overflow:auto;white-space:nowrap}
+.addr-row{display:flex;gap:8px;align-items:center;margin:6px 0}
+.modal{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.modal>div{background:var(--panel);width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+@media(min-width:600px){.modal{align-items:center}.modal>div{border-radius:18px}}
+.modal h3{margin:0 0 8px;overflow-wrap:anywhere}
+.menu{display:grid;gap:8px}
+.menu button{text-align:left}
+.btns{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px}
+.kv span:nth-child(odd){color:var(--muted)}
+.kv span:nth-child(even){overflow-wrap:anywhere}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(100px + env(safe-area-inset-bottom));background:#111;color:#fff;padding:10px 16px;border-radius:20px;z-index:40;max-width:90%;box-shadow:0 4px 14px #0006}
+.toast.err{background:var(--danger)}
+.login{max-width:360px;margin:15vh auto 0;padding:0 16px}
+.prog{position:fixed;left:12px;right:12px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:7;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:0 4px 14px #0006;max-width:520px;margin:0 auto}
+.prog .t{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);gap:8px}
+.prog .b{height:5px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:8px}
+.prog .b i{display:block;height:100%;background:var(--accent);width:0}
+.hidden{display:none!important}
+.bar img,.login img{width:28px;height:28px;border-radius:50%;vertical-align:middle;margin-right:8px}
+.login img{width:72px;height:72px;display:block;margin:0 0 12px}
+.editor,.viewer{position:fixed;inset:0;z-index:15;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+.viewer{background:#000;color:#fff;z-index:16}
+.edbar{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line)}
+.viewer .edbar{border-color:#222}
+.viewer .edbar button{background:#1a1a1a;border-color:#333;color:#fff}
+.edbar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.edbar span{display:flex;gap:8px;flex:none}
+.aichips{display:flex;gap:6px;flex-wrap:wrap}.aimsg{margin-top:8px;color:var(--muted);font-size:14px}
+.aiout{white-space:pre-wrap;max-height:45vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.5 ui-monospace,Menlo,monospace}
+.editor textarea{flex:1;width:100%;border:0;outline:0;resize:none;background:var(--panel);color:var(--text);padding:12px 12px calc(12px + env(safe-area-inset-bottom));font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2;white-space:pre;overflow:auto}
+.editor textarea.wrap{white-space:pre-wrap}
+.stage{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;touch-action:pan-y}
+.stage img,.stage video{max-width:100%;max-height:100%;object-fit:contain}
+.stage iframe{width:100%;height:100%;border:0;background:#fff}
+.stage audio{width:90%}
+.stage .nav{position:absolute;top:50%;transform:translateY(-50%);background:#0008;border:0;color:#fff;font-size:26px;padding:14px 12px;border-radius:30px}
+.stage .nav.l{left:8px}.stage .nav.r{right:8px}
+.drop{position:fixed;inset:0;z-index:30;background:color-mix(in srgb,var(--accent) 25%,transparent);border:3px dashed var(--accent);display:flex;align-items:center;justify-content:center;font-size:20px;pointer-events:none}
+</style>
+<!-- ha-mobile v1.1.0: copied from .shared/ha-mobile.css, edit it there -->
+<style id="ha-mobile">
+/* HA Mobile v1.1.0
+ * Shared phone fixes for every add-on page, tuned for the Home Assistant iPhone app.
+ * Copied into each page by .shared/sync_mobile.py: edit it here, then run .shared/sync.sh.
+ * Rules use :where() (no specificity), so a page's own styles always win; only the
+ * font-size rule that stops iOS zooming into text fields is forced.
+ */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+:where(body){overflow-wrap:break-word} /* long words and error text wrap instead of widening the page */
+:where(img,video,canvas){max-width:100%}
+:where(img,video){height:auto}
+:where(pre){max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+:where(code,a,td,th,li,p){overflow-wrap:anywhere}
+:where(table){max-width:100%}
+@media (max-width:760px){
+  /* iOS zooms the whole page into any text field under 16px; this stops it */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=button]):not([type=submit]),
+  select,textarea{font-size:16px!important}
+  /* the page never scrolls sideways: only up and down (and pinch) */
+  html,body{max-width:100%;overflow-x:hidden}
+  html{touch-action:pan-y pinch-zoom}
+  /* wide tables scroll sideways instead of stretching the page */
+  :where(table){display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  /* rows of tabs scroll sideways instead of getting cut off */
+  :where(.tabs,.subtabs,.seg,[role=tablist]){flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%}
+  :where(.tabs,.subtabs,.seg,[role=tablist])::-webkit-scrollbar{display:none}
+  :where(.tabs,.subtabs,.seg,[role=tablist])>*{flex-shrink:0}
+  :where(dialog,.modal,.dialog,.sheet){max-width:calc(100vw - 16px)}
+}
+@media (pointer:coarse){
+  /* finger-sized targets (Apple's guideline is 44pt) */
+  :where(button,.btn,[role=tab],[role=button],select,summary){min-height:40px}
+  :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])){min-height:40px}
+  :where(input[type=checkbox],input[type=radio]){width:20px;height:20px}
+  :where(input[type=range]){min-height:32px}
+  :where(a[href="backups"]){display:inline-block;padding:10px 12px} /* the Backups link at the bottom of each page */
+  :where(a,button,summary,label,[role=button]){-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+}
+</style>
+<!-- /ha-mobile -->
+</head>
+<body>
+<!-- ha-theme v1.3.0: copied from .shared/ha-theme.js, edit it there -->
+<script>
+window.__hbAddon = "ai_builder";
+/* HA Theme Bridge v1.3.0
+ * Makes an add-on web UI follow the active Home Assistant theme (colors, dark/light,
+ * dashboard wallpaper, glass blur, card corners and shadows) and updates live when
+ * the theme changes. It reads the theme from the Home Assistant page that holds the
+ * add-on (ingress runs on the same origin) and remaps this page's own colors to it.
+ * Opened outside Home Assistant it does nothing, so the page keeps its own look.
+ * Wallpaper, first match wins: the add-on's own "wallpaper" option (Configuration tab), then the
+ * shared add-on wallpaper picked in Photo Hub (/local/addon-wallpaper/wallpaper.json), then the theme's.
+ * The add-on option:
+ *   empty = use the theme's wallpaper, "none" = no wallpaper, or an image:
+ *   /local/pic.jpg (= /config/www/pic.jpg), just pic.jpg, /config/www/..., or https://...
+ * Readability: over a wallpaper it measures the picture's bright and dark areas and dims (dark
+ * themes) or lightens (light themes) it just enough for text to reach a 4.5:1 contrast.
+ * Opt out on a page: <html data-ha-theme-off>
+ * Variables you can use in new pages: --hb-bg --hb-card --hb-text --hb-text2 --hb-line
+ * --hb-primary --hb-accent --hb-on --hb-error --hb-warning --hb-success --hb-field,
+ * plus every core HA variable (--primary-color, --card-background-color, ...).
+ */
+(function () {
+  'use strict';
+  if (window.__haThemeBridge) return;
+  window.__haThemeBridge = 1;
+  var doc = document, root = doc.documentElement;
+  if (root.hasAttribute('data-ha-theme-off')) return;
+
+  /* ---------- find the Home Assistant window above us ---------- */
+  var HA = null;
+  try {
+    var w = window;
+    while (w.parent && w.parent !== w) {
+      w = w.parent;
+      if (w.document && w.document.querySelector('home-assistant')) HA = w;
+    }
+  } catch (e) { /* cross-origin parent: stop climbing */ }
+  if (!HA) return;
+  var nested = window.parent !== HA;
+
+  /* ---------- color helpers ---------- */
+  function parse(c) {
+    if (!c) return null;
+    c = String(c).trim().toLowerCase();
+    var m;
+    if (c.charAt(0) === '#') {
+      var h = c.slice(1);
+      if (!/^[0-9a-f]+$/.test(h)) return null;
+      if (h.length === 3 || h.length === 4) h = h.replace(/./g, '$&$&');
+      if (h.length !== 6 && h.length !== 8) return null;
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16),
+        h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1];
+    }
+    if ((m = c.match(/^rgba?\(([^)]+)\)$/))) {
+      var p = m[1].split(/[\s,\/]+/).filter(Boolean);
+      if (p.length < 3) return null;
+      var f = function (v, alpha) {
+        return /%$/.test(v) ? parseFloat(v) * (alpha ? 0.01 : 2.55) : parseFloat(v);
+      };
+      var out = [f(p[0]), f(p[1]), f(p[2]), p.length > 3 ? f(p[3], 1) : 1];
+      for (var i = 0; i < 4; i++) if (isNaN(out[i])) return null;
+      return out;
+    }
+    if (c === 'white') return [255, 255, 255, 1];
+    if (c === 'black') return [0, 0, 0, 1];
+    if (c === 'transparent') return [0, 0, 0, 0];
+    return null;
+  }
+  function info(c) {
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), ch = mx - mn, h = 0;
+    if (ch) {
+      if (mx === r) h = ((g - b) / ch) % 6;
+      else if (mx === g) h = (b - r) / ch + 2;
+      else h = (r - g) / ch + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    return { l: (mx + mn) / 2, ch: ch, h: h, a: c[3] };
+  }
+  /* greys, plus the dark navy/indigo shades many dark UIs use as their "grey" */
+  function isNeutral(i) {
+    return i.ch < 0.12 || (i.ch < 0.2 && i.h >= 200 && i.h <= 290 && (i.l < 0.32 || i.l > 0.85));
+  }
+  function lum(c) { return c ? (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255 : 0; }
+  function rgbStr(c) { return Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]); }
+  function hueRole(h) {
+    return (h < 15 || h >= 335) ? 'error' : h < 65 ? 'warning' : h < 170 ? 'success' : 'primary';
+  }
+  function tint(role, a) { return 'rgba(var(--hb-' + role + '-rgb),' + (Math.round(a * 1000) / 1000) + ')'; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  var probe = null;
+  function toRGB(v) {
+    v = (v || '').trim();
+    if (!v) return null;
+    var p = parse(v);
+    if (p) return p;
+    if (!probe) {
+      probe = doc.createElement('i');
+      probe.style.display = 'none';
+      (doc.body || root).appendChild(probe);
+    }
+    probe.style.color = '';
+    probe.style.color = v;
+    if (!probe.style.color) return null;
+    return parse(getComputedStyle(probe).color);
+  }
+
+  /* ---------- what the page looked like before we touched it ---------- */
+  var REFS = { dark: { b: 0.08, t: 0.92 }, light: { b: 0.96, t: 0.12 } };
+  var designScheme = 'dark';
+  (function measure() {
+    var el = doc.body || root, cs = getComputedStyle(el);
+    var txt = parse(cs.color), bg = parse(cs.backgroundColor);
+    if (!bg || bg[3] < 0.5) bg = parse(getComputedStyle(root).backgroundColor);
+    if (txt) designScheme = info(txt).l > 0.5 ? 'dark' : 'light';
+    else if (bg && bg[3] > 0.5) designScheme = info(bg).l < 0.5 ? 'dark' : 'light';
+    var ref = REFS[designScheme];
+    if (txt) ref.t = info(txt).l;
+    if (bg && bg[3] > 0.5 && Math.abs(info(bg).l - ref.t) > 0.3) ref.b = info(bg).l;
+  })();
+
+  /* ---------- color rewriting rules ---------- */
+  var COLOR_RE = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|\b(?:white|black)\b/g;
+  var cardVars = {}, solidVars = {}, pageVars = {};
+
+  function lastCompound(sel) {
+    return (sel || '').split(',').map(function (s) {
+      var parts = s.trim().split(/\s*[\s>+~]\s*/);
+      return parts[parts.length - 1] || '';
+    });
+  }
+  function kindOf(sel) {
+    var lasts = lastCompound(sel), k = '';
+    for (var i = 0; i < lasts.length; i++) {
+      var s = lasts[i].toLowerCase();
+      if (/^(html|body|:root)\b/.test(s)) return 'page';
+      if (/\.(overlay|backdrop|scrim|mask|shade|sheet|modal|lightbox)\b|::backdrop/.test(s)) return 'scrim';
+      if (/^(input|select|textarea)\b|\.(input|field-input|textfield)\b/.test(s)) k = k || 'input';
+      else if (/^(header|nav|footer)\b|\.(top|topbar|nav|navbar|header|footer|bar|toolbar|appbar|bottom|tabbar|savebar)\b/.test(s)) k = k || 'bar';
+      else if (/\.(card|panel|surface|sheet|modal|dialog|popup|menu|toast|drawer|pane|tile)\b|^(dialog|details)\b/.test(s)) k = k || 'card';
+    }
+    return k;
+  }
+  function ctxOf(p) {
+    if (/^background(-color|-image)?$/.test(p)) return 'bg';
+    if (p === 'color' || p === 'caret-color' || p === '-webkit-text-fill-color' || p === 'text-decoration-color') return 'text';
+    if (/^border(-(top|right|bottom|left|block|inline)(-(start|end))?)?-color$/.test(p) || p === 'outline-color' || p === 'column-rule-color') return 'line';
+    if (p === 'accent-color') return 'accent';
+    return '';
+  }
+
+  /* returns {v, solid, card} or null to leave the color alone */
+  function mapColor(c, ctx, ref, kind) {
+    var i = info(c), a = i.a, dark = ref.b < 0.5;
+    if (a === 0) return null;
+    var span = ref.t - ref.b, t = span ? (i.l - ref.b) / span : 0, at = Math.abs(t);
+    var neutral = isNeutral(i) || (ctx === 'line' && i.ch < 0.26 && (dark ? i.l < 0.45 : i.l > 0.6));
+    if (neutral) {
+      if (a < 0.98) {
+        if (t > 0.5) return { v: tint('text', a) };            /* light-on-dark wash -> text tint */
+        if (ctx !== 'bg' || kind === 'scrim') return null;     /* overlays and shadows stay */
+        if (i.l < 0.05 && a < 0.5) return { v: 'var(--hb-inset)' };  /* black wash = inset box */
+        if (i.l < 0.05) return null;
+        if (kind === 'bar' || a > 0.8) return { v: 'var(--hb-bar)', card: true };
+        if (kind === 'card' || a > 0.4) return { v: 'var(--hb-card)', card: true };
+        return { v: 'var(--hb-inset)' };
+      }
+      if (ctx === 'text') return { v: t > 0.72 ? 'var(--hb-text)' : 'var(--hb-text2)' };
+      if (ctx === 'line') return { v: 'var(--hb-line)' };
+      if (ctx === 'accent') return { v: 'var(--hb-primary)' };
+      if (kind === 'page') return { v: 'var(--hb-bg)' };
+      if (kind === 'input') return { v: 'var(--hb-field)' };
+      if (kind === 'bar') return { v: 'var(--hb-bar)', card: true };
+      if (kind === 'card' && t < 0.45) return { v: 'var(--hb-card)', card: true };
+      if (at < 0.04) return { v: 'var(--hb-inset)' };
+      if (t > 0.6) return null;                                 /* bright chip on dark page: leave */
+      return { v: tint('text', clamp(0.03 + at * 0.4, 0.05, 0.16)) };
+    }
+    var role = hueRole(i.h);
+    if (a < 0.98) return { v: tint(role, a) };
+    if (ctx === 'bg') {
+      if (dark ? i.l < 0.3 : i.l > 0.82) return { v: tint(role, 0.2) };   /* tinted note/chip bg */
+      return { v: 'var(--hb-' + role + ')', solid: true };
+    }
+    return { v: 'var(--hb-' + role + ')' };
+  }
+
+  var SEM_NAMES = [
+    [/^(ok|good|success|live|green|pos|positive)(-?\d)?$/, 'success'],
+    [/^(bad|red|danger|err|error|neg|negative)(-?\d)?$/, 'error'],
+    [/^(warn|warning|amber)(-?\d)?$/, 'warning'],
+    [/^(acc|accent|ac|primary|brand|link)$/, 'primary'],
+    [/^(acc|accent|ac|primary)-?2$/, 'accent']
+  ];
+  function mapVar(name, val, ref) {
+    var n = name.slice(2).toLowerCase();
+    if (/^hb-/.test(n)) return null;
+    var c = parse(val);
+    if (!c) return null;
+    var i = info(c), neutral = isNeutral(i), dark = ref.b < 0.5;
+    var span = ref.t - ref.b, t = span ? (i.l - ref.b) / span : 0, at = Math.abs(t);
+    if (n === 'on' || /^(acc|accent|ac|primary)-?(ink|on|fg|text)$|^on-(acc|accent|primary)$/.test(n)) return { v: 'var(--hb-on)' };
+    var soft = /(-|^)(soft|tint|wash|bg|bg2|weak)$|soft$/.test(n), base = n.replace(/-?(soft|tint|wash|bg|bg2|weak|ink)$|soft$/, '');
+    for (var k = 0; k < SEM_NAMES.length; k++) {
+      if (SEM_NAMES[k][0].test(base) && (!neutral || base !== n)) {
+        var role = SEM_NAMES[k][1];
+        if (/-ink$/.test(n)) return { v: 'var(--hb-text)' };
+        if (soft || i.a < 0.98) return { v: tint(role === 'accent' ? 'primary' : role, i.a < 0.98 ? i.a : 0.16) };
+        return { v: 'var(--hb-' + role + ')', solid: true };
+      }
+    }
+    if (/-ink$/.test(n)) return { v: 'var(--hb-text)' };
+    if (!neutral) return null;                                 /* unknown colorful var (state colors): leave */
+    if (i.a < 0.98) return t > 0.5 ? { v: tint('text', i.a) } : null;
+    if (/line|border|sep|divid|rule|stroke|outline/.test(n)) return { v: 'var(--hb-line)' };
+    if (/^(mut|muted|dim|mu|sub|sec|secondary|faint|hint|txt2|text2|tx2|ink2|subtle)(-?\d)?$/.test(n)) return { v: 'var(--hb-text2)' };
+    if (/^(text|txt|tx|fg|fore|ink|c|font-color|text-color)(-?\d)?$/.test(n) && t > 0.3) return { v: t > 0.72 ? 'var(--hb-text)' : 'var(--hb-text2)' };
+    if (/field|input|code|well/.test(n)) return { v: 'var(--hb-field)' };
+    if (/chip|card-?2|panel-?2|surface-?2|bg-?3|raised|hover|alt|elev/.test(n)) return { v: tint('text', dark ? 0.08 : 0.06) };
+    if (/card|panel|surface|sheet|tile|box|pane/.test(n)) return { v: 'var(--hb-card)', card: true };
+    if (/^(bg|bg-?[0-2]|background|base|page|canvas|app-bg|ink)$/.test(n) || at < 0.04) return { v: 'var(--hb-bg)' };
+    if (t > 0.72) return { v: 'var(--hb-text)' };
+    if (t > 0.4) return { v: 'var(--hb-text2)' };
+    return { v: tint('text', clamp(0.03 + at * 0.4, 0.05, 0.14)) };
+  }
+
+  function refVarNames(v) {
+    var out = [], re = /var\(\s*(--[\w-]+)/g, m;
+    while ((m = re.exec(v || ''))) out.push(m[1]);
+    return out;
+  }
+
+  function doStyle(st, sel, scheme) {
+    var ref = REFS[scheme], kind = kindOf(sel), names = [], k;
+    for (k = 0; k < st.length; k++) names.push(st[k]);
+    var solidBg = false, isCard = false;
+    names.forEach(function (p) {
+      var v = st.getPropertyValue(p), pr = st.getPropertyPriority(p);
+      if (p.indexOf('--') === 0) {
+        var r = mapVar(p, v, ref);
+        pageVars[p] = 1;
+        if (r) {
+          if (r.card) cardVars[p] = 1;
+          if (r.solid) solidVars[p] = 1;
+          st.setProperty(p, r.v, pr);
+        }
+        return;
+      }
+      var ctx = ctxOf(p);
+      if (!ctx || !v) return;
+      var nv = v.replace(COLOR_RE, function (tok) {
+        var c = parse(tok);
+        if (!c) return tok;
+        var r = mapColor(c, ctx, ref, kind);
+        if (!r) return tok;
+        if (ctx === 'bg' && r.solid) solidBg = true;
+        if (ctx === 'bg' && r.card) isCard = true;
+        return r.v;
+      });
+      if (nv !== v) st.setProperty(p, nv, pr);
+    });
+    /* shorthands that mix var() with literal colors only show up on the shorthand itself */
+    ['background', 'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'outline'].forEach(function (p) {
+      var v = st.getPropertyValue(p);
+      if (!v || v.indexOf('var(') < 0) return;
+      var ctx = p === 'background' ? 'bg' : 'line', pr = st.getPropertyPriority(p);
+      var nv = v.replace(COLOR_RE, function (tok) {
+        var c = parse(tok), r = c && mapColor(c, ctx, REFS[scheme], kind);
+        if (!r) return tok;
+        if (ctx === 'bg' && r.card) isCard = true;
+        return r.v;
+      });
+      if (nv !== v) st.setProperty(p, nv, pr);
+    });
+    /* backgrounds written as var(--card) / var(--accent) */
+    ['background', 'background-color', 'background-image'].forEach(function (p) {
+      refVarNames(st.getPropertyValue(p)).forEach(function (n) {
+        if (cardVars[n]) isCard = true;
+        if (solidVars[n]) solidBg = true;
+      });
+    });
+    if (solidBg) {
+      var col = st.getPropertyValue('color');
+      if (!col || /var\(--hb-text2?\)/.test(col) || refVarNames(col).some(function (n) {
+        return /^--(text|txt|tx|ink|fg|c)$/.test(n);
+      })) st.setProperty('color', 'var(--hb-on)');
+    }
+    if (isCard && kind !== 'page') {
+      st.setProperty('-webkit-backdrop-filter', 'var(--hb-blur)');
+      st.setProperty('backdrop-filter', 'var(--hb-blur)');
+      ['top-left', 'top-right', 'bottom-right', 'bottom-left'].forEach(function (c) {
+        var p = 'border-' + c + '-radius', v = st.getPropertyValue(p);
+        if (v && v.indexOf('--hb-radius') < 0) st.setProperty(p, 'var(--hb-radius,' + v + ')');
+      });
+      var sh = st.getPropertyValue('box-shadow');
+      if (sh.indexOf('--hb-shadow') < 0) st.setProperty('box-shadow', 'var(--hb-shadow,' + (sh || 'none') + ')');
+      ['top', 'right', 'bottom', 'left'].forEach(function (s) {
+        var p = 'border-' + s + '-color', v = st.getPropertyValue(p);
+        if (v === 'var(--hb-line)') st.setProperty(p, 'var(--hb-card-border,var(--hb-line))');
+        var pw = 'border-' + s + '-width', w = st.getPropertyValue(pw);
+        if (w && w.indexOf('--hb-') < 0) st.setProperty(pw, 'var(--hb-card-border-width,' + w + ')');
+      });
+    }
+  }
+
+  function schemeOfMedia(text, fallback) {
+    var m = /prefers-color-scheme\s*:\s*(dark|light)/.exec(text || '');
+    return m ? m[1] : fallback;
+  }
+  function walk(rules, scheme) {
+    for (var i = 0; i < rules.length; i++) {
+      var r = rules[i];
+      if (r.style && r.selectorText != null) {
+        doStyle(r.style, r.selectorText, scheme);
+        if (r.cssRules && r.cssRules.length) walk(r.cssRules, scheme);
+      } else if (r.cssRules && !(r.type === 7)) {           /* media / supports / layer / container */
+        walk(r.cssRules, r.media ? schemeOfMedia(r.media.mediaText, scheme) : scheme);
+      }
+    }
+  }
+  var done = typeof WeakSet === 'function' ? new WeakSet() : null, doneList = [];
+  function seen(s) {
+    if (done) { if (done.has(s)) return true; done.add(s); return false; }
+    if (doneList.indexOf(s) >= 0) return true; doneList.push(s); return false;
+  }
+  function baseScheme(rules) {
+    var dark = false, light = false;
+    (function scan(rs) {
+      for (var i = 0; i < rs.length; i++) {
+        var r = rs[i];
+        if (r.media) {
+          var s = schemeOfMedia(r.media.mediaText, '');
+          if (s === 'dark') dark = true;
+          if (s === 'light') light = true;
+        }
+      }
+    })(rules);
+    if (dark && !light) return 'light';
+    if (light && !dark) return 'dark';
+    return designScheme;
+  }
+  function processSheets() {
+    for (var i = 0; i < doc.styleSheets.length; i++) {
+      var s = doc.styleSheets[i], rules;
+      if (s.ownerNode && s.ownerNode.id === 'hb-style') continue;
+      try { rules = s.cssRules; } catch (e) { continue; }   /* other-origin CSS (CDN): skip */
+      if (!rules || seen(s)) continue;
+      walk(rules, baseScheme(rules));
+    }
+  }
+
+  /* ---------- read the HA theme and publish it as variables ---------- */
+  var CORE = ['primary-color', 'dark-primary-color', 'light-primary-color', 'accent-color', 'text-primary-color',
+    'primary-text-color', 'secondary-text-color', 'disabled-text-color', 'text-light-primary-color',
+    'primary-background-color', 'secondary-background-color', 'card-background-color', 'ha-card-background',
+    'divider-color', 'error-color', 'warning-color', 'success-color', 'info-color', 'state-icon-color',
+    'paper-item-icon-color', 'sidebar-background-color', 'sidebar-text-color', 'app-header-background-color',
+    'app-header-text-color', 'ha-card-border-radius', 'ha-card-box-shadow', 'ha-card-border-color',
+    'ha-card-border-width', 'primary-font-family', 'paper-font-body1_-_font-family', 'lovelace-background',
+    'input-fill-color', 'mdc-theme-primary', 'switch-checked-color', 'table-row-background-color',
+    'table-row-alternative-background-color', 'code-editor-background-color', 'markdown-code-background-color'];
+  var BLUR_VARS = ['ha-card-backdrop-filter', 'card-backdrop-filter', 'ha-card-backdrop', 'backdrop-filter',
+    'glass-blur', 'ha-blur', 'blur', 'card-blur', 'ha-card-blur'];
+  var MOD_VARS = ['card-mod-card', 'card-mod-card-yaml', 'card-mod-root', 'card-mod-view', 'card-mod-row'];
+  var lastKey = '', copied = {}, wallOverride = null;   /* null = no add-on option set */
+  var globalWall = null;                               /* null = no shared wallpaper from Photo Hub */
+
+  function themeSource() {
+    var d = HA.document;
+    return d.querySelector('home-assistant') || d.documentElement;
+  }
+  function readTheme() {
+    var cs = HA.getComputedStyle(themeSource());
+    var g = function (n) { return (cs.getPropertyValue('--' + n) || '').trim(); };
+    var th = { vars: {} };
+    var names = CORE.slice(), i, st = HA.document.documentElement.style;
+    for (i = 0; i < st.length; i++) if (st[i].indexOf('--') === 0) names.push(st[i].slice(2));
+    for (i = 0; i < cs.length; i++) if (cs[i].indexOf('--') === 0 && names.length < 900) names.push(cs[i].slice(2));
+    names.forEach(function (n) {
+      var v = g(n);
+      if (v && v.length < 400) th.vars['--' + n] = v;
+    });
+    var blur = '';
+    for (i = 0; i < BLUR_VARS.length && !blur; i++) blur = g(BLUR_VARS[i]);
+    for (i = 0; i < MOD_VARS.length && !blur; i++) {
+      var m = /backdrop-filter\s*:\s*([^;}!\n]+)/i.exec(g(MOD_VARS[i]));
+      if (m) blur = m[1].trim();
+    }
+    if (/^[\d.]+(px|rem|em)$/.test(blur)) blur = 'blur(' + blur + ')';
+    if (/var\(/.test(blur)) blur = '';
+    th.blur = blur;
+    th.bg = toRGB(g('primary-background-color')) || [17, 17, 17, 1];
+    th.bg2 = toRGB(g('secondary-background-color')) || th.bg;
+    th.text = toRGB(g('primary-text-color')) || (lum(th.bg) < 0.5 ? [225, 225, 225, 1] : [33, 33, 33, 1]);
+    th.text2 = toRGB(g('secondary-text-color')) || th.text;
+    th.cardRaw = g('ha-card-background') || g('card-background-color');
+    th.card = toRGB(th.cardRaw) || th.bg2;
+    th.line = g('divider-color') || 'rgba(' + rgbStr(th.text) + ',.12)';
+    th.primary = toRGB(g('primary-color')) || [3, 169, 244, 1];
+    th.accent = toRGB(g('accent-color')) || th.primary;
+    th.on = toRGB(g('text-primary-color')) || [255, 255, 255, 1];
+    th.error = toRGB(g('error-color')) || [219, 68, 55, 1];
+    th.warning = toRGB(g('warning-color')) || [255, 166, 0, 1];
+    th.success = toRGB(g('success-color')) || [67, 160, 71, 1];
+    th.info = toRGB(g('info-color')) || [3, 155, 229, 1];
+    th.wall = g('lovelace-background');
+    if (th.wall && !/url\(|gradient\(/.test(th.wall) && !toRGB(th.wall)) th.wall = '';
+    if (wallOverride !== null) th.wall = wallOverride;
+    else if (globalWall !== null) th.wall = globalWall;
+    th.radius = g('ha-card-border-radius');
+    th.shadow = g('ha-card-box-shadow');
+    th.cardBorder = g('ha-card-border-color');
+    th.cardBorderW = g('ha-card-border-width');
+    th.dark = th.wall ? lum(th.text) > 0.5 : lum(th.bg) < 0.5;
+    return th;
+  }
+
+  function set(n, v) {
+    if (v == null || v === '') root.style.removeProperty(n);
+    else root.style.setProperty(n, v);
+  }
+  function css(c) {
+    return c[3] < 1 ? 'rgba(' + rgbStr(c) + ',' + (Math.round(c[3] * 1000) / 1000) + ')' : 'rgb(' + rgbStr(c) + ')';
+  }
+
+  /* ---------- wallpaper readability ---------- */
+  var dimCache = {};           /* wallpaper url -> {dark: alpha, light: alpha} */
+  function lin(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+  function relLum(c) { return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]); }
+  function contrast(a, b) { return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }
+  function wallUrl(w) { var m = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(w || ''); return m ? m[1] : ''; }
+  /* smallest overlay alpha so text over the worst part of the picture still reads */
+  function needed(stats, th) {
+    /* browsers mix a see-through layer in screen (sRGB) values, so blend those, then measure */
+    var out = 0.12, bg = th.bg;
+    [[th.text, 4.5], [th.text2, 3.2]].forEach(function (t) {
+      var tl = relLum(t[0]), worst = tl > 0.5 ? stats.hi : stats.lo;
+      for (var a = 0.12; a <= 0.85; a += 0.02) {
+        var mix = [0, 1, 2].map(function (i) { return a * bg[i] + (1 - a) * worst[i]; });
+        if (contrast(tl, relLum(mix)) >= t[1]) { out = Math.max(out, a); return; }
+      }
+      out = Math.max(out, 0.85);
+    });
+    return Math.round(out * 100) / 100;
+  }
+  function measure(url, th) {
+    if (dimCache[url] || !window.Image) return;
+    dimCache[url] = { pending: true };
+    var img = new Image();
+    if (/^https?:/.test(url) && url.indexOf(location.origin) !== 0) img.crossOrigin = 'anonymous';
+    img.onload = function () {
+      try {
+        var cv = doc.createElement('canvas'), n = 48;
+        cv.width = cv.height = n;
+        var cx = cv.getContext('2d');
+        cx.drawImage(img, 0, 0, n, n);
+        var px = cx.getImageData(0, 0, n, n).data, ls = [];
+        for (var i = 0; i < px.length; i += 4) {
+          var c = [px[i], px[i + 1], px[i + 2]];
+          ls.push({ l: relLum(c), c: c });
+        }
+        ls.sort(function (a, b) { return a.l - b.l; });
+        /* 5% darkest / brightest areas: what text over the busiest part of the picture sits on */
+        dimCache[url] = { lo: ls[Math.floor(ls.length * 0.05)].c, hi: ls[Math.floor(ls.length * 0.95)].c };
+      } catch (e) { dimCache[url] = { failed: true }; }  /* other site without CORS: use a safe default */
+      lastKey = ''; apply();
+    };
+    img.onerror = function () { dimCache[url] = { failed: true }; };
+    img.src = url;
+  }
+  function dimFor(th) {
+    var url = wallUrl(th.wall);
+    if (!url) return 0;
+    var st = dimCache[url];
+    if (!st) { measure(url, th); return 0.35; }
+    if (st.pending || st.failed) return 0.35;
+    return needed(st, th);
+  }
+
+  function apply() {
+    var th;
+    try { th = readTheme(); } catch (e) { return; }
+    var key = JSON.stringify(th);
+    if (key === lastKey) return;
+    lastKey = key;
+
+    /* every HA variable, so new pages can just use var(--primary-color) */
+    Object.keys(copied).forEach(function (n) { if (!th.vars[n]) root.style.removeProperty(n); });
+    copied = {};
+    Object.keys(th.vars).forEach(function (n) {
+      if (pageVars[n]) return;
+      root.style.setProperty(n, th.vars[n]);
+      copied[n] = 1;
+    });
+
+    var cardSame = Math.abs(lum(th.card) - lum(th.bg)) < 0.01 && th.card[3] > 0.95 && !th.wall;
+    set('--hb-bg', th.wall ? 'rgba(' + rgbStr(th.bg) + ',.45)' : css(th.bg));
+    set('--hb-bg2', css(th.bg2));
+    set('--hb-card', cardSame ? 'rgba(' + rgbStr(th.text) + ',.05)' : (th.cardRaw && !toRGB(th.cardRaw) ? th.cardRaw : css(th.card)));
+    set('--hb-text', css(th.text));
+    set('--hb-text2', css(th.text2));
+    set('--hb-line', th.line);
+    set('--hb-primary', css(th.primary));
+    set('--hb-accent', css(th.accent));
+    set('--hb-on', css(th.on));
+    ['error', 'warning', 'success', 'info'].forEach(function (k) { set('--hb-' + k, css(th[k])); });
+    ['text', 'bg', 'primary', 'accent', 'error', 'warning', 'success', 'info'].forEach(function (k) {
+      set('--hb-' + k + '-rgb', rgbStr(th[k]));
+    });
+    set('--hb-field', 'rgba(' + rgbStr(th.text) + ',' + (th.dark ? '.07' : '.05') + ')');
+    set('--hb-inset', 'rgba(' + rgbStr(th.bg) + ',' + (th.wall ? '.35' : '.6') + ')');
+    set('--hb-bar', th.card[3] < 0.95 || th.wall ? 'var(--hb-card)' : 'rgba(' + rgbStr(th.bg) + ',.92)');
+    set('--hb-blur', th.blur || 'none');
+    set('--hb-radius', th.radius);
+    set('--hb-shadow', th.shadow);
+    set('--hb-card-border', th.cardBorder);
+    set('--hb-card-border-width', th.cardBorderW);
+    var dim = th.wall ? dimFor(th) : 0, veil = 'rgba(' + rgbStr(th.bg) + ',' + dim + ')';
+    set('--hb-dim', String(dim));
+    set('--hb-page', th.wall ? (dim ? 'linear-gradient(' + veil + ',' + veil + ') fixed, ' : '') + th.wall : css(th.bg));
+    root.style.setProperty('color-scheme', th.dark ? 'dark' : 'light');
+    /* a frame whose page and frame element disagree on color-scheme gets an opaque backdrop; keep them equal */
+    try { if (window.frameElement) window.frameElement.style.colorScheme = th.dark ? 'dark' : 'light'; } catch (e) { /* cross-origin */ }
+    root.classList.toggle('hb-dark', th.dark);
+    root.classList.toggle('hb-light', !th.dark);
+    root.classList.toggle('hb-wallpaper', !!th.wall);
+    root.classList.toggle('hb-glass', !!th.blur);
+
+    var s = doc.getElementById('hb-style');
+    if (!s) {
+      s = doc.createElement('style');
+      s.id = 'hb-style';
+      (doc.head || root).appendChild(s);
+    }
+    var page = nested && th.wall ? 'transparent' : 'var(--hb-page)';
+    s.textContent =
+      'html.hb-themed{background:' + page + ' !important;min-height:100%}' +
+      'html.hb-themed body{background:transparent !important;color:var(--hb-text)}' +
+      (th.wall ? 'html.hb-themed iframe{background:transparent !important}' +
+        'html.hb-themed.hb-wallpaper body{text-shadow:0 1px 3px rgba(' + rgbStr(th.bg) + ',.55)}' +
+        'html.hb-themed.hb-wallpaper input,html.hb-themed.hb-wallpaper textarea,html.hb-themed.hb-wallpaper select{text-shadow:none}' : '') +
+      'html.hb-themed ::placeholder{color:var(--hb-text2);opacity:.8}';
+    root.classList.add('hb-themed');
+  }
+
+  /* ---------- per add-on wallpaper option ---------- */
+  function wallCss(v) {
+    v = String(v == null ? '' : v).trim();
+    if (!v || /^(theme|default|auto)$/i.test(v)) return null;
+    if (/^(none|off|no)$/i.test(v)) return '';
+    if (/url\(|gradient\(/.test(v)) return v;
+    v = v.replace(/^\/?(config|homeassistant)\/www\//, '/local/').replace(/^www\//, '/local/');
+    if (!/^(https?:)?\/\//.test(v) && v.charAt(0) !== '/') v = '/local/' + v;
+    return 'center / cover no-repeat fixed url("' + v.replace(/"/g, '%22') + '")';
+  }
+  function loadWallpaperOption() {
+    var m = /^\/api\/hassio_ingress\/[^/]+\//.exec(location.pathname);
+    var el = themeSource(), hass = el && el.hass;
+    if (!m || !hass || !hass.callWS || !(hass.user && hass.user.is_admin)) return;
+    var base = m[0], key = 'hb-addon:' + base, hint = window.__hbAddon || '';
+    var call = function (ep) {
+      return hass.callWS({ type: 'supervisor/api', endpoint: ep, method: 'get' });
+    };
+    var ingressOf = function (info) { return String((info && (info.ingress_url || info.ingress_entry)) || ''); };
+    var useInfo = function (info) {
+      var o = (info && info.options) || {};
+      wallOverride = 'wallpaper' in o ? wallCss(o.wallpaper) : null;
+      lastKey = '';
+      apply();
+    };
+    var cached = '';
+    try { cached = sessionStorage.getItem(key) || ''; } catch (e) {}
+    var find = function () {
+      return call('/addons').then(function (r) {
+        var list = (r && r.addons) || r || [], slugs = list.map(function (a) { return a.slug; });
+        if (hint) slugs.sort(function (a, b) {
+          var ha = a === hint || a.slice(-hint.length - 1) === '_' + hint, hb = b === hint || b.slice(-hint.length - 1) === '_' + hint;
+          return (hb ? 1 : 0) - (ha ? 1 : 0);
+        });
+        var i = 0;
+        var next = function () {
+          if (i >= slugs.length || i >= 60) return null;
+          var slug = slugs[i++];
+          return call('/addons/' + slug + '/info').then(function (info) {
+            if (ingressOf(info) && base.indexOf(ingressOf(info).replace(/\/?$/, '/')) === 0) {
+              try { sessionStorage.setItem(key, slug); } catch (e) {}
+              return info;
+            }
+            return next();
+          }, next);
+        };
+        return next();
+      });
+    };
+    (cached ? call('/addons/' + cached + '/info').then(function (info) {
+      return ingressOf(info) && base.indexOf(ingressOf(info).replace(/\/?$/, '/')) === 0 ? info : find();
+    }, find) : find()).then(function (info) { if (info) useInfo(info); }, function () {});
+  }
+
+  /* ---------- shared add-on wallpaper (picked in Photo Hub) ---------- */
+  function loadGlobalWallpaper() {
+    if (!window.fetch) return;
+    fetch('/local/addon-wallpaper/wallpaper.json?t=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var next = d && d.url ? wallCss(d.url) : null;
+        if (next !== globalWall) { globalWall = next; lastKey = ''; apply(); }
+      }, function () {});
+  }
+
+  /* ---------- run now, then follow changes ---------- */
+  function run() { try { processSheets(); } catch (e) {} apply(); }
+  run();
+  var tm = null;
+  function later() { clearTimeout(tm); tm = setTimeout(run, 120); }
+  try {
+    var mo = new HA.MutationObserver(later);
+    mo.observe(HA.document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+    mo.observe(themeSource(), { attributes: true, attributeFilter: ['style', 'class'] });
+    if (HA.document.head) mo.observe(HA.document.head, { childList: true, subtree: true, characterData: true });
+    var mq = HA.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', later); else if (mq.addListener) mq.addListener(later);
+  } catch (e) {}
+  try {
+    new MutationObserver(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        for (var j = 0; j < list[i].addedNodes.length; j++) {
+          var n = list[i].addedNodes[j];
+          if (n.id === 'hb-style') continue;
+          if (n.tagName === 'STYLE') later();
+          if (n.tagName === 'LINK') n.addEventListener('load', later);
+        }
+      }
+    }).observe(doc.head || root, { childList: true });
+  } catch (e) {}
+  doc.addEventListener('visibilitychange', function () { if (!doc.hidden) { later(); loadGlobalWallpaper(); } });
+  window.addEventListener('load', later);
+  try { loadWallpaperOption(); } catch (e) {}
+  try { loadGlobalWallpaper(); } catch (e) {}
+  window.haThemeBridge = { refresh: function () { lastKey = ''; run(); }, reloadWallpaper: loadGlobalWallpaper };
+})();
+</script>
+<!-- /ha-theme -->
+
+<div id="app"></div>
+
+<script>
+const $ = (s, el=document) => el.querySelector(s);
+const $$ = (s, el=document) => [...el.querySelectorAll(s)];
+const h = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const enc = encodeURIComponent;
+const join = (a, b) => a ? a + '/' + b : b;
+const parentOf = p => p.split('/').slice(0, -1).join('/');
+const baseOf = p => p ? p.split('/').pop() : 'Home';
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('mf.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('mf.' + k, JSON.stringify(v)); } catch (e) {} },
+};
+const state = {
+  tab:'files', path:'', items:[], sel:new Set(), selMode:false, disk:null,
+  q:'', results:null, truncated:false,
+  samba:null, status:null, sambaEnabled:true, ingress:false, version:'',
+  favorites:[], settings:{trash:true, trash_days:30}, trashAvailable:false, trash:null,
+  prefs: Object.assign({sort:'name', dir:1, dot:true}, store.get('prefs', {})),
+};
+
+async function api(url, opts={}) {
+  opts.headers = Object.assign({'X-Requested-With':'mobile-files'}, opts.headers||{});
+  if (opts.json !== undefined) { opts.body = JSON.stringify(opts.json); opts.headers['Content-Type']='application/json'; delete opts.json; }
+  const r = await fetch(url, opts);
+  let d = {}; try { d = await r.json(); } catch(e) {}
+  if (r.status === 401 && !url.includes('/login')) { renderLogin(); throw new Error('Signed out'); }
+  if (!r.ok) { const e = new Error(d.error || ('Error ' + r.status)); e.data = d; e.status = r.status; throw e; }
+  return d;
+}
+function toast(msg, err) {
+  $$('.toast').forEach(t => t.remove());
+  const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 3200);
+}
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { if (e.message !== 'Signed out') toast(e.message, true); } };
+function fmtSize(n){ if(n<1024) return n+' B'; const u=['KB','MB','GB','TB']; let i=-1; do{n/=1024;i++}while(n>=1024&&i<3); return n.toFixed(n<10?1:0)+' '+u[i]; }
+function fmtDate(t, time){ const o = {year:'numeric',month:'short',day:'numeric'}; if (time) Object.assign(o, {hour:'numeric',minute:'2-digit'}); return new Date(t*1000).toLocaleString(undefined, o); }
+
+const EXT = {
+  image: /\.(jpe?g|png|gif|webp|bmp|svg|avif|ico|heic)$/i,
+  video: /\.(mp4|m4v|webm|mov|mkv|ogv)$/i,
+  audio: /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i,
+  pdf: /\.pdf$/i,
+  archive: /\.(zip|tar|tgz|tar\.gz|tar\.bz2|tbz2|tar\.xz|txz)$/i,
+  text: /\.(txt|md|ya?ml|json|js|ts|py|sh|conf|cfg|ini|log|csv|xml|html?|css|toml|env|j2|jinja|sql)$/i,
+};
+const kind = it => it.dir ? 'dir' : Object.keys(EXT).find(k => EXT[k].test(it.name)) || 'file';
+const ICON = {dir:'📁', image:'🖼️', video:'🎬', audio:'🎵', pdf:'📕', archive:'🗜️', text:'📝', file:'📄'};
+
+function modal(html, onMount) {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = '<div>' + html + '</div>';
+  m.addEventListener('click', e => { if (e.target === m) m.remove(); });
+  document.body.appendChild(m); if (onMount) onMount(m);
+  return m;
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = $$('.modal').pop(); if (m) m.remove(); } });
+function prompt2(title, label, value='', ok='OK', type='text') {
+  return new Promise(res => {
+    const m = modal(`<h3>${h(title)}</h3><label class="f">${h(label)}</label><input id="pi" type="${type}" value="${h(value)}" autocapitalize="none"><div class="btns"><button id="c">Cancel</button><button id="o" class="primary">${h(ok)}</button></div>`);
+    const i = $('#pi', m); i.focus();
+    // select the name but not the extension, like desktop file managers
+    const dot = value.lastIndexOf('.'); if (type === 'text' && dot > 0) i.setSelectionRange(0, dot); else i.select();
+    const done = v => { m.remove(); res(v); };
+    $('#c', m).onclick = () => done(null); $('#o', m).onclick = () => done(i.value);
+    i.onkeydown = e => { if (e.key === 'Enter') done(i.value); };
+  });
+}
+function confirm2(title, text, ok='Delete') {
+  return new Promise(res => {
+    const m = modal(`<h3>${h(title)}</h3><p>${h(text)}</p><div class="btns"><button id="c">Cancel</button><button id="o" class="solid-danger">${h(ok)}</button></div>`);
+    $('#c', m).onclick = () => { m.remove(); res(false); }; $('#o', m).onclick = () => { m.remove(); res(true); };
+  });
+}
+function sheet(title, actions) {
+  // actions: [{label, fn, danger, hide}]
+  const list = actions.filter(a => !a.hide);
+  const m = modal(`<h3>${h(title)}</h3><div class="menu">${list.map((a, i) => `<button data-a="${i}" class="${a.danger?'danger':''}">${a.label}</button>`).join('')}</div>`);
+  $$('[data-a]', m).forEach(b => b.onclick = guard(async () => { m.remove(); await list[+b.dataset.a].fn(); }));
+}
+
+/* ---------------------------------------------------------------- login */
+function renderLogin() {
+  $('#app').innerHTML = `<div class="login"><img src="logo.png" alt=""><h1>Mobile Files</h1><p style="color:var(--muted)">Sign in to continue</p>
+  <label class="f">Username</label><input id="u" type="text" value="admin" autocomplete="username" autocapitalize="none">
+  <label class="f">Password</label><input id="p" type="password" autocomplete="current-password">
+  <div class="btns"><button id="go" class="primary" style="width:100%">Sign in</button></div></div>`;
+  const go = guard(async () => {
+    await api('api/login', {method:'POST', json:{username:$('#u').value, password:$('#p').value}});
+    boot();
+  });
+  $('#go').onclick = go; $('#p').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+/* ---------------------------------------------------------------- shell */
+function renderShell() {
+  $('#app').innerHTML = `<header><div class="bar"><h1><img src="icon.png" alt="">Mobile Files<small>v${h(state.version)}</small></h1>${state.ingress ? '' : '<button id="lo">Sign out</button>'}</div>
+  <div class="tabs"><button data-t="files">Files</button>${state.trashAvailable ? '<button data-t="trash">Trash</button>' : ''}${state.sambaEnabled ? '<button data-t="samba">Samba</button>' : ''}${state.terminal ? '<button data-t="terminal">Terminal</button>' : ''}${state.docker ? '<button data-t="settings">Settings</button>' : ''}</div></header>
+  <main id="main"></main>`;
+  if ($('#lo')) $('#lo').onclick = async () => { await api('api/logout', {method:'POST'}); renderLogin(); };
+  $$('.tabs button').forEach(b => b.onclick = () => { state.tab = b.dataset.t; draw(); });
+  draw();
+}
+function draw() {
+  $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === state.tab));
+  if (state.tab === 'files') loadFiles(state.path);
+  else if (state.tab === 'trash') loadTrash();
+  else if (state.tab === 'settings') drawSettings();
+  else if (state.tab === 'terminal') drawTerminal();
+  else loadSamba();
+}
+
+/* ------------------------------------------------------------- terminal */
+function drawTerminal() {
+  $('#main').innerHTML = '<iframe id="term" src="terminal/" title="Terminal" style="width:100%;height:calc(100dvh - 120px);min-height:320px;border:0;border-radius:12px;background:#000"></iframe>';
+}
+
+/* ---------------------------------------------------------------- files */
+const loadFiles = guard(async (path='') => {
+  const d = await api('api/files?path=' + enc(path));
+  state.path = d.path; state.items = d.items; state.disk = d.disk;
+  state.sel.clear(); state.selMode = false; state.q = ''; state.results = null;
+  drawFiles(); window.scrollTo(0, 0);
+});
+const runSearch = guard(async (q) => {
+  state.q = q.trim();
+  if (!state.q) { state.results = null; drawFiles(); return; }
+  const d = await api(`api/search?path=${enc(state.path)}&q=${enc(state.q)}`);
+  state.results = d.items; state.truncated = d.truncated; state.sel.clear(); drawFiles();
+});
+function shownItems() {
+  let list = (state.results || state.items).slice();
+  if (!state.prefs.dot) list = list.filter(i => !i.name.startsWith('.'));
+  const {sort, dir} = state.prefs;
+  const key = {
+    name: i => i.name.toLowerCase(),
+    mtime: i => i.mtime,
+    size: i => i.size,
+    type: i => (kind(i) + ' ' + (i.name.split('.').pop() || '')).toLowerCase(),
+  }[sort] || (i => i.name.toLowerCase());
+  list.sort((a, b) => (b.dir - a.dir) || ((key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * dir) || a.name.localeCompare(b.name));
+  return list;
+}
+function drawFiles() {
+  const items = state.view = shownItems();
+  const parts = state.path ? state.path.split('/') : [];
+  let acc = '', crumbs = `<a data-p="">Home</a>`;
+  parts.forEach(p => { acc = join(acc, p); crumbs += ` / <a data-p="${h(acc)}">${h(p)}</a>`; });
+  const isFav = state.favorites.includes(state.path);
+  const searching = state.results !== null;
+  const rows = items.map((it, i) => {
+    const sel = state.sel.has(it.path);
+    const meta = [it.dir ? 'Folder' : fmtSize(it.size), fmtDate(it.mtime)];
+    if (searching) meta.push('/' + parentOf(it.path));
+    return `<div class="row ${sel?'sel':''}" data-i="${i}">
+    ${state.selMode ? `<input type="checkbox" data-i="${i}" ${sel?'checked':''}>` : ''}
+    <div class="ic">${ICON[kind(it)]}</div>
+    <div class="nm"><b>${h(it.name)}${it.link ? ' ↪' : ''}</b><small>${h(meta.join(' · '))}</small></div>
+    ${state.selMode ? '' : `<button class="more" data-m="${i}" aria-label="More">⋯</button>`}</div>`;
+  }).join('');
+  const favChips = state.favorites.map(f => `<button class="chip ${f === state.path ? 'on' : ''}" data-fav="${h(f)}">★ ${h(baseOf(f))}</button>`).join('');
+  const sel = state.sel.size;
+  $('#main').innerHTML = `
+    <div class="tools"><input id="q" type="search" placeholder="Search in ${h(baseOf(state.path))}… (* wildcards ok)" value="${h(state.q)}" enterkeyhint="search"><button id="sort" aria-label="Sort and view">⇅</button></div>
+    ${favChips ? `<div class="favs">${favChips}</div>` : ''}
+    <div class="crumbs">${searching ? `<span>${items.length}${state.truncated ? '+' : ''} result${items.length===1?'':'s'} for “${h(state.q)}” in /${h(state.path)}</span><span class="sp"></span><button id="qx" class="link" style="font-size:14px;color:var(--accent)">Clear</button>`
+      : `${crumbs}<span class="sp"></span><button id="star" class="${isFav?'on':''}" aria-label="Favorite">${isFav?'★':'☆'}</button>`}</div>
+    <div class="list">${rows || `<div class="empty">${searching ? 'No matches' : 'This folder is empty'}</div>`}</div>
+    <p class="note">${state.disk ? fmtSize(state.disk.free) + ' free of ' + fmtSize(state.disk.total) : ''}${state.selMode ? '' : ' · Long-press to select'}</p>
+    ${state.selMode ? `<div class="selbar"><div class="top"><span>${sel} selected</span><button id="all" class="link">${sel === items.length && sel ? 'None' : 'All'}</button><button id="cl" class="link">Done</button></div>
+      <div class="acts"><button id="s-cp" ${sel?'':'disabled'}><i>⧉</i>Copy</button><button id="s-mv" ${sel?'':'disabled'}><i>➜</i>Move</button><button id="s-zip" ${sel?'':'disabled'}><i>🗜️</i>Zip</button><button id="s-dl" ${sel?'':'disabled'}><i>⬇</i>Download</button><button id="s-del" class="danger" ${sel?'':'disabled'}><i>🗑</i>Delete</button></div></div>`
+      : `<div class="fab"><button id="sm" aria-label="Select">☑</button><button id="new">＋ New</button><button id="up" class="primary">⬆ Upload</button></div>`}
+    <input id="file" type="file" multiple class="hidden"><input id="dir" type="file" webkitdirectory multiple class="hidden">`;
+
+  $$('.crumbs a').forEach(a => a.onclick = () => loadFiles(a.dataset.p));
+  $$('[data-fav]').forEach(b => b.onclick = () => loadFiles(b.dataset.fav));
+  const q = $('#q'); let qt;
+  q.oninput = () => { clearTimeout(qt); qt = setTimeout(() => { if (q.value.trim().length >= 2 || !q.value.trim()) runSearch(q.value); }, 450); };
+  q.onkeydown = e => { if (e.key === 'Enter') { clearTimeout(qt); runSearch(q.value); q.blur(); } };
+  $('#sort').onclick = sortSheet;
+  if ($('#qx')) $('#qx').onclick = () => { state.q = ''; state.results = null; drawFiles(); };
+  if ($('#star')) $('#star').onclick = guard(() => toggleFav(state.path));
+
+  $$('.row').forEach(r => {
+    const it = items[r.dataset.i];
+    let timer, long = false, sx = 0, sy = 0;
+    r.addEventListener('pointerdown', e => {
+      long = false; sx = e.clientX; sy = e.clientY;
+      timer = setTimeout(() => { long = true; if (navigator.vibrate) navigator.vibrate(15); state.selMode = true; state.sel.add(it.path); drawFiles(); }, 500);
+    });
+    const cancel = () => clearTimeout(timer);
+    r.addEventListener('pointerup', cancel); r.addEventListener('pointerleave', cancel); r.addEventListener('pointercancel', cancel);
+    r.addEventListener('pointermove', e => { if (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8) cancel(); });
+    r.addEventListener('contextmenu', e => e.preventDefault());
+    r.onclick = e => {
+      if (long) return;
+      if (e.target.matches('input,.more')) return;
+      if (state.selMode) toggleSel(it.path);
+      else if (it.dir) loadFiles(it.path);
+      else openFile(it);
+    };
+  });
+  $$('.row input').forEach(c => c.onchange = () => toggleSel(items[c.dataset.i].path));
+  $$('.more').forEach(b => b.onclick = () => itemMenu(items[b.dataset.m]));
+  if (state.selMode) {
+    const paths = () => [...state.sel];
+    $('#cl').onclick = () => { state.sel.clear(); state.selMode = false; drawFiles(); };
+    $('#all').onclick = () => { if (state.sel.size === items.length) state.sel.clear(); else items.forEach(i => state.sel.add(i.path)); drawFiles(); };
+    $('#s-del').onclick = guard(() => deleteItems(paths()));
+    $('#s-mv').onclick = guard(() => transfer(paths(), 'move'));
+    $('#s-cp').onclick = guard(() => transfer(paths(), 'copy'));
+    $('#s-dl').onclick = () => downloadMany(paths());
+    $('#s-zip').onclick = guard(() => compress(paths()));
+  } else {
+    $('#sm').onclick = () => { state.selMode = true; drawFiles(); };
+    $('#new').onclick = () => sheet('New', [
+      {label:'📁 New folder', fn: async () => {
+        const n = await prompt2('New folder', 'Folder name', '', 'Create'); if (!n) return;
+        await api('api/mkdir', {method:'POST', json:{path:state.path, name:n}}); loadFiles(state.path);
+      }},
+      {label:'📝 New text file', fn: async () => {
+        const n = await prompt2('New file', 'File name (e.g. notes.txt)', '', 'Create'); if (!n) return;
+        const full = join(state.path, n.trim());
+        await api('api/write', {method:'PUT', json:{path:full, content:'', create:true}});
+        await editFile(full, n.trim());
+      }},
+      {label:'⬆ Upload files', fn: () => $('#file').click()},
+      {label:'📂 Upload a folder', fn: () => $('#dir').click()},
+    ]);
+    $('#up').onclick = () => $('#file').click();
+  }
+  $('#file').onchange = e => upload([...e.target.files]);
+  $('#dir').onchange = e => upload([...e.target.files], true);
+}
+function toggleSel(p) { state.sel.has(p) ? state.sel.delete(p) : state.sel.add(p); drawFiles(); }
+function sortSheet() {
+  const p = state.prefs;
+  const opt = (k, l) => `<label class="chk"><input type="radio" name="s" value="${k}" ${p.sort===k?'checked':''}> ${l}</label>`;
+  const m = modal(`<h3>Sort &amp; view</h3>${opt('name','Name')}${opt('mtime','Date modified')}${opt('size','Size')}${opt('type','Type')}
+    <label class="chk"><input id="desc" type="checkbox" ${p.dir<0?'checked':''}> Reverse order (Z→A, newest, biggest first)</label>
+    <label class="chk"><input id="dot" type="checkbox" ${p.dot?'checked':''}> Show hidden files (names starting with “.”)</label>
+    <div class="btns"><button id="o" class="primary">Done</button></div>`);
+  $('#o', m).onclick = () => {
+    p.sort = ($('input[name=s]:checked', m) || {}).value || 'name';
+    p.dir = $('#desc', m).checked ? -1 : 1; p.dot = $('#dot', m).checked;
+    store.set('prefs', p); m.remove(); drawFiles();
+  };
+}
+async function toggleFav(path) {
+  const f = state.favorites.includes(path) ? state.favorites.filter(x => x !== path) : [...state.favorites, path];
+  const d = await api('api/favorites', {method:'PUT', json:{favorites:f}});
+  state.favorites = d.favorites; toast(f.includes(path) ? 'Added to favorites' : 'Removed from favorites'); drawFiles();
+}
+function itemMenu(it) {
+  const k = kind(it), fav = state.favorites.includes(it.path);
+  sheet(it.name, [
+    {label:'Open', fn: () => it.dir ? loadFiles(it.path) : openFile(it)},
+    {label:'Edit as text', hide: it.dir || ['image','video','audio','pdf','archive'].includes(k), fn: () => openFile(it, true)},
+    {label:'Download', hide: it.dir, fn: () => { location = 'api/download?path=' + enc(it.path); }},
+    {label:'Download as ZIP', hide: !it.dir, fn: () => downloadMany([it.path])},
+    {label:'Show in folder', hide: state.results === null, fn: () => loadFiles(parentOf(it.path))},
+    {label: fav ? '★ Remove from favorites' : '☆ Add to favorites', hide: !it.dir, fn: () => toggleFav(it.path)},
+    {label:'Info', fn: () => showInfo(it)},
+    {label:'Rename', fn: async () => {
+      const n = await prompt2('Rename', 'New name', it.name, 'Rename'); if (!n || n === it.name) return;
+      await api('api/rename', {method:'POST', json:{path:it.path, name:n}}); reload();
+    }},
+    {label:'Duplicate', fn: async () => { await api('api/copy', {method:'POST', json:{paths:[it.path], dest:parentOf(it.path)}}); toast('Duplicated'); reload(); }},
+    {label:'Copy to…', fn: () => transfer([it.path], 'copy')},
+    {label:'Move to…', fn: () => transfer([it.path], 'move')},
+    {label:'Compress to ZIP', hide: k === 'archive', fn: () => compress([it.path])},
+    {label:'Extract here', hide: k !== 'archive', fn: async () => {
+      toast('Extracting…'); const d = await api('api/extract', {method:'POST', json:{path:it.path}}); toast('Extracted to ' + d.name); reload();
+    }},
+    {label:'Select', fn: () => { state.selMode = true; state.sel.add(it.path); drawFiles(); }},
+    {label:'Delete', danger:true, fn: () => deleteItems([it.path])},
+  ]);
+}
+const reload = () => state.results !== null ? runSearch(state.q) : loadFiles(state.path);
+async function showInfo(it) {
+  const m = modal(`<h3>${h(it.name)}</h3><div id="iv" class="kv"><span>Loading…</span><span></span></div><div class="btns"><button id="o" class="primary">Close</button></div>`);
+  $('#o', m).onclick = () => m.remove();
+  try {
+    const d = await api('api/info?path=' + enc(it.path));
+    const rows = [['Location', d.full], ['Type', d.dir ? 'Folder' : (it.name.split('.').pop() || '').toUpperCase() + ' file'],
+      ['Size', fmtSize(d.size) + (d.dir ? ` (${d.files} files, ${d.dirs} folders${d.partial ? ', still counting…' : ''})` : '')],
+      ['Modified', fmtDate(d.mtime, true)], ['Permissions', d.mode], ['Owner', `uid ${d.uid} / gid ${d.gid}`]];
+    if (d.link) rows.push(['Links to', d.link]);
+    $('#iv', m).innerHTML = rows.map(([k, v]) => `<span>${h(k)}</span><span>${h(v)}</span>`).join('');
+  } catch (e) { $('#iv', m).innerHTML = `<span>Error</span><span>${h(e.message)}</span>`; }
+}
+async function openFile(it, forceText) {
+  const k = kind(it);
+  if (!forceText && ['image','video','audio','pdf'].includes(k)) return viewer(it);
+  if (!forceText && k === 'archive') return itemMenu(it);
+  try { await editFile(it.path, it.name); }
+  catch (e) {
+    if (/Binary|too large/.test(e.message)) sheet(it.name, [
+      {label:'Open in browser', fn: () => window.open('api/download?inline=1&path=' + enc(it.path))},
+      {label:'Download', fn: () => { location = 'api/download?path=' + enc(it.path); }},
+    ]);
+    else toast(e.message, true);
+  }
+}
+function viewer(start) {
+  const media = state.view.filter(i => ['image','video'].includes(kind(i)));
+  let idx = media.indexOf(start);
+  const ov = document.createElement('div'); ov.className = 'viewer';
+  ov.innerHTML = `<div class="edbar"><b id="v-n"></b><span><button id="v-d">⬇</button><button id="v-i">ⓘ</button><button id="v-c">✕</button></span></div><div class="stage" id="v-s"></div>`;
+  document.body.appendChild(ov);
+  let cur = start;
+  const show = (it) => {
+    cur = it; const src = 'api/download?inline=1&path=' + enc(it.path), k = kind(it);
+    $('#v-n', ov).textContent = it.name + (idx >= 0 && media.length > 1 ? `  (${idx + 1}/${media.length})` : '');
+    const nav = idx >= 0 && media.length > 1 ? '<button class="nav l" id="v-p">‹</button><button class="nav r" id="v-x">›</button>' : '';
+    $('#v-s', ov).innerHTML = (k === 'image' ? `<img src="${src}" alt="">` : k === 'video' ? `<video src="${src}" controls autoplay playsinline></video>`
+      : k === 'audio' ? `<audio src="${src}" controls autoplay></audio>` : `<iframe src="${src}"></iframe>`) + nav;
+    if (nav) { $('#v-p', ov).onclick = () => step(-1); $('#v-x', ov).onclick = () => step(1); }
+  };
+  const step = d => { if (idx < 0) return; idx = (idx + d + media.length) % media.length; show(media[idx]); };
+  let tx = null;
+  $('#v-s', ov).addEventListener('touchstart', e => { tx = e.touches[0].clientX; }, {passive:true});
+  $('#v-s', ov).addEventListener('touchend', e => { if (tx === null) return; const dx = e.changedTouches[0].clientX - tx; tx = null; if (Math.abs(dx) > 60) step(dx < 0 ? 1 : -1); });
+  const key = e => { if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else if (e.key === 'Escape') close(); };
+  const close = () => { document.removeEventListener('keydown', key); ov.remove(); };
+  document.addEventListener('keydown', key);
+  $('#v-c', ov).onclick = close;
+  $('#v-d', ov).onclick = () => { location = 'api/download?path=' + enc(cur.path); };
+  $('#v-i', ov).onclick = () => showInfo(cur);
+  show(start);
+}
+async function editFile(full, name) {
+  const d = await api('api/read?path=' + enc(full));
+  let mtime = d.mtime;
+  const ov = document.createElement('div'); ov.className = 'editor';
+  ov.innerHTML = `<div class="edbar"><b id="e-n">${h(name)}</b><span>${state.ai ? '<button id="e-ai" title="AI help">&#10024;</button>' : ''}<button id="e-w">Wrap</button><button id="e-c">Close</button><button id="e-s" class="primary">Save</button></span></div><textarea id="e-t" spellcheck="false" autocapitalize="none" autocomplete="off" autocorrect="off" wrap="off"></textarea>`;
+  document.body.appendChild(ov);
+  const t = $('#e-t', ov); t.value = d.content; let dirty = false;
+  const wrap = store.get('wrap', false); t.classList.toggle('wrap', wrap); t.wrap = wrap ? 'soft' : 'off';
+  const mark = v => { dirty = v; $('#e-n', ov).textContent = (v ? '● ' : '') + name; };
+  t.oninput = () => mark(true);
+  const save = guard(async (force) => {
+    try {
+      const r = await api('api/write', {method:'PUT', json:{path:full, content:t.value, mtime, force:!!force}});
+      mtime = r.mtime; mark(false); toast('Saved');
+    } catch (e) {
+      if (e.data && e.data.conflict) { if (await confirm2('File changed', 'Someone else changed this file since you opened it. Overwrite their changes?', 'Overwrite')) await save(true); }
+      else throw e;
+    }
+  });
+  t.onkeydown = e => {
+    if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+  };
+  $('#e-w', ov).onclick = () => { const w = !t.classList.contains('wrap'); t.classList.toggle('wrap', w); t.wrap = w ? 'soft' : 'off'; store.set('wrap', w); };
+  $('#e-s', ov).onclick = () => save();
+  if ($('#e-ai', ov)) $('#e-ai', ov).onclick = () => aiPanel(full, t, mark);
+  $('#e-c', ov).onclick = async () => {
+    if (dirty && !await confirm2('Discard changes?', 'You have unsaved changes.', 'Discard')) return;
+    ov.remove(); reload();
+  };
+}
+function aiPanel(full, t, mark) {
+  const m = modal(`<h3>&#10024; AI help</h3>
+    <div class="aichips"><button data-a="explain">Explain it</button><button data-a="check">Find mistakes</button><button data-a="edit">Change it</button><button data-a="ask">Ask</button></div>
+    <textarea id="aiq" rows="3" placeholder="What should it change or answer? e.g. add a 10 minute delay before the light turns off" style="width:100%;margin-top:8px" hidden></textarea>
+    <div id="aim" class="aimsg"></div><pre id="aio" class="aiout" hidden></pre>
+    <div class="btns"><button id="c">Close</button><button id="go" class="primary" hidden>Go</button><button id="use" class="primary" hidden>Put it in the editor</button></div>`);
+  let action = '';
+  const run = async () => {
+    $('#aim', m).textContent = 'Thinking…'; $('#aio', m).hidden = true; $('#use', m).hidden = true;
+    try {
+      const r = await api('api/ai', {method: 'POST', json: {action, path: full, content: t.value, ask: $('#aiq', m).value}});
+      $('#aim', m).textContent = action === 'edit' ? 'Here is the changed file. Check it, then put it in the editor (nothing is saved until you tap Save).' : '';
+      $('#aio', m).textContent = r.text; $('#aio', m).hidden = false; $('#use', m).hidden = action !== 'edit';
+    } catch (e) { $('#aim', m).textContent = e.message; }
+  };
+  m.querySelectorAll('.aichips button').forEach(b => b.onclick = () => {
+    action = b.dataset.a; m.querySelectorAll('.aichips button').forEach(x => x.classList.toggle('primary', x === b));
+    const needs = action === 'edit' || action === 'ask';
+    $('#aiq', m).hidden = !needs; $('#go', m).hidden = !needs;
+    if (needs) $('#aiq', m).focus(); else run();
+  });
+  $('#go', m).onclick = run;
+  $('#c', m).onclick = () => m.remove();
+  $('#use', m).onclick = () => { t.value = $('#aio', m).textContent; mark(true); m.remove(); toast('Changed. Tap Save to keep it.'); };
+}
+async function deleteItems(paths) {
+  const n = paths.length, what = n === 1 ? `"${baseOf(paths[0])}"` : `${n} items`;
+  let permanent = false;
+  if (state.settings.trash && state.trashAvailable) {
+    const choice = await new Promise(res => {
+      const m = modal(`<h3>Delete ${h(what)}?</h3><p style="color:var(--muted)">It goes to Trash, where you can restore it${state.settings.trash_days ? ` for ${state.settings.trash_days} days` : ''}.</p>
+        <div class="btns"><button id="c">Cancel</button><button id="f" class="danger">Delete forever</button><button id="o" class="solid-danger">Move to Trash</button></div>`);
+      $('#c', m).onclick = () => { m.remove(); res(null); };
+      $('#f', m).onclick = () => { m.remove(); res('forever'); };
+      $('#o', m).onclick = () => { m.remove(); res('trash'); };
+    });
+    if (!choice) return;
+    if (choice === 'forever' && !await confirm2('Delete forever', `Permanently delete ${what}? This cannot be undone.`)) return;
+    permanent = choice === 'forever';
+  } else if (!await confirm2('Delete', `Delete ${what}? This cannot be undone.`)) return;
+  const d = await api('api/delete', {method:'POST', json:{paths, permanent}});
+  state.favorites = state.favorites.filter(f => !paths.some(p => f === p || f.startsWith(p + '/')));
+  toast(d.trashed ? 'Moved to Trash' : 'Deleted'); reload();
+}
+function downloadMany(paths) {
+  if (paths.length === 1) {
+    const it = (state.view || []).find(i => i.path === paths[0]);
+    if (it && !it.dir) { location = 'api/download?path=' + enc(it.path); return; }
+  }
+  toast('Preparing ZIP…');
+  location = 'api/zip?' + paths.map(p => 'paths=' + enc(p)).join('&');
+}
+async function compress(paths) {
+  const def = paths.length === 1 ? baseOf(paths[0]) : 'Archive';
+  const n = await prompt2('Compress to ZIP', 'Archive name', def + '.zip', 'Compress'); if (!n) return;
+  toast('Compressing…');
+  const d = await api('api/compress', {method:'POST', json:{paths, name:n}});
+  toast('Created ' + d.name); state.selMode = false; reload();
+}
+async function transfer(paths, mode) {
+  let cur = state.path;
+  const verb = mode === 'copy' ? 'Copy' : 'Move';
+  const dest = await new Promise(res => {
+    const m = modal(`<h3>${verb} ${paths.length === 1 ? h(baseOf(paths[0])) : paths.length + ' items'} to…</h3><div id="pk"></div>
+      <div class="btns"><button id="nf" style="margin-right:auto">＋ Folder</button><button id="c">Cancel</button><button id="o" class="primary">${verb} here</button></div>`);
+    const show = guard(async () => {
+      const d = await api('api/files?path=' + enc(cur));
+      const dirs = d.items.filter(i => i.dir && !paths.includes(i.path));
+      const favs = state.favorites.filter(f => f !== cur).map(f => `<button class="chip" data-go="${h(f)}">★ ${h(baseOf(f))}</button>`).join('');
+      $('#pk', m).innerHTML = (favs ? `<div class="favs">${favs}<button class="chip" data-go="">⌂ Home</button></div>` : '') +
+        `<p style="color:var(--muted);margin:4px 0 8px">/${h(cur)}</p><div class="list" style="max-height:45vh;overflow:auto">` +
+        (cur ? '<div class="row" data-up="1"><div class="ic">⬆</div><div class="nm"><b>..</b></div></div>' : '') +
+        (dirs.map(i => `<div class="row" data-n="${h(i.path)}"><div class="ic">📁</div><div class="nm"><b>${h(i.name)}</b></div></div>`).join('') || (cur ? '' : '<div class="empty">No folders</div>')) + '</div>';
+      $$('#pk .row', m).forEach(r => r.onclick = () => { cur = r.dataset.up ? parentOf(cur) : r.dataset.n; show(); });
+      $$('#pk [data-go]', m).forEach(b => b.onclick = () => { cur = b.dataset.go; show(); });
+    });
+    show();
+    $('#nf', m).onclick = guard(async () => {
+      const n = await prompt2('New folder', 'Folder name', '', 'Create'); if (!n) return;
+      await api('api/mkdir', {method:'POST', json:{path:cur, name:n}}); cur = join(cur, n.trim()); show();
+    });
+    $('#c', m).onclick = () => { m.remove(); res(null); };
+    $('#o', m).onclick = () => { m.remove(); res(cur); };
+  });
+  if (dest === null) return;
+  await api('api/' + mode, {method:'POST', json:{paths, dest}});
+  toast(mode === 'copy' ? 'Copied' : 'Moved'); state.selMode = false; reload();
+}
+function upload(files, keepFolders) {
+  if (!files.length) return;
+  const fd = new FormData();
+  files.forEach(f => fd.append('files', f, keepFolders && f.webkitRelativePath ? f.webkitRelativePath : f.name));
+  const total = files.reduce((a, f) => a + f.size, 0);
+  const x = new XMLHttpRequest();
+  x.open('POST', 'api/upload?path=' + enc(state.path));
+  x.setRequestHeader('X-Requested-With', 'mobile-files');
+  const p = document.createElement('div'); p.className = 'prog';
+  p.innerHTML = `<div class="t"><span>Uploading ${files.length} file${files.length>1?'s':''} (${fmtSize(total)})</span><span id="pp">0%</span><button class="link" id="px" style="padding:0">Cancel</button></div><div class="b"><i></i></div>`;
+  document.body.appendChild(p);
+  $('#px', p).onclick = () => x.abort();
+  x.upload.onprogress = e => { if (e.lengthComputable) { const v = e.loaded / e.total * 100; $('.b i', p).style.width = v + '%'; $('#pp', p).textContent = Math.round(v) + '%'; } };
+  x.onload = () => { p.remove(); let d = {}; try { d = JSON.parse(x.responseText); } catch (e) {}
+    x.status < 300 ? (toast('Uploaded ' + (d.saved || files).length + ' file(s)'), loadFiles(state.path)) : toast(d.error || 'Upload failed', true); };
+  x.onerror = () => { p.remove(); toast('Upload failed', true); };
+  x.onabort = () => { p.remove(); toast('Upload cancelled'); };
+  x.send(fd);
+}
+// drag & drop upload on desktop
+let dragN = 0;
+document.addEventListener('dragenter', e => { if (state.tab !== 'files' || !e.dataTransfer.types.includes('Files')) return; e.preventDefault(); if (dragN++ === 0) { const d = document.createElement('div'); d.className = 'drop'; d.id = 'drop'; d.textContent = 'Drop to upload to /' + state.path; document.body.appendChild(d); } });
+document.addEventListener('dragover', e => { if (state.tab === 'files') e.preventDefault(); });
+document.addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; const d = $('#drop'); if (d) d.remove(); } });
+document.addEventListener('drop', e => { e.preventDefault(); dragN = 0; const d = $('#drop'); if (d) d.remove(); if (state.tab === 'files' && e.dataTransfer.files.length) upload([...e.dataTransfer.files]); });
+
+/* ---------------------------------------------------------------- trash */
+const loadTrash = guard(async () => { state.trash = await api('api/trash'); drawTrash(); });
+function drawTrash() {
+  const t = state.trash;
+  const rows = t.items.map((it, i) => `<div class="row"><div class="ic">${ICON[kind(it)]}</div>
+    <div class="nm"><b>${h(it.name)}</b><small>${h('from /' + it.orig.replace(/^\//, ''))}</small><small>${h(fmtDate(it.deleted, true) + ' · ' + fmtSize(it.size) + (it.source === 'samba' ? ' · via Samba' : ''))}</small></div>
+    <button class="act" data-r="${i}">Restore</button><button class="act danger" data-x="${i}" aria-label="Delete forever">✕</button></div>`).join('');
+  const total = t.items.reduce((a, i) => a + i.size, 0);
+  $('#main').innerHTML = `
+  <div class="card"><h2>Trash</h2><p>Deleted items from the web UI${state.sambaEnabled ? ' and Samba' : ''} land here.</p>
+    <label class="chk"><input id="t-on" type="checkbox" ${t.enabled?'checked':''}><span>Use Trash<small>Off = deletes are permanent</small></span></label>
+    <label class="f">Auto-empty items older than (days, 0 = never)</label><input id="t-days" type="number" min="0" max="3650" value="${t.days}">
+    <div class="btns"><button id="t-save" class="primary">Save</button></div></div>
+  <div style="display:flex;align-items:center;gap:8px;margin:18px 4px 8px"><h2 style="margin:0;font-size:16px;flex:1">${t.items.length} item${t.items.length===1?'':'s'} · ${fmtSize(total)}</h2>
+    ${t.items.length ? '<button id="t-all" class="act">Restore all</button><button id="t-empty" class="act danger">Empty</button>' : ''}</div>
+  <div class="list">${rows || '<div class="empty">Trash is empty</div>'}</div>`;
+  $('#t-save').onclick = guard(async () => {
+    const d = await api('api/settings', {method:'PUT', json:{trash:$('#t-on').checked, trash_days:+$('#t-days').value || 0}});
+    state.settings = d.settings; toast('Saved'); loadTrash();
+  });
+  $$('[data-r]').forEach(b => b.onclick = guard(async () => {
+    const d = await api('api/trash/restore', {method:'POST', json:{ids:[t.items[+b.dataset.r].id]}}); toast('Restored to /' + d.restored[0]); loadTrash();
+  }));
+  $$('[data-x]').forEach(b => b.onclick = guard(async () => {
+    const it = t.items[+b.dataset.x];
+    if (!await confirm2('Delete forever', `Permanently delete "${it.name}"?`)) return;
+    await api('api/trash/purge', {method:'POST', json:{ids:[it.id]}}); loadTrash();
+  }));
+  if ($('#t-empty')) $('#t-empty').onclick = guard(async () => {
+    if (!await confirm2('Empty Trash', `Permanently delete ${t.items.length} items (${fmtSize(total)})?`, 'Empty')) return;
+    await api('api/trash/purge', {method:'POST', json:{all:true}}); toast('Trash emptied'); loadTrash();
+  });
+  if ($('#t-all')) $('#t-all').onclick = guard(async () => {
+    await api('api/trash/restore', {method:'POST', json:{ids:t.items.map(i => i.id)}}); toast('Restored ' + t.items.length + ' items'); loadTrash();
+  });
+}
+
+/* ---------------------------------------------------------------- samba */
+const loadSamba = guard(async () => {
+  const [d, s] = await Promise.all([api('api/samba'), api('api/samba/status')]);
+  state.samba = {global: d.global_, shares: d.shares, users: d.users, data_dir: d.data_dir, trash: d.trash}; state.status = s;
+  drawSamba();
+});
+function copyText(txt) {
+  const fallback = () => { const i = document.createElement('textarea'); i.value = txt; document.body.appendChild(i); i.select(); try { document.execCommand('copy'); } catch (e) {} i.remove(); };
+  (navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(txt).catch(fallback) : Promise.resolve(fallback())).then(() => toast('Copied'));
+}
+function drawSamba() {
+  const {global: g, shares, users} = state.samba, host = location.hostname;
+  const addrs = shares.map(s => [`smb://${host}/${s.name}`, `\\\\${host}\\${s.name}`]);
+  const shareCards = shares.map((s, i) => `<div class="card" data-s="${i}">
+    <h2>${h(s.name)}</h2><p>${h(s.path)}${s.comment ? ' · ' + h(s.comment) : ''}</p>
+    <div>${s.read_only ? '<span class="pill">Read-only</span>' : '<span class="pill">Read/write</span>'}
+    ${s.guest_ok ? '<span class="pill">Guest</span>' : ''}${s.browseable ? '' : '<span class="pill">Hidden</span>'}
+    ${s.valid_users.length ? '<span class="pill">Users: ' + h(s.valid_users.join(', ')) + '</span>' : '<span class="pill">All users</span>'}</div>
+    <div class="addr-row"><code class="addr">${h(addrs[i][0])}</code><button class="act" data-cp="${h(addrs[i][0])}">Copy</button></div>
+    <div class="addr-row"><code class="addr">${h(addrs[i][1])}</code><button class="act" data-cp="${h(addrs[i][1])}">Copy</button></div>
+    <div class="btns" style="justify-content:flex-start"><button data-edit="${i}">Edit</button><button data-open="${i}">Browse</button><button data-rm="${i}" class="danger">Remove</button></div></div>`).join('');
+  const userRows = users.map(u => `<div class="row"><div class="ic">👤</div><div class="nm"><b>${h(u)}</b></div>
+    <button class="act" data-pw="${h(u)}">Password</button><button class="act danger" data-du="${h(u)}">✕</button></div>`).join('');
+  $('#main').innerHTML = `
+  <div class="card"><h2><span class="dot ${state.status.running ? 'ok' : ''}"></span>Samba ${state.status.running ? 'running' : 'stopped'}</h2>
+    <p>iPhone/iPad: Files → ⋯ → Connect to Server. Mac: Finder → ⌘K. Windows: paste the \\\\ address in File Explorer.</p>
+    <details><summary style="color:var(--muted);cursor:pointer">Active connections</summary><pre>${h(state.status.connections || 'None')}</pre></details></div>
+  <div class="card"><h2>Server</h2>
+    <label class="f">Workgroup</label><input id="g-wg" type="text" value="${h(g.workgroup)}">
+    <label class="f">Server description</label><input id="g-ss" type="text" value="${h(g.server_string)}">
+    <label class="f">Minimum protocol</label><select id="g-mp">${['SMB2','SMB3','NT1'].map(v => `<option ${g.min_protocol===v?'selected':''}>${v}</option>`).join('')}</select>
+    <label class="chk"><input id="g-gm" type="checkbox" ${g.guest_map ? 'checked' : ''}><span>Allow guest access<small>Unknown users map to guest on guest shares</small></span></label>
+    <label class="chk"><input id="g-rc" type="checkbox" ${g.recycle ? 'checked' : ''} ${state.samba.trash ? '' : 'disabled'}><span>Recycle bin<small>${state.samba.trash ? 'Files deleted over Samba go to Trash' : 'Turn on Trash first'}</small></span></label>
+    <label class="chk"><input id="g-ap" type="checkbox" ${g.apple ? 'checked' : ''}><span>macOS / iOS optimizations<small>Faster Finder &amp; Files app, keeps Mac metadata. Needs a filesystem with xattr support.</small></span></label>
+    <div class="btns"><button id="g-save" class="primary">Save &amp; apply</button></div></div>
+  <h2 class="sec">Shares</h2>${shareCards || '<div class="empty">No shares</div>'}
+  <button id="s-add" style="width:100%;margin-bottom:18px">＋ Add share</button>
+  <h2 class="sec" style="margin-top:6px">Samba users</h2>
+  <div class="list">${userRows || '<div class="empty">No users yet. Add one to restrict shares.</div>'}</div>
+  <button id="u-add" style="width:100%;margin-top:10px">＋ Add user</button>`;
+  $('#g-save').onclick = guard(async () => {
+    state.samba.global = {workgroup:$('#g-wg').value, server_string:$('#g-ss').value, min_protocol:$('#g-mp').value,
+      guest_map:$('#g-gm').checked, recycle:$('#g-rc').checked, apple:$('#g-ap').checked};
+    await saveSamba('Samba settings applied');
+  });
+  $$('[data-cp]').forEach(b => b.onclick = () => copyText(b.dataset.cp));
+  $('#s-add').onclick = () => shareDialog(null);
+  $$('[data-edit]').forEach(b => b.onclick = () => shareDialog(+b.dataset.edit));
+  $$('[data-open]').forEach(b => b.onclick = () => {
+    const p = shares[+b.dataset.open].path, root = state.samba.data_dir.replace(/\/$/, '');
+    state.tab = 'files'; state.path = p.startsWith(root) ? p.slice(root.length).replace(/^\//, '') : ''; draw();
+  });
+  $$('[data-rm]').forEach(b => b.onclick = guard(async () => {
+    const s = shares[+b.dataset.rm];
+    if (!await confirm2('Remove share', `Stop sharing "${s.name}"? Files are not deleted.`, 'Remove')) return;
+    shares.splice(+b.dataset.rm, 1); await saveSamba('Share removed');
+  }));
+  $('#u-add').onclick = guard(async () => {
+    const n = await prompt2('New Samba user', 'Username (lowercase)', '', 'Next'); if (!n) return;
+    const p = await prompt2('Password', 'At least 6 characters', '', 'Create', 'password'); if (!p) return;
+    await api('api/samba/users', {method:'POST', json:{name:n, password:p}}); toast('User created'); loadSamba();
+  });
+  $$('[data-pw]').forEach(b => b.onclick = guard(async () => {
+    const p = await prompt2('New password for ' + b.dataset.pw, 'At least 6 characters', '', 'Change', 'password'); if (!p) return;
+    await api(`api/samba/users/${enc(b.dataset.pw)}/password`, {method:'POST', json:{password:p}}); toast('Password changed');
+  }));
+  $$('[data-du]').forEach(b => b.onclick = guard(async () => {
+    if (!await confirm2('Delete user', `Delete Samba user "${b.dataset.du}"?`)) return;
+    await api('api/samba/users/' + enc(b.dataset.du), {method:'DELETE'}); loadSamba();
+  }));
+}
+async function saveSamba(msg) {
+  const s = state.samba;
+  await api('api/samba', {method:'PUT', json:{global:s.global, shares:s.shares}});
+  toast(msg); loadSamba();
+}
+function shareDialog(idx) {
+  const s = idx === null ? {name:'', path:state.samba.data_dir, comment:'', read_only:false, guest_ok:false, browseable:true, valid_users:[], write_list:[]}
+    : JSON.parse(JSON.stringify(state.samba.shares[idx]));
+  const users = state.samba.users;
+  const pills = (key) => users.length ? users.map(u => `<span class="pill ${s[key].includes(u)?'on':''}" data-k="${key}" data-u="${h(u)}">${h(u)}</span>`).join('') : '<small style="color:var(--muted)">No users defined</small>';
+  const m = modal(`<h3>${idx === null ? 'Add share' : 'Edit share'}</h3>
+    <label class="f">Share name</label><input id="sn" type="text" value="${h(s.name)}" autocapitalize="none">
+    <label class="f">Folder (inside ${h(state.samba.data_dir)})</label><input id="sp" type="text" value="${h(s.path)}">
+    <label class="f">Comment</label><input id="sc" type="text" value="${h(s.comment)}">
+    <label class="chk"><input id="sro" type="checkbox" ${s.read_only?'checked':''}> Read-only</label>
+    <label class="chk"><input id="sg" type="checkbox" ${s.guest_ok?'checked':''}> Allow guest (no password)</label>
+    <label class="chk"><input id="sb" type="checkbox" ${s.browseable?'checked':''}> Visible in network browse</label>
+    <label class="f">Allowed users (none selected = any valid user)</label><div>${pills('valid_users')}</div>
+    <label class="f">Users with write access (for read-only shares)</label><div>${pills('write_list')}</div>
+    <div class="btns"><button id="c">Cancel</button><button id="o" class="primary">Save</button></div>`);
+  $$('.pill', m).forEach(p => p.onclick = () => {
+    const arr = s[p.dataset.k], u = p.dataset.u, i = arr.indexOf(u);
+    i < 0 ? arr.push(u) : arr.splice(i, 1); p.classList.toggle('on');
+  });
+  $('#c', m).onclick = () => m.remove();
+  $('#o', m).onclick = guard(async () => {
+    const ns = {name:$('#sn', m).value.trim(), path:$('#sp', m).value.trim(), comment:$('#sc', m).value,
+      read_only:$('#sro', m).checked, guest_ok:$('#sg', m).checked, browseable:$('#sb', m).checked,
+      valid_users:s.valid_users, write_list:s.write_list};
+    const backup = state.samba.shares.slice();
+    if (idx === null) state.samba.shares.push(ns); else state.samba.shares[idx] = ns;
+    try { await saveSamba('Share saved'); m.remove(); }
+    catch (e) { state.samba.shares = backup; throw e; }
+  });
+}
+
+/* ------------------------------------------------- settings (Docker only) */
+function drawSettings() {
+  const d = state.docker, lines = a => (a || []).join('\n');
+  $('#main').innerHTML = `
+  <div class="card"><h2>Hide from the web UI</h2>
+    <p>One per line. Hidden <b>and</b> blocked here. A name like <code>*.db</code> or <code>.cache</code> matches anywhere; a path like <code>/private</code> matches that folder.</p>
+    <textarea id="s-web" class="setlist" rows="5" placeholder="*.db&#10;/private">${h(lines(d.hide_from_web))}</textarea></div>
+  <div class="card"><h2>Hide from Samba</h2>
+    <p>One per line. Names only, hidden in Samba listings (still reachable if typed).</p>
+    <textarea id="s-smb" class="setlist" rows="5" placeholder=".cache&#10;*.db">${h(lines(d.hide_from_samba))}</textarea></div>
+  <div class="card"><h2>Trash</h2>
+    <label class="f">Trash folder (full path, empty = no Trash, deletes are permanent)</label>
+    <input id="s-trash" type="text" value="${h(d.trash_path)}" placeholder="/data/.mobile_files_trash"></div>
+  <div class="card"><h2>Samba</h2>
+    <label class="chk"><input id="s-samba" type="checkbox" ${d.samba_enabled ? 'checked' : ''}><span>Run the Samba file share<small>${d.samba_enabled === d.samba_running ? 'Takes effect after the container restarts' : '<b>Restart the container</b> to apply this'}</small></span></label></div>
+  <div class="btns"><button id="s-save" class="primary">Save settings</button></div>
+  <p style="color:var(--muted);font-size:12px;margin:14px 4px">Saved in <code>/config/config.json</code>. The Docker environment variables only set these on the first start.</p>`;
+  $('#s-save').onclick = guard(async () => {
+    const split = v => v.split('\n').map(x => x.trim()).filter(Boolean);
+    const r = await api('api/settings', {method:'PUT', json:{hide_from_web:split($('#s-web').value), hide_from_samba:split($('#s-smb').value),
+      trash_path:$('#s-trash').value.trim(), samba_enabled:$('#s-samba').checked}});
+    const hadTrash = state.trashAvailable;
+    Object.assign(state, {docker:r.docker, settings:r.settings, trashAvailable:!!r.trash_available});
+    toast('Settings saved');
+    if (hadTrash !== state.trashAvailable) renderShell(); else drawSettings();
+  });
+}
+
+/* ----------------------------------------------------------------- boot */
+async function boot() {
+  const me = await fetch('api/me').then(r => r.json());
+  if (!me.auth) return renderLogin();
+  Object.assign(state, {sambaEnabled: me.samba, ingress: me.ingress, version: me.version,
+    favorites: me.favorites || [], settings: me.settings || state.settings, trashAvailable: !!me.trash_available,
+    docker: me.docker || null, ai: !!me.ai, terminal: !!me.terminal});
+  renderShell();
+}
+boot();
+</script>
+</body>
+</html>

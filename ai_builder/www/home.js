@@ -1,5 +1,6 @@
 /* Home Assistant Hub home page: tiles that open each part, with pictures you can change and links you can add. */
-const SECTIONS = [["ai", "AI Builder"], ["health", "Health & manager"], ["location", "Location"], ["links", "My links"]];
+const SECTIONS = [["ai", "AI Builder"], ["health", "Health & manager"], ["location", "Location"], ["files", "Files & Samba"], ["links", "My links"]];
+let APPS = {ai: true, health: true, location: true, files: true};
 const BUILTIN = [
   ["ai", "builder", "Automations & more", "🛠", "#5b6cff", "app#builder"], ["ai", "editor", "Editor", "✏️", "#7a5bff", "app#editor"],
   ["ai", "dashboards", "Dashboards", "🖥", "#2fa4ff", "app#dashboards"], ["ai", "cards", "Cards", "🃏", "#e0558a", "app#cards"],
@@ -9,6 +10,7 @@ const BUILTIN = [
   ["ai", "opts", "Add-on options", "🔧", "#8a8fb5", "options?g=ai"], ["ai", "sources", "Data sources", "🧬", "#7a8cff", "app#sources"], ["ai", "factsettings", "Facts settings", "🎛", "#c9a227", "app#factsettings"],
   ["health", "health", "Health", "❤️", "#ff4d6d", "app#health"], ["health", "recorder", "Recorder", "🗄", "#ffb703", "app#recorder"],
   ["health", "addons", "Add-ons", "🧩", "#2ec4b6", "app#addons"], ["health", "logs", "Logs", "📜", "#8a8fb5", "app#logs"], ["health", "hopts", "Health options", "🔧", "#8a8fb5", "options?g=health"],
+  ["files", "mfiles", "File manager", "📂", "#4cc9f0", "app#mfiles"], ["files", "mterm", "Terminal", "⌨️", "#2b2d42", "app#mterm"], ["files", "fopts", "Files, Samba & SSH options", "🔧", "#8a8fb5", "options?g=files"],
   ["location", "zones", "Zones", "📍", "#ef476f", "app#zones"], ["location", "lopts", "Location options", "🔧", "#8a8fb5", "options?g=location"],
 ];
 const $ = id => document.getElementById(id);
@@ -68,6 +70,7 @@ function render() {
   const root = $("root"); root.replaceChildren();
   const tiles = allTiles();
   SECTIONS.forEach(([sec, label]) => {
+    if (APPS[sec] === false) return;
     let list = ordered(sec, tiles.filter(t => t.section === sec));
     const shown = list.filter(t => edit || showHidden || !T.hidden.includes(t.id));
     if (!shown.length && !(edit && sec === "links")) return;
@@ -158,4 +161,15 @@ $("imp").onclick = async () => {
   const r = await api("api/home/import", {});
   say(r.message || r.error || "Nothing happened", !r.ok);
 };
-(async () => { const r = await api("api/home/tiles"); if (r && r.custom) T = Object.assign(T, r); render(); })();
+$("impmf").onclick = async () => {
+  say("Looking for the old Mobile Files & Samba add-on…");
+  const r = await api("api/home/mf/import", {});
+  say(r.message || r.error || "Nothing happened", !r.ok);
+  if (r.ok && r.restart && confirm("Restart the add-on now so the copied settings take effect?")) api("api/opt/restart", {});
+};
+(async () => {
+  const [r, a] = await Promise.all([api("api/home/tiles"), api("api/home/apps")]);
+  if (r && r.custom) T = Object.assign(T, r);
+  if (a && a.apps) APPS = a.apps;
+  render();
+})();

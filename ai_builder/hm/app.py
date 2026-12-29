@@ -529,7 +529,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 </head><body>
 <!-- ha-theme v1.3.0: copied from .shared/ha-theme.js, edit it there -->
 <script>
-window.__hbAddon = "pi_health_monitor";
+window.__hbAddon = "ai_builder";
 /* HA Theme Bridge v1.3.0
  * Makes an add-on web UI follow the active Home Assistant theme (colors, dark/light,
  * dashboard wallpaper, glass blur, card corners and shadows) and updates live when

@@ -89,3 +89,66 @@ network:
   default_radius:
     name: Default zone radius (meters)
     description: Starting radius for new zones made on the Zones page.
+  app_ai_builder:
+    name: App - AI Builder
+    description: Automations, dashboards, cards, announcements, facts and the other AI Builder pages. Off hides them and stops speech time.
+  app_manager:
+    name: App - Health & manager
+    description: Health, Recorder, Add-ons and Logs. Off stops the manager part.
+  app_location:
+    name: App - Location (Zones)
+    description: Creating and managing Home Assistant zones.
+  app_files:
+    name: App - Files, Samba and terminal
+    description: The phone file manager, Samba sharing, the web terminal and SSH (the old Mobile Files & Samba add-on).
+  admin_user:
+    name: Files - admin user
+    description: Name for signing in to the file manager from outside Home Assistant (inside Home Assistant you are already signed in).
+  admin_password:
+    name: Files - admin password
+    description: Password for that sign-in.
+  root_path:
+    name: Files - root folder
+    description: The folder the file manager starts in. / means everything the add-on can see.
+  hide_from_web:
+    name: Files - hide from the file manager
+    description: File and folder names to hide in the web file manager.
+  hide_from_samba:
+    name: Files - hide from Samba
+    description: File and folder names to hide from Samba clients.
+  trash_path:
+    name: Files - trash folder
+    description: Where deleted files go. Empty = delete straight away.
+  samba_enabled:
+    name: Files - Samba on
+    description: Turn Samba file sharing on. Set ports 445 and 139 in Network to reach it from other devices.
+  puid:
+    name: Files - Samba user id
+    description: Numeric user id that Samba files belong to.
+  pgid:
+    name: Files - Samba group id
+    description: Numeric group id that Samba files belong to.
+  terminal_enabled:
+    name: Files - web terminal
+    description: Show the terminal page.
+  ssh_username:
+    name: SSH - user name
+    description: The name to log in with over SSH.
+  ssh_password:
+    name: SSH - password
+    description: Turns SSH on with password login. Keys are safer.
+  ssh_authorized_keys:
+    name: SSH - public keys
+    description: Public keys allowed to log in. SSH is on when a password or a key is set.
+  ssh_sftp:
+    name: SSH - allow SFTP
+    description: Let file transfer programs use SFTP.
+  ssh_allow_tcp_forwarding:
+    name: SSH - allow port forwarding
+    description: Allow SSH tunnels.
+  packages:
+    name: Terminal - extra packages
+    description: Alpine packages to install when the add-on starts.
+  init_commands:
+    name: Terminal - commands on start
+    description: Shell commands to run each time the add-on starts.
