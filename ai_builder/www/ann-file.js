@@ -55,6 +55,11 @@
     });
     drawSay(want);
   }
+  /* pick one of the Files tab's files: fills in the topic and the sensor that reads it */
+  if (typeof filesPicker === "function" && $("#txt-sensor")) {
+    const host = $("#txt-sensor").nextElementSibling;
+    if (host) host.insertAdjacentElement("afterend", filesPicker(p => { $("#txt-file").value = p.file; $("#txt-sensor").value = p.sensor; changed(); }));
+  }
   $("#txt-addf").onclick = () => { FLD.push({key: FLD.length ? "field" + (FLD.length + 1) : "title", hint: "", as: FLD.length ? "text" : "title"}); drawFields(); changed(); };
   $("#txt-bday").onclick = () => {
     FLD = BDAY.map(f => Object.assign({}, f)); drawFields("message");
