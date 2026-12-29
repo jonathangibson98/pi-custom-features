@@ -720,10 +720,19 @@ window.__hbAddon = "ai_builder";
         <div class="row" style="margin-top:10px">
           <button class="btn primary" id="save">Save</button>
           <button class="btn quiet" id="clear">New file</button>
+          <button class="btn quiet" id="pubcopy" title="Copy an automation that publishes this file">Copy automation</button>
           <span class="grow"></span>
           <button class="btn danger" id="del" hidden>Delete</button>
         </div>
         <div class="msg" id="msg" role="status"></div>
+        <details id="pubdet" style="margin-top:10px">
+          <summary>Script</summary>
+          <p class="small dim" style="margin-top:8px">MQTT topic for this file:</p>
+          <pre class="code" id="pubtopic" style="white-space:pre-wrap"></pre>
+          <p class="small dim">Script that publishes it (add it under Settings &gt; Automations &amp; scenes &gt; Scripts &gt; Add script &gt; Edit in YAML):</p>
+          <pre class="code" id="pubscript" style="white-space:pre-wrap;max-height:300px;overflow:auto"></pre>
+          <div class="row"><button class="btn sm quiet" id="pubcopyscript">Copy script</button></div>
+        </details>
       </section>
       <section class="card" data-fold="closed">
         <div class="ch"><h2>✨ AI help</h2><p>Works on the text above.</p></div>
@@ -813,11 +822,11 @@ async function open(f) {
   const r = await call("file/" + enc(f));
   if (r.error) { msg("#msg", r.error, "bad"); return; }
   cur = f; $("#fname").value = f; $("#text").value = r.content; $("#mode").value = "overwrite";
-  $("#edtitle").textContent = f; $("#del").hidden = false; msg("#msg", ""); drawList();
+  $("#edtitle").textContent = f; $("#del").hidden = false; msg("#msg", ""); drawList(); drawPub();
   if (innerWidth < 900) window.scrollTo({top: 0, behavior: "smooth"});
 }
 $("#filter").oninput = drawList;
-$("#clear").onclick = () => { cur = ""; $("#fname").value = ""; $("#text").value = ""; $("#edtitle").textContent = "New file"; $("#del").hidden = true; drawList(); };
+$("#clear").onclick = () => { cur = ""; $("#fname").value = ""; $("#text").value = ""; $("#edtitle").textContent = "New file"; $("#del").hidden = true; drawList(); drawPub(); };
 $("#save").onclick = async () => {
   const n = $("#fname").value.trim(); if (!n) { msg("#msg", "Give the file a name.", "bad"); return; }
   const r = await call("file/" + enc(n), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text: $("#text").value, mode: $("#mode").value})});
@@ -828,6 +837,33 @@ confirmTap($("#del"), "Tap again to delete", async () => {
   const r = await call("file/" + enc(cur), {method: "DELETE"});
   msg("#msg", r.error || "Deleted, and its sensor removed.", r.error ? "bad" : "ok"); $("#clear").click(); load();
 });
+/* ---- publish helpers: the MQTT topic and a script / automation that sends this file's text ---- */
+const pubName = () => $("#fname").value.trim().replace(/^\/+/, "");
+const pubTopic = () => "file_reader/" + ($("#mode").value === "append" ? "append" : "overwrite") + "/" + (pubName() || "my_file.txt");
+const jsonStr = s => JSON.stringify(String(s));
+function pubScript() {
+  const n = pubName() || "my_file.txt";
+  return "alias: Publish " + n + "\nsequence:\n  - action: mqtt.publish\n    data:\n      topic: " + pubTopic() + "\n      payload: " + jsonStr($("#text").value) + "\n";
+}
+function pubAutomation() {
+  const n = pubName() || "my_file.txt";
+  return "alias: Publish " + n + "\ndescription: Sends the text of " + n + " to its MQTT topic\ntriggers:\n  - trigger: time\n    at: \"08:00:00\"  # change this to whatever should start it\nactions:\n  - action: mqtt.publish\n    data:\n      topic: " + pubTopic() + "\n      payload: " + jsonStr($("#text").value) + "\nmode: single\n";
+}
+function drawPub() { $("#pubtopic").textContent = pubTopic(); $("#pubscript").textContent = pubScript(); }
+async function copyOut(text, note) {
+  let ok = false;
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) {}
+  if (!ok) { const ta = document.createElement("textarea"); ta.value = text; ta.style.cssText = "position:fixed;top:0;left:0;opacity:0"; document.body.appendChild(ta); ta.focus(); ta.select();
+    try { ok = document.execCommand("copy"); } catch (e) {} ta.remove(); }
+  msg("#msg", ok ? note : "Couldn't copy here. Open Script below and copy it by hand.", ok ? "ok" : "bad");
+  if (!ok) { $("#pubdet").open = true; drawPub(); }
+}
+["#fname", "#text", "#mode"].forEach(s => { $(s).addEventListener("input", drawPub); $(s).addEventListener("change", drawPub); });
+$("#pubdet").addEventListener("toggle", drawPub);
+$("#pubcopy").onclick = () => copyOut(pubAutomation(), "Automation copied. In Home Assistant: Automations > Add > Edit in YAML > paste.");
+$("#pubcopyscript").onclick = () => copyOut(pubScript(), "Script copied.");
+drawPub();
+
 let aiAction = "summarize";
 $("#aichips").onclick = ev => { const b = ev.target.closest("[data-a]"); if (!b) return; aiAction = b.dataset.a; $$("#aichips .chip").forEach(x => x.classList.toggle("on", x === b)); $("#aiask").hidden = aiAction === "summarize"; };
 $("#aichips .chip").classList.add("on"); $("#aiask").hidden = true;
