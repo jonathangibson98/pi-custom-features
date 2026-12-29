@@ -2,12 +2,12 @@
 
 # 🏠 Pi Custom Features
 
-**7 Home Assistant add-ons for building, partying, tracking and talking to your home, all with pages that match your theme.**
+**6 Home Assistant add-ons for building, partying, tracking and talking to your home, all with pages that match your theme.**
 
 [![Validate](https://github.com/jonathangibson98/pi-custom-features/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/jonathangibson98/pi-custom-features/actions/workflows/validate.yml)
 [![Publish images](https://github.com/jonathangibson98/pi-custom-features/actions/workflows/publish-ghcr.yml/badge.svg?branch=main)](https://github.com/jonathangibson98/pi-custom-features/actions/workflows/publish-ghcr.yml)
 [![License: MIT](https://img.shields.io/github/license/jonathangibson98/pi-custom-features?color=blue)](LICENSE)
-![Add-ons](https://img.shields.io/badge/add--ons-7-41BDF5?logo=homeassistant&logoColor=white)
+![Add-ons](https://img.shields.io/badge/add--ons-6-41BDF5?logo=homeassistant&logoColor=white)
 ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational)
 [![Images on GHCR](https://img.shields.io/badge/images-GHCR-2ea44f?logo=docker&logoColor=white)](https://github.com/jonathangibson98?tab=packages)
 [![Last commit](https://img.shields.io/github/last-commit/jonathangibson98/pi-custom-features?logo=github)](https://github.com/jonathangibson98/pi-custom-features/commits/main)
@@ -40,7 +40,6 @@
 |:---:|---|:---:|---|
 | <img src="ai_builder/icon.png" width="44" alt=""> | **[Creator & AI Builder](ai_builder/)**<br><sub>[docs](ai_builder/DOCS.md) · [changelog](ai_builder/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fai_builder%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Describe what you want in plain English and your Home Assistant AI builds it: automations, scripts, scenes, helpers, template sensors, dashboards and cards. Also voice announcements, dashboard facts, text-file sensors and backups. |
 | <img src="photo_shuffle/icon.png" width="44" alt=""> | **[Photo Hub](photo_shuffle/)**<br><sub>[docs](photo_shuffle/DOCS.md) · [changelog](photo_shuffle/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fphoto_shuffle%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Everything photos in one place: folder shuffles and Unsplash collections as image entities, one wallpaper for every add-on page, a Photo Editor with AI tools, SVG Maker, and photo upload with AI analysis. |
-| <img src="zone_creator/icon.png" width="44" alt=""> | **[Zone Creator](zone_creator/)**<br><sub>[docs](zone_creator/DOCS.md) · [changelog](zone_creator/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fzone_creator%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | Search an address, drop a pin and create a Home Assistant zone, with optional AI name and icon suggestions. |
 
 ### Voice & AI
 
@@ -122,13 +121,6 @@
 - Optional calendar feed on port 8100 for your phone
 - **Score lights**: flash lights in the team's colors when they score
 
-#### Zone Creator
-
-- Searches three free geocoders at once (US Census, OpenStreetMap, Photon)
-- Paste coordinates, drag the pin and set the radius on the map
-- AI name and icon suggestions through your `ai_task` entity
-- Zones appear immediately in Home Assistant
-
 </details>
 
 ## Install
@@ -156,7 +148,6 @@
 | [Personal AI Speech](personal_ai_speech/) | — | — | 8880 | ✅ | — |
 | [Home Assistant Manager](pi_health_monitor/) | — | ✨ | — | ✅ | ✅ |
 | [Team Tracker Lite](team_tracker_lite/) | optional | ✨ | 8100 | ✅ | — |
-| [Zone Creator](zone_creator/) | — | ✨ | — | ✅ | — |
 
 - **MQTT**: the [Mosquitto broker](https://github.com/home-assistant/addons/tree/master/mosquitto) add-on is found automatically. Using your own broker? Fill in the `mqtt_*` options. "Optional" add-ons still work without it but don't make entities.
 - **AI Task** ✨: any integration that offers an `ai_task` entity (Google Gemini, OpenAI, Anthropic, Ollama, Personal AI…). AI buttons use the add-on's `ai_task_entity` option; if that's empty they use the household default AI (`select.default_ai_task`, set in the Personalized Info add-on), then the first AI Task found.
@@ -189,7 +180,6 @@ sequence:
         - photo_shuffle
         - voice_chat
         - team_tracker_lite
-        - zone_creator
         - personal_ai_speech
       sequence:
         - action: hassio.addon_stdin
@@ -289,7 +279,6 @@ pi-custom-features/
 ├── pi_health_monitor/          Home Assistant Manager + standalone Docker
 ├── team_tracker_lite/          Team Tracker Lite
 ├── voice_chat/                 Voice Chat + standalone Docker
-├── zone_creator/               Zone Creator
 ├── repository.yaml             makes this repo addable in the Add-on Store
 ├── LICENSE
 └── README.md
