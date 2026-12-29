@@ -77,3 +77,15 @@ configuration:
     description: Only for your own broker.
 network:
   8100/tcp: Files REST API (needs files_api_token)
+  database_scan:
+    name: Scan the database twice a day
+    description: Looks at which entities fill Home Assistant's recorder database (Health tab). Read only, and stops after 2 minutes. Turn off on a very slow SD card.
+  predownload_core:
+    name: Download Core updates ahead of time
+    description: When a Home Assistant Core update comes out, download it in the background so installing it later is quick. Needs Protection mode off and about 2.5 GB free.
+  launcher_card:
+    name: Install the Add-on Launcher dashboard card
+    description: Puts the "Add-on Launcher" card in your dashboards' card list. Added for you at start. Turn off if you do not want it.
+  default_radius:
+    name: Default zone radius (meters)
+    description: Starting radius for new zones made on the Zones page.

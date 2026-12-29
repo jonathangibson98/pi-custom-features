@@ -5,6 +5,13 @@
 
 > Describe what you want in plain English and your Home Assistant AI builds it: automations, scripts, scenes, helpers, template entities, dashboards and cards. Also voice announcements, dashboard facts, text-file sensors and backups.
 
+
+## HA Hub home page
+
+The sidebar entry opens a home page of tiles, grouped as **AI Builder**, **Health & manager**, **Location** and **My links**. Tap a tile to open that page. Tap the ⚙ button to edit: ✎ changes a tile's name and picture (upload one or paste a picture address), ↑ and ↓ reorder it, and a built-in tile can be hidden (and shown again with **Show hidden tiles**). **+ Add a link** makes your own tile for any address: a web address like `http://192.168.1.150:5001`, or a Home Assistant path like `/config/dashboard`. You can also set a background picture and the page title.
+
+The Health & manager and Location pages are the old Pi Health Monitor / Home Assistant Manager add-on, built in: Health, Recorder, Add-ons (start, stop, update, restart Home Assistant, back up), Logs and Zones. They need the add-on's `manager` role and Docker access (already in its configuration). The options `database_scan`, `predownload_core`, `launcher_card` and `default_radius` belong to them. On first start the add-on copies the old add-on's settings and ignore lists over, and **Copy settings from the old Health Monitor** (⚙ menu) does it again. Uninstall the old add-on once you are happy.
+
 ## Household sensor
 
 In **Settings, General**, pick **Household sensor**: the one sensor that describes your people, such as the Personalized Info sensor. The AI is told how it is laid out (attribute names and person keys, not their values), and announcements and facts get their own **Include everyone's info** tick (it sends `everyone_text`). **Include music preferences** sends its `music_text` (Personalized Info 2.2.0 or newer). You do not need data sources for these. Push announcements again afterwards.
