@@ -317,6 +317,90 @@ It times the speaker's text-to-speech audio, not the media player's playing stat
 
 If you set up the two number helpers in an older version, they keep being filled in until you press **Stop using the number helpers** in Settings and save.
 
+## Dashboard card switch
+
+Each announcement has an optional **Dashboard card** section. Pick an `input_boolean` (or press **Create a switch for me**) and the announcement controls it:
+
+- **Turn it on**: *When it starts talking* (default: right after the AI has written the text, just before it is spoken) or *Right away, before the AI writes it*. The second one shows the card sooner, but if the AI step fails the card stays on.
+- **Turn it off again when it finishes**: waits for the speech to end (and the music to resume), then turns the switch off.
+- **Keep the card up this many extra seconds**: delay before it turns off.
+- If nothing speaks (a notification-only announcement) there is no finish to wait for, so it only turns off when you set extra seconds. Otherwise it stays on.
+- Wrap your dashboard card in a conditional on the same `input_boolean`. The **Cards** and **Facts** tabs do that for you when you pick a show / hide switch.
+- Preview and text-only tests never flip the switch. **Test with sound** does, so you can see the card.
+- When you import a hand-written script and switch to the form tools, an `input_boolean` it turns on (other than your talking flag) is filled in as the card switch.
+
+The steps are named *Show dashboard card*, *Keep dashboard card up* and *Hide dashboard card* in the script, so the editor can read them back.
+
+## Save to a file and show it on a card
+
+Optional. Turn on **Save it to a file** and the script also publishes the announcement over MQTT (same topic prefix as Facts), so a `file_reader` sensor and a dashboard card can show it. Pick **What goes in the file**:
+
+- **Just what it says (plain text)**: the spoken text is saved as it is.
+- **Separate fields (JSON), like a Facts data list**: the AI answers with a JSON object made of the fields you set up. Give each field a name, a short description of what the AI writes there, and where it goes on the card: **Title (top)**, **Text (middle)**, **Bottom line (small)** or **Don't show**. Then pick **Announce this field**: that one is spoken (and follows your instructions, the personality and the max length), the rest are only for the card.
+
+**Use the birthday example** fills in `name` (title, whose birthday it is), `message` (text, the part that is spoken) and `detail` (bottom line, age and what they are known for).
+
+In fields mode the script strips code fences from the AI's answer and reads it safely. If the answer is not usable JSON, nothing is spoken or saved (and a card switch turned on early is turned off again). **Test, text only** shows each field under *What goes on the card*.
+
+The editor writes a glass card for the file (title, text, bottom line), with **Copy card YAML**, **Preview it**, and **Design a custom card in Cards**, which opens the Cards tab already set up from this announcement.
+
+The file name is fixed the first time you save, so renaming the announcement later keeps the same file and sensor.
+
+## Renaming
+
+Press **Rename** on any saved announcement (or fact, or card). If it is in Home Assistant, its name there changes too, and so does its schedule automation (`<name> (auto)`). The script id never changes, so automations that call it keep working.
+
+It works the other way as well: rename the script in Home Assistant and the add-on picks up the new name the next time you open the list (it says so at the top). A name you changed here but haven't pushed yet is never overwritten. A name typed in the entity's own settings in Home Assistant is cleared when you rename from here, so the new name shows.
+
+## Announcement troubleshooting
+
+**Push to Home Assistant fails**: check the Log tab. If Home Assistant refuses the default Supervisor access, set `ha_token`.
+
+**No entities in the pickers**: you can still type an entity id into any field.
+
+## Security
+
+Only the Home Assistant ingress gateway can reach this add-on's web server, so other add-ons and devices on your network can't call it directly.
+
+---
+
+# Facts
+
+AI-written facts for a dashboard. Each fact is one Home Assistant automation (triggers, then the steps) that asks your AI Task for one fact and saves it to a text file over MQTT (by default under `file_reader/overwrite/`). It works like Announcements: a library, an editor, a test panel and a helper. The AI Task, data sources and entity list are shared with Announcements. Each fact can use that default or **Pick one** under **AI Task that writes it**.
+
+## My facts
+
+- **New fact** starts the editor. **Start from** has presets modeled on a random trivia fact, a dark history fact, a music fact (random artist, or titled "Artist ||| fact") and a city fact.
+- Each saved fact shows its status, its file, and whether its schedule is on. **Edit, Run now, Duplicate, Delete** work like Announcements. **Save** keeps changes here only, **Save and push** creates or updates the automation in Home Assistant. Its id stays the same. Facts made before 2.10.0 are a script plus a schedule automation; open one and tap **Switch to a single automation**, then push.
+- Facts and announcements imported before 2.16 (shown as "Your own automation/script, kept exactly as you wrote it") have **Convert to the normal form** at the top of the editor. It keeps the same id, so pushing updates what's in Home Assistant.
+- **Import my script or automation** takes a script or automation you wrote by hand. Paste it, or pick an automation from the list. By default it is converted into a normal fact like Announcements does: random lists (`[...] | random`) become **Random picks**, the "don't repeat the last fact" sensor becomes **Avoid the last fact**, the MQTT topic becomes the file, triggers become the schedule, and your AI Task fills in the format and rules. Converting an automation keeps its id, so pushing replaces it in place (a copy is saved first). Pick **Keep it exactly as written** for the old behaviour.
+
+## The editor
+
+1. **Name**, plus presets.
+2. **What it's about**: optional data sources (shared ones, ones for facts only, and ones the AI made), what the fact should be, and **random lists**. Each run picks one option from every list and tells the AI (for example `TOPIC FOR THIS RUN`). A random number is added so repeats are less likely.
+3. **How it reads**: just the fact, a title and the fact, a short list, or a **data list (JSON)** (name the list, say how many items, add fields, optionally sort and drop items that fail a test, for example birthdays: `{"birthdays": [{"name": ..., "year": ...}]}`); a heading line saved above it (can use `{{ fact_title }}` and your list names); length; language (clean, light, profanity as needed); rules (real and verifiable, go obscure, keep the household out, don't repeat the last fact); extra rules.
+4. **Where it goes**: the file name, added to the MQTT topic prefix from Settings. A name with a slash is used as the full topic.
+5. **Run it automatically** (optional): every N minutes or hours, and/or when an entity or attribute changes, only when someone is home. These become the triggers and conditions of the fact's automation. With the schedule off the automation has no triggers and you start it with **Run now**.
+
+**Try it first** runs a temporary copy of the script and deletes it: **Preview what it picks** (no AI call), **Test, don't publish**, **Test and publish**.
+
+## Facts settings
+
+MQTT topic prefix, the sensor that reads your fact file (so the AI can avoid repeating the last fact), the default **Who is home** list and its Any/All/None mode (same picker as in a schedule), default length and rules added to every fact.
+
+## Facts troubleshooting
+
+- **Nothing shows on the dashboard**: use **Test and publish**, then check the topic under **Where it goes** against your file_reader setup.
+- **Empty result**: open **Test, don't publish** and read "What the AI answered, raw". With the title format, the AI must answer as `Title ||| fact`.
+- **Schedule says "not pushed"**: press **Save and push**.
+
+---
+
+# Cards
+
+An AI dashboard card creator. It sits beside Facts and uses the same AI Task as Announcements.
+
 ### Size, look and dashboard preview
 
 **Size & look** changes the card with buttons and sliders instead of the AI. HTML template cards keep the choices in their own style block; other card types use `card_mod` (from HACS), and "As is" leaves a setting alone. Width applies to grid-layout and sections views. Parts of a card with their own fixed height do not grow with the card.
