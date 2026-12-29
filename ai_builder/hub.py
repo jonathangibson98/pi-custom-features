@@ -34,6 +34,7 @@ _CFG = os.environ.get("HA_CONFIG_DIR", "/homeassistant")
 LIB_DIRS = {"icons": _CFG + "/custom_icons", "www": _CFG + "/www", "media": "/media"}
 LIB_EXT = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
 SECRET_KEYS = {"ha_token", "files_api_token", "mqtt_password", "admin_password", "ssh_password"}
+SECRETISH_LISTS = {"ssh_authorized_keys"}
 MF_PORT = 8097  # nginx of the Mobile Files part, only reachable inside the add-on
 MF_DIR = Path(__file__).resolve().parent / "mf"
 MF_OPTION_KEYS = ("admin_user", "admin_password", "root_path", "hide_from_web", "hide_from_samba", "trash_path", "samba_enabled",
@@ -42,6 +43,68 @@ MF_OPTION_KEYS = ("admin_user", "admin_password", "root_path", "hide_from_web", 
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade",
        "host", "content-length", "content-encoding"}
 APP_KEYS = {"ai": "app_ai_builder", "health": "app_manager", "location": "app_location", "files": "app_files"}
+
+
+# ---------------------------------------------------------------- settings kept in the add-on's own data
+# Only these few stay in the add-on's Configuration tab. Everything else lives in /data/settings.json and is edited on the
+# Hub's own settings pages, so personal details (tokens, passwords, entity ids, paths) stay in the add-on's data.
+ESSENTIAL = ("app_ai_builder", "app_manager", "app_location", "app_files", "samba_enabled", "terminal_enabled", "log_level")
+DEFAULTS = {
+    "app_ai_builder": True, "app_manager": True, "app_location": True, "app_files": True, "samba_enabled": True,
+    "terminal_enabled": True, "log_level": "info",
+    "ai_task_entity": "", "request_timeout": 180, "match_entity_id": False, "template_file": "ai_builder/package.yaml",
+    "appdaemon_apps_dir": "/addon_configs/a0d7b954_appdaemon/apps", "ha_token": "", "ha_url": "http://homeassistant:8123",
+    "helper_ai_task_entity": "", "backup_path": "/share/ai_builder_backups", "backup_keep": 20, "facts_file_path": "", "wallpaper": "",
+    "files_path": "/share/file_reader", "files_scan_interval": 30, "spotify_playlist": "", "spotify_friday_refresh": "00:03",
+    "files_api_token": "", "mqtt_host": "", "mqtt_port": 1883, "mqtt_user": "", "mqtt_password": "",
+    "database_scan": True, "predownload_core": False, "launcher_card": True, "default_radius": 100,
+    "admin_user": "admin", "admin_password": "", "root_path": "/", "hide_from_web": [], "hide_from_samba": [],
+    "trash_path": "/share/.mobile_files_trash", "puid": 0, "pgid": 0, "ssh_username": "root", "ssh_password": "",
+    "ssh_authorized_keys": [], "ssh_sftp": False, "ssh_allow_tcp_forwarding": False, "packages": [], "init_commands": [],
+}
+
+
+def _read_json(p):
+    try:
+        v = json.loads(Path(p).read_text())
+        return v if isinstance(v, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_private(path, obj):
+    p = Path(path)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=2))
+    os.chmod(tmp, 0o600)
+    tmp.replace(p)
+
+
+def build_effective(data_dir):
+    """The options everything reads: defaults, then the few Configuration-tab options, then /data/settings.json.
+    Values an older version kept in the Configuration tab are copied into settings.json once (and never overwrite it)."""
+    d = Path(data_dir)
+    o, s = _read_json(d / "options.json"), _read_json(d / "settings.json")
+    moved = False
+    for k, v in o.items():
+        if k in ESSENTIAL or k not in DEFAULTS or k in s:
+            continue
+        if v not in (None, "", []) and v != DEFAULTS[k]:
+            s[k] = v
+            moved = True
+    if moved:
+        try:
+            write_private(d / "settings.json", s)
+        except OSError as e:
+            log.warning("Could not save settings.json: %s", e)
+    eff = dict(DEFAULTS)
+    eff.update({k: o[k] for k in ESSENTIAL if k in o and o[k] is not None})
+    eff.update({k: v for k, v in s.items() if k in DEFAULTS and k not in ESSENTIAL})
+    try:
+        write_private(d / "effective.json", eff)
+    except OSError as e:
+        log.warning("Could not write effective.json: %s", e)
+    return eff
 
 
 class Hub:
@@ -282,6 +345,59 @@ class Hub:
                 out["order"][sec] = [str(x)[:60] for x in ids][:200]
         return out
 
+    # ------------------------------------------------------------ everything the Hub keeps, for the Backup page
+    def export_all(self):
+        """The Hub's own data for a backup file. Passwords and tokens are left out (the Home Assistant backup of this add-on has them)."""
+        import base64
+        s = {k: v for k, v in _read_json(self.hm_data.parent / "settings.json").items() if k in DEFAULTS and k not in SECRET_KEYS}
+        imgs = {}
+        for p in sorted(self.img_dir.glob("*"))[:60]:
+            if p.is_file() and p.stat().st_size <= 2_000_000:
+                imgs[p.name] = base64.b64encode(p.read_bytes()).decode()
+        return {"settings": s, "tiles": self.load_tiles(), "images": imgs,
+                "files_app": _read_json(self.hm_data.parent / "mf" / "config.json"),
+                "manager": {n: (lambda p: json.loads(p.read_text()) if p.exists() else [])(self.hm_data / n)
+                            for n in ("ignored_entities.json", "ignored_issues.json")}}
+
+    def import_all(self, d):
+        """Put a backup's Hub data back. Needs a restart of the add-on to take effect everywhere."""
+        import base64
+        if not isinstance(d, dict):
+            return []
+        done = []
+        s = d.get("settings")
+        if isinstance(s, dict):
+            cur = _read_json(self.hm_data.parent / "settings.json")
+            cur.update({k: v for k, v in s.items() if k in DEFAULTS and k not in SECRET_KEYS and k not in ESSENTIAL})
+            write_private(self.hm_data.parent / "settings.json", cur)
+            done.append("settings")
+        imgs = d.get("images")
+        if isinstance(imgs, dict):
+            self.img_dir.mkdir(parents=True, exist_ok=True)
+            for name, b in imgs.items():
+                if re.match(r"^\d{10,16}\.[a-z]{3,4}$", str(name)):
+                    try:
+                        (self.img_dir / name).write_bytes(base64.b64decode(b))
+                    except (ValueError, OSError):
+                        pass
+        if isinstance(d.get("tiles"), dict):
+            self.tiles_file.write_text(json.dumps(self.clean(d["tiles"])))
+            done.append("home page tiles")
+        fa = d.get("files_app")
+        if isinstance(fa, dict) and fa.get("shares") is not None:
+            p = self.hm_data.parent / "mf"
+            p.mkdir(parents=True, exist_ok=True)
+            (p / "config.json").write_text(json.dumps(fa, indent=2))
+            done.append("Files & Samba settings")
+        mg = d.get("manager")
+        if isinstance(mg, dict):
+            for n, items in mg.items():
+                if n in ("ignored_entities.json", "ignored_issues.json") and isinstance(items, list):
+                    (self.hm_data / n).write_text(json.dumps([str(x) for x in items]))
+            done.append("manager ignore lists")
+        build_effective(self.hm_data.parent)
+        return done
+
     async def tiles_get(self, request):
         return web.json_response(self.load_tiles())
 
@@ -333,18 +449,13 @@ class Hub:
         info = await self._sup(app, "/addons/%s/info" % slug)
         oo = info.get("options") or {}
         now = self._options_now()
-        new = dict(now)
-        for k in MF_OPTION_KEYS:
-            if k in oo and oo[k] not in (None,):
-                new[k] = oo[k]
+        ch = {k: oo[k] for k in MF_OPTION_KEYS if k in oo and oo[k] is not None}
         for k in ("wallpaper", "ai_task_entity"):
             if oo.get(k) and not now.get(k):
-                new[k] = oo[k]
-        async with app["http"].post(SUP + "/addons/self/options", json={"options": new},
-                                    headers={"Authorization": "Bearer " + SUP_TOKEN}, timeout=30) as r:
-            j = await r.json()
-        if r.status != 200 or j.get("result") == "error":
-            return {"ok": False, "error": "Home Assistant refused the old settings: %s" % str(j.get("message") or "")[:300]}
+                ch[k] = oo[k]
+        err = await self.apply_settings(app, ch)
+        if err:
+            return {"ok": False, "error": "Could not save the old settings: %s" % err}
         done, notes = ["its options"], []
         if old.get("state") != "started":
             notes.append("The old add-on is not running, so its Samba shares, users and favourites could not be read. Start it and press this again.")
@@ -442,45 +553,73 @@ class Hub:
 
     # ------------------------------------------------------------ add-on options, edited from the page
     def _options_now(self):
+        """Everything the add-on runs with (defaults + Configuration tab + settings.json)."""
+        return build_effective(self.hm_data.parent)
+
+    def _supervisor_options(self):
+        return _read_json(self.hm_data.parent / "options.json")
+
+    async def _push_supervisor(self, app, essential):
+        """Save the few Configuration-tab options through the Supervisor. Returns an error text or ''."""
+        new = {k: v for k, v in self._supervisor_options().items() if k in ESSENTIAL}
+        new.update(essential)
         try:
-            return json.loads((self.hm_data.parent / "options.json").read_text())
-        except (OSError, ValueError):
-            return {}
+            async with app["http"].post(SUP + "/addons/self/options", json={"options": new},
+                                        headers={"Authorization": "Bearer " + SUP_TOKEN}, timeout=30) as r:
+                j = await r.json()
+            if r.status != 200 or j.get("result") == "error":
+                return str(j.get("message") or "Home Assistant refused those values.")[:400]
+        except Exception as e:  # noqa: BLE001
+            return "Could not reach the Supervisor: %s" % str(e)[:200]
+        return ""
+
+    async def apply_settings(self, app, changes, clear=()):
+        """Essential options go to the Supervisor (Configuration tab); everything else is kept in /data/settings.json."""
+        sp = self.hm_data.parent / "settings.json"
+        s = _read_json(sp)
+        ess = {}
+        for k, v in changes.items():
+            if k not in DEFAULTS:
+                continue
+            if (k in SECRET_KEYS) and v in ("", None):
+                continue
+            if k in ESSENTIAL:
+                ess[k] = v
+            else:
+                s[k] = v
+        for k in clear:
+            if k in SECRET_KEYS:
+                s[k] = ""
+        if any(k not in ESSENTIAL for k in changes) or clear:
+            try:
+                write_private(sp, s)
+            except OSError as e:
+                return "Could not save the settings: %s" % e
+        err = await self._push_supervisor(app, ess) if ess else ""
+        build_effective(self.hm_data.parent)
+        return err
+
+    async def migrate_clear(self, app):
+        """After old Configuration-tab values were copied into settings.json, empty them there so personal details live in one place."""
+        o = self._supervisor_options()
+        if any(k not in ESSENTIAL and o.get(k) not in (None, "", []) for k in o) and (self.hm_data.parent / "settings.json").exists():
+            err = await self._push_supervisor(app, {})
+            log.info("Moved old Configuration-tab values into the add-on's own settings%s", (" (could not clear them: %s)" % err) if err else "")
 
     async def options_get(self, request):
         o = self._options_now()
-        return web.json_response({"ok": True, "options": {k: ({"secret_set": bool(v)} if k in SECRET_KEYS else v) for k, v in o.items()}})
+        return web.json_response({"ok": True, "options": {
+            k: ({"secret_set": bool(v)} if k in SECRET_KEYS else v) for k, v in o.items()}})
 
     async def options_save(self, request):
-        """Save changed options through the Supervisor. Only keys that already exist as options are accepted; a secret is only
-        changed when a new value is sent, or cleared when its name is in "clear"."""
+        """A secret is only changed when a new value is sent, or cleared when its name is in "clear"."""
         try:
             body = await request.json()
             changes, clear = dict(body.get("changes") or {}), set(body.get("clear") or [])
         except (ValueError, AttributeError):
             return web.json_response({"ok": False, "error": "Bad data"}, status=400)
-        o = self._options_now()
-        if not o:
-            return web.json_response({"ok": False, "error": "Could not read the current options."})
-        new = dict(o)
-        for k, v in changes.items():
-            if k not in o and k not in ("database_scan", "predownload_core", "launcher_card", "default_radius"):
-                continue
-            if k in SECRET_KEYS and v in ("", None):
-                continue
-            new[k] = v
-        for k in clear:
-            if k in SECRET_KEYS:
-                new[k] = ""
-        try:
-            async with request.app["http"].post(SUP + "/addons/self/options", json={"options": new},
-                                                headers={"Authorization": "Bearer " + SUP_TOKEN}, timeout=30) as r:
-                j = await r.json()
-            if r.status != 200 or j.get("result") == "error":
-                return web.json_response({"ok": False, "error": str(j.get("message") or "Home Assistant refused those values.")[:400]})
-        except Exception as e:  # noqa: BLE001
-            return web.json_response({"ok": False, "error": "Could not reach the Supervisor: %s" % str(e)[:200]})
-        return web.json_response({"ok": True})
+        err = await self.apply_settings(request.app, changes, clear)
+        return web.json_response({"ok": False, "error": err} if err else {"ok": True})
 
     async def restart_self(self, request):
         try:

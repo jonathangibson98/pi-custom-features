@@ -1,5 +1,5 @@
 name: "Home Assistant Hub"
-version: "4.2.1"
+version: "4.3.0"
 slug: ai_builder
 "image": "ghcr.io/jonathangibson98/{arch}-addon-ai_builder"
 description: "One home for everything: build automations, dashboards, cards, helpers and more from plain English, edit whole dashboards sized for your TV or tablet, make voice announcements and facts, manage text-file sensors, and back it all up."
@@ -53,64 +53,32 @@ options:
   app_manager: true
   app_location: true
   app_files: true
-  log_level: info
-  ai_task_entity: ai_task.google_ai_task
-  request_timeout: 180
-  match_entity_id: false
-  template_file: ai_builder/package.yaml
-  appdaemon_apps_dir: /addon_configs/a0d7b954_appdaemon/apps
-  ha_token: ""
-  ha_url: "http://homeassistant:8123"
-  helper_ai_task_entity: ""
-  backup_path: /share/ai_builder_backups
-  backup_keep: 20
-  facts_file_path: ""
-  wallpaper: ""
-  files_path: /share/file_reader
-  files_scan_interval: 30
-  spotify_playlist: ""
-  spotify_friday_refresh: "00:03"
-  database_scan: true
-  predownload_core: false
-  launcher_card: true
-  default_radius: 100
-  admin_user: admin
-  admin_password: ""
-  root_path: /
-  hide_from_web: []
-  hide_from_samba: []
-  trash_path: /share/.mobile_files_trash
   samba_enabled: true
-  puid: 0
-  pgid: 0
   terminal_enabled: true
-  ssh_username: root
-  ssh_password: ""
-  ssh_authorized_keys: []
-  ssh_sftp: false
-  ssh_allow_tcp_forwarding: false
-  packages: []
-  init_commands: []
+  log_level: info
 schema:
-  app_ai_builder: bool?
-  app_manager: bool?
-  app_location: bool?
-  app_files: bool?
+  app_ai_builder: bool
+  app_manager: bool
+  app_location: bool
+  app_files: bool
+  samba_enabled: bool
+  terminal_enabled: bool
   log_level: list(debug|info|warning|error)
-  ai_task_entity: str
-  request_timeout: int(30,600)
-  match_entity_id: bool
-  template_file: str
-  appdaemon_apps_dir: str
+  # Older versions kept these here. They are now set on the Hub's own settings pages; any value is copied there once.
+  ai_task_entity: str?
+  request_timeout: int(30,600)?
+  match_entity_id: bool?
+  template_file: str?
+  appdaemon_apps_dir: str?
   ha_token: password?
   ha_url: str?
   helper_ai_task_entity: str?
-  backup_path: str
-  backup_keep: int(1,200)
+  backup_path: str?
+  backup_keep: int(1,200)?
   facts_file_path: str?
   wallpaper: str?
-  files_path: "match(^/(data|share|media|homeassistant|config|addon_configs)(/.*)?$)"
-  files_scan_interval: int(5,3600)
+  files_path: str?
+  files_scan_interval: int(5,3600)?
   spotify_playlist: str?
   spotify_friday_refresh: str?
   database_scan: bool?
@@ -130,10 +98,8 @@ schema:
   hide_from_samba:
     - str
   trash_path: str?
-  samba_enabled: bool?
   puid: int?
   pgid: int?
-  terminal_enabled: bool?
   ssh_username: str?
   ssh_password: password?
   ssh_authorized_keys:
