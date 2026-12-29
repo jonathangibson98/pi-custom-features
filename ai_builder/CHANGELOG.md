@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.44.0 - 2026-12-28
+
+- **Facts and Announcements: use a file from the Files tab.** "Where it goes" (Facts) and the file section of Announcements get a dropdown of your Files-tab files. Picking one fills in its MQTT topic and the sensor that reads it (in Facts that is also where the last fact is read from). The file itself isn't changed.
+
 ## 3.43.0 - 2026-12-28
 
 - **Files: Copy automation.** New button next to Save and New file copies an automation that publishes the open file's text over MQTT. It has a time trigger to change, and is ready to paste into Automations > Edit in YAML.

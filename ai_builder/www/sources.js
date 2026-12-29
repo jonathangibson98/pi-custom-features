@@ -494,3 +494,18 @@ async function saveSources() {
   if (!saved.error) { S = saved; if (!Array.isArray(S.sources)) S.sources = []; }
   return saved;
 }
+
+/* ---------- pick a file from the Files tab (same add-on) as the place a fact or announcement is saved ---------- */
+const FILES_PREFIX = "file_reader/overwrite/";
+const fileSensorOf = rel => "sensor.file_reader_" + String(rel).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+/* onPick({file: full topic, sensor: entity id, rel}) */
+function filesPicker(onPick) {
+  const sel = el("select", {style: "max-width:360px"}, el("option", {value: ""}, "Loading your files..."));
+  const note = el("p", {class: "help"}, "Uses the file's topic and its sensor from the Files tab. Nothing is changed in the file.");
+  api("files/info").then(j => {
+    const fs = (j && Array.isArray(j.files)) ? j.files : [];
+    sel.replaceChildren(el("option", {value: ""}, fs.length ? "Pick one of your files..." : "No files yet (make one in the Files tab)"), ...fs.map(f => el("option", {value: f}, f)));
+  }).catch(() => { sel.replaceChildren(el("option", {value: ""}, "Couldn't load your files")); });
+  sel.onchange = () => { if (!sel.value) return; onPick({file: FILES_PREFIX + sel.value, sensor: fileSensorOf(sel.value), rel: sel.value}); sel.value = ""; };
+  return el("div", {}, el("label", {class: "l"}, "Use a file from the Files tab"), sel, note);
+}

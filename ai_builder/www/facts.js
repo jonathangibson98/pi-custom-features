@@ -852,6 +852,7 @@ function drawForm() {
   const c4 = card(4, "Where it goes", "Saved over MQTT. A dashboard card (for example file_reader) shows the file.");
   add(c4, tf("File name", "file", {ph: fslug(E.name) + ".txt", help: "Added to the topic prefix from Settings. Type a full topic (with a slash) to override."}));
   add(c4, el("p", {class: "help"}, el("span", {}, "Publishes to "), el("code", {id: "topicshow"}, topicOf(E))));
+  add(c4, filesPicker(p => { E.file = p.file; E.lastEntity = p.sensor; E.lastAttr = "content"; markDirty(); drawForm(); }));
   f.append(c4);
 
   /* 5. schedule */
