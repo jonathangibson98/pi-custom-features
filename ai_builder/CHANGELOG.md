@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.3.4
+
+- Fixed Files & Samba asking for a password (and saying "wrong password") inside the Hub. The add-on's internal web server was overwriting the "this came through Home Assistant" marker, so the file manager never recognised you. Only the Hub itself can set that marker now.
+
 ## 4.3.3
 
 - Fixed the picture picker: icons were piling on top of each other. Each one now gets its own square.
