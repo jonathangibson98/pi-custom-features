@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.46.0
+
+- **Speech time needs no helpers now.** Announcements report how long they spoke by themselves, and the add-on keeps `sensor.ai_builder_speech_time_last` and `sensor.ai_builder_speech_time_total` (seconds). Nothing to create or pick; push your announcements again to start. The numbers survive restarts.
+- **Better numbers.** If the speaker never shows the speech (or it is an Alexa speaker), the time is now worked out from the text length (about 16 characters a second) instead of counting the whole wait. Alexa announcements are counted too.
+- Each announcement also fires an `ai_builder_speech` event (`name`, `seconds`, `characters`, `measured`) if you want to use it in an automation.
+- Already using the two number helpers? They keep working. **Stop using the number helpers** in Settings turns that off.
+
 ## 3.45.0 - 2026-12-28
 
 - **File sensors read lists.** A file written as entries separated by blank lines now gets `items`, `item_count` and `title` attributes on its sensor, next to `content`. A first line ending in a colon (like `Jokes:`) is the title. An entry is one line (a leading `- ` is dropped), or a question line followed by `- ` answer lines, which also gives `setup` and `answer`. Plain files and logs (fewer than two entries) get an empty `items`. Up to 300 entries.
