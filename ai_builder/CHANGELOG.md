@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.0.0
+
+**AI Builder and the Health Monitor / Home Assistant Manager are now one add-on, "HA Hub".** Same slug, so every setting, script, fact, file and backup you have in AI Builder is exactly where it was.
+
+- **New home page** like Heimdall: tiles for the AI Builder pages, Health & manager pages (Health, Recorder, Add-ons, Logs) and Location (Zones). The ⚙ button lets you change each tile's picture (upload one or paste an address), rename, reorder or hide tiles, add your own links (Dockge, Portainer, anything), set a background picture and a page title.
+- **Health, Recorder, Add-ons, Zones and Logs** now live inside this add-on as extra menu groups. The tools are the ones from Home Assistant Manager 2.0.0.
+- **Nothing to fill in again.** On first start the add-on looks for the old Health Monitor / Home Assistant Manager add-on and copies its settings and ignore lists over. **Copy settings from the old Health Monitor** on the home page's ⚙ menu does it again (start the old add-on first so its ignore lists can be read).
+- The add-on now has the `manager` role and Docker access (it needs them for the add-on controls, junk cleanup and Core pre-download). New options: `database_scan`, `predownload_core`, `launcher_card`, `default_radius`.
+- Faster to open Settings than ever: the old menu is at `/app` and the home page at `/`. The logo in the menu takes you home.
+- After checking it all works, uninstall the old Health Monitor / Home Assistant Manager add-on.
+
 ## 3.46.0
 
 - **Speech time needs no helpers now.** Announcements report how long they spoke by themselves, and the add-on keeps `sensor.ai_builder_speech_time_last` and `sensor.ai_builder_speech_time_total` (seconds). Nothing to create or pick; push your announcements again to start. The numbers survive restarts.

@@ -1,0 +1,139 @@
+/* HA Hub home page: tiles that open each part, with pictures you can change and links you can add. */
+const SECTIONS = [["ai", "AI Builder"], ["health", "Health & manager"], ["location", "Location"], ["links", "My links"]];
+const BUILTIN = [
+  ["ai", "builder", "Automations & more", "🛠", "#5b6cff", "app#builder"], ["ai", "editor", "Editor", "✏️", "#7a5bff", "app#editor"],
+  ["ai", "dashboards", "Dashboards", "🖥", "#2fa4ff", "app#dashboards"], ["ai", "cards", "Cards", "🃏", "#e0558a", "app#cards"],
+  ["ai", "announcements", "Announcements", "📣", "#ff8c42", "app#announcements"], ["ai", "facts", "Facts", "💡", "#f2b705", "app#facts"],
+  ["ai", "test", "Test", "🧪", "#2ec4b6", "app#test"], ["ai", "files", "Files", "📁", "#6c8cff", "app#files"],
+  ["ai", "backup", "Backup", "💾", "#59b36b", "app#backup"], ["ai", "settings", "AI settings", "⚙️", "#8a8fb5", "app#settings"],
+  ["health", "health", "Health", "❤️", "#ff4d6d", "app#health"], ["health", "recorder", "Recorder", "🗄", "#ffb703", "app#recorder"],
+  ["health", "addons", "Add-ons", "🧩", "#2ec4b6", "app#addons"], ["health", "logs", "Logs", "📜", "#8a8fb5", "app#logs"],
+  ["location", "zones", "Zones", "📍", "#ef476f", "app#zones"],
+];
+const $ = id => document.getElementById(id);
+let T = {hidden: [], over: {}, custom: [], order: {}, title: "", bg: ""}, edit = false, showHidden = false, cur = null;
+
+const say = (t, bad) => { const m = $("msg"); m.textContent = t || ""; m.style.color = bad ? "var(--bad)" : "var(--ok)"; };
+async function api(path, body, raw) {
+  try {
+    const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: raw ? {} : {"Content-Type": "application/json"}, body: raw || JSON.stringify(body)});
+    return await r.json();
+  } catch (e) { return {ok: false, error: String(e)}; }
+}
+const save = () => api("api/home/tiles", T).then(r => { if (!r.ok) say(r.error || "Could not save", true); });
+
+function allTiles() {
+  const b = BUILTIN.map(([section, id, name, emoji, color, url]) => ({section, id, name, emoji, color, url, builtin: true}));
+  const c = T.custom.map(x => ({section: x.section || "links", id: x.id, name: x.name, url: x.url, img: x.img, newtab: x.newtab, emoji: "🔗", color: "#6c8cff"}));
+  return b.concat(c).map(t => { const o = T.over[t.id] || {}; return Object.assign(t, {name: o.name || t.name, img: o.img || t.img || ""}); });
+}
+function ordered(sec, list) {
+  const ids = T.order[sec] || [], rank = id => { const i = ids.indexOf(id); return i < 0 ? 1e6 : i; };
+  return list.map((t, i) => [t, i]).sort((a, b) => rank(a[0].id) - rank(b[0].id) || a[1] - b[1]).map(x => x[0]);
+}
+function imgSrc(u) { return /^(https?:|data:)/.test(u) ? u : u; }
+function tileEl(t, list) {
+  const a = document.createElement(edit ? "div" : "a");
+  a.className = "tile" + (edit ? " edit" : "") + (T.hidden.includes(t.id) ? " off" : "");
+  if (!edit) {
+    a.href = t.url;
+    if (/^https?:/i.test(t.url)) { if (t.newtab !== false) { a.target = "_blank"; a.rel = "noopener"; } }
+    else if (t.url.startsWith("/")) a.target = "_top";
+  }
+  const ico = document.createElement("div");
+  if (t.img) { ico.className = "ico sq"; const i = document.createElement("img"); i.src = imgSrc(t.img); i.alt = ""; i.onerror = () => { ico.className = "ico"; ico.textContent = t.emoji; ico.style.background = t.color; i.remove(); }; ico.append(i); }
+  else { ico.className = "ico"; ico.textContent = t.emoji; ico.style.background = t.color; }
+  const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = t.name;
+  const go = document.createElement("div"); go.className = "go"; go.textContent = "⇥";
+  const tools = document.createElement("div"); tools.className = "tools";
+  const mk = (txt, fn, title) => { const b = document.createElement("button"); b.type = "button"; b.textContent = txt; b.title = title; b.onclick = e => { e.preventDefault(); fn(); }; return b; };
+  const i = list.indexOf(t);
+  const row = document.createElement("div"); row.style.cssText = "display:flex;gap:4px";
+  row.append(mk("✎", () => openEdit(t), "Edit"), mk("↑", () => move(t, list, -1), "Move up"), mk("↓", () => move(t, list, 1), "Move down"));
+  tools.append(row); a.append(ico, nm, go, tools);
+  return a;
+}
+function move(t, list, d) {
+  const ids = list.map(x => x.id), i = ids.indexOf(t.id), j = i + d;
+  if (j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]]; T.order[t.section] = ids; save(); render();
+}
+function render() {
+  document.body.classList.toggle("hasbg", !!T.bg);
+  document.body.style.backgroundImage = T.bg ? "url('" + T.bg.replace(/'/g, "%27") + "')" : "";
+  $("ttl").textContent = T.title || "HA Hub"; document.title = T.title || "HA Hub";
+  $("gear").classList.toggle("on", edit); $("bar").classList.toggle("on", edit);
+  $("hid").textContent = showHidden ? "Hide the hidden tiles" : "Show hidden tiles";
+  const root = $("root"); root.replaceChildren();
+  const tiles = allTiles();
+  SECTIONS.forEach(([sec, label]) => {
+    let list = ordered(sec, tiles.filter(t => t.section === sec));
+    const shown = list.filter(t => edit || showHidden || !T.hidden.includes(t.id));
+    if (!shown.length && !(edit && sec === "links")) return;
+    const h = document.createElement("div"); h.className = "sec"; h.textContent = label;
+    const g = document.createElement("div"); g.className = "grid";
+    (edit ? list : shown).forEach(t => g.append(tileEl(t, list)));
+    root.append(h, g);
+  });
+}
+function openEdit(t) {
+  const d = $("dlg"), c = t || {name: "", url: "", img: "", newtab: true, section: "links", id: "", emoji: "🔗", color: "#6c8cff"};
+  cur = {t: c, img: c.img || ""}; $("dt").textContent = t ? "Edit tile" : "Add a link";
+  $("dn").value = c.name; $("du").value = c.url || ""; $("dimg").value = /^https?:/.test(cur.img) ? cur.img : ""; $("dtab").checked = c.newtab !== false;
+  const custom = !c.builtin; $("durlw").hidden = !custom; $("dtabw").hidden = !custom;
+  $("ddel").hidden = !t; $("ddel").textContent = custom ? "Delete" : (T.hidden.includes(c.id) ? "Show again" : "Hide");
+  drawPrev(); d.showModal();
+}
+function drawPrev() {
+  const p = $("dp"); p.replaceChildren(); p.style.background = "";
+  if (cur.img) { const i = document.createElement("img"); i.src = cur.img; p.append(i); } else { p.textContent = cur.t.emoji || "🔗"; p.style.background = cur.t.color; }
+}
+$("dup").onclick = () => $("dfile").click();
+$("dfile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const ext = (f.name.split(".").pop() || "").toLowerCase();
+  const r = await api("api/home/img?ext=" + encodeURIComponent(ext), 1, f);
+  if (r.ok) { cur.img = r.img; $("dimg").value = ""; drawPrev(); } else say(r.error || "Upload failed", true);
+  e.target.value = "";
+};
+$("dimg").oninput = () => { const v = $("dimg").value.trim(); if (/^https?:\/\//i.test(v)) { cur.img = v; drawPrev(); } };
+$("dre").onclick = () => { cur.img = ""; $("dimg").value = ""; drawPrev(); };
+$("dcancel").onclick = () => $("dlg").close();
+$("ddel").onclick = () => {
+  const c = cur.t;
+  if (c.builtin) { T.hidden = T.hidden.includes(c.id) ? T.hidden.filter(x => x !== c.id) : T.hidden.concat(c.id); }
+  else T.custom = T.custom.filter(x => x.id !== c.id);
+  $("dlg").close(); save(); render();
+};
+$("f").onsubmit = ev => {
+  if (ev.submitter && ev.submitter.value !== "ok") return;
+  const c = cur.t, name = $("dn").value.trim() || c.name;
+  if (c.builtin) { T.over[c.id] = {name: name === (BUILTIN.find(b => b[1] === c.id) || [])[2] ? "" : name, img: cur.img}; }
+  else {
+    const url = $("du").value.trim(); if (!url) { ev.preventDefault(); return; }
+    let x = T.custom.find(y => y.id === c.id);
+    if (!x) { x = {id: "l" + Date.now().toString(36), section: "links"}; T.custom.push(x); }
+    Object.assign(x, {name, url, img: cur.img, newtab: $("dtab").checked});
+  }
+  save(); render();
+};
+$("add").onclick = () => openEdit(null);
+$("gear").onclick = () => { edit = !edit; say(""); render(); };
+$("hid").onclick = () => { showHidden = !showHidden; render(); };
+$("ttlbtn").onclick = () => { const v = prompt("Page title", T.title || "HA Hub"); if (v !== null) { T.title = v.trim().slice(0, 60); save(); render(); } };
+$("bg").onclick = () => {
+  const i = document.createElement("input"); i.type = "file"; i.accept = "image/*";
+  i.onchange = async () => {
+    const f = i.files[0]; if (!f) return;
+    const r = await api("api/home/img?ext=" + encodeURIComponent((f.name.split(".").pop() || "").toLowerCase()), 1, f);
+    if (r.ok) { T.bg = r.img; save(); render(); say("Background set."); } else say(r.error || "Upload failed", true);
+  };
+  if (T.bg && confirm("Remove the current background instead? (Cancel to pick a new one)")) { T.bg = ""; save(); render(); return; }
+  i.click();
+};
+$("imp").onclick = async () => {
+  say("Looking for the old add-on…");
+  const r = await api("api/home/import", {});
+  say(r.message || r.error || "Nothing happened", !r.ok);
+};
+(async () => { const r = await api("api/home/tiles"); if (r && r.custom) T = Object.assign(T, r); render(); })();

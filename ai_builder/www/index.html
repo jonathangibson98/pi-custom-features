@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Creator &amp; AI Builder</title>
+<title>HA Hub</title>
 <link rel="stylesheet" href="ui.css">
 <style>
   html,body{height:100%}
@@ -709,7 +709,7 @@ window.__hbAddon = "ai_builder";
 <!-- /ha-theme -->
 
 <header>
-  <div class="brand"><svg viewBox="24 24 208 208" width="24" height="24" aria-hidden="true"><rect x="40" y="40" width="80" height="80" rx="18" fill="#8ea2ff"/><rect x="136" y="40" width="80" height="80" rx="18" fill="#7ee0b0"/><rect x="40" y="136" width="80" height="80" rx="18" fill="#ffcf70"/><rect x="136" y="136" width="80" height="80" rx="18" fill="#c39bff"/></svg><span>Creator &amp; AI Builder</span></div>
+  <a class="brand" href="./" title="Home" style="color:inherit;text-decoration:none"><svg viewBox="24 24 208 208" width="24" height="24" aria-hidden="true"><rect x="40" y="40" width="80" height="80" rx="18" fill="#8ea2ff"/><rect x="136" y="40" width="80" height="80" rx="18" fill="#7ee0b0"/><rect x="40" y="136" width="80" height="80" rx="18" fill="#ffcf70"/><rect x="136" y="136" width="80" height="80" rx="18" fill="#c39bff"/></svg><span>HA Hub</span></a>
   <nav class="tabs" id="groups" aria-label="Sections"></nav>
 </header>
 <nav class="tabs sub" id="subs" aria-label="Pages"></nav>
@@ -729,6 +729,12 @@ const MENU = [
   {id: "test", label: "Test", pages: [{id: "test", label: "Test what I made", hint: "Test any automation, script, scene or template and check it can get the information you expect"}]},
   {id: "files", label: "Files", pages: [{id: "files", label: "Files"}]},
   {id: "backup", label: "Backup", pages: [{id: "backup", label: "Backup"}]},
+  {id: "manager", label: "Health & manager", pages: [
+    {id: "health", label: "Health", src: "manager/?embed=1#health", hint: "CPU, memory, storage, updates, repairs, log errors and the database"},
+    {id: "recorder", label: "Recorder", src: "manager/?embed=1#recorder", hint: "Choose what Home Assistant saves"},
+    {id: "addons", label: "Add-ons", src: "manager/?embed=1#addons", hint: "Start, stop, update add-ons, restart Home Assistant, back up"},
+    {id: "logs", label: "Logs", src: "manager/?embed=1#logs"}]},
+  {id: "location", label: "Location", pages: [{id: "zones", label: "Zones", src: "manager/?embed=1#zones", hint: "Create and manage Home Assistant zones"}]},
   {id: "settings", label: "Settings", pages: [
     {id: "settings", label: "General", hint: "AI Task, speakers, phones, personalities, defaults"},
     {id: "sources", label: "Data sources", hint: "What the AI is told: share them, preview them, have the AI change them"},
@@ -748,7 +754,7 @@ function show(t) {
   subs.hidden = g.pages.length < 2;
   for (const x of PAGES) {
     const f = document.getElementById("f-" + x.id);
-    if (x.id === p.id && !f.getAttribute("src")) f.setAttribute("src", x.id);  /* load each page the first time it is opened, then keep it alive */
+    if (x.id === p.id && !f.getAttribute("src")) f.setAttribute("src", x.src || x.id);  /* load each page the first time it is opened, then keep it alive */
     f.hidden = x.id !== p.id;
   }
   try { localStorage.setItem("aib_tab", p.id); localStorage.setItem("aib_last", JSON.stringify(lastIn)); } catch (e) {}

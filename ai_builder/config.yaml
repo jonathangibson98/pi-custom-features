@@ -1,8 +1,8 @@
-name: "Creator & AI Builder"
-version: "3.46.0"
+name: "HA Hub"
+version: "4.0.0"
 slug: ai_builder
 "image": "ghcr.io/jonathangibson98/{arch}-addon-ai_builder"
-description: "Build automations, dashboards, cards, helpers and more from plain English, edit whole dashboards sized for your TV or tablet, make voice announcements and facts, manage text-file sensors, and back it all up."
+description: "One home for everything: build automations, dashboards, cards, helpers and more from plain English, edit whole dashboards sized for your TV or tablet, make voice announcements and facts, manage text-file sensors, and back it all up."
 url: "https://github.com/jonathangibson98/ha-ai-builder"
 arch:
   - aarch64
@@ -10,10 +10,12 @@ arch:
 init: false
 ingress: true
 stdin: true
-panel_icon: mdi:toolbox-outline
-panel_title: Creator & AI Builder
+panel_icon: mdi:home-heart
+panel_title: HA Hub
 homeassistant_api: true
 hassio_api: true
+hassio_role: manager
+docker_api: true
 services:
   - mqtt:want
 ports:
@@ -56,6 +58,10 @@ options:
   files_scan_interval: 30
   spotify_playlist: ""
   spotify_friday_refresh: "00:03"
+  database_scan: true
+  predownload_core: false
+  launcher_card: true
+  default_radius: 100
 schema:
   log_level: list(debug|info|warning|error)
   ai_task_entity: str
@@ -74,6 +80,10 @@ schema:
   files_scan_interval: int(5,3600)
   spotify_playlist: str?
   spotify_friday_refresh: str?
+  database_scan: bool?
+  predownload_core: bool?
+  launcher_card: bool?
+  default_radius: int(10,5000)?
   files_api_token: password?
   mqtt_host: str?
   mqtt_port: port?
