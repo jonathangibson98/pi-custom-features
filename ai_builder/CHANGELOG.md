@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.2.0
+
+- **Mobile Files & Samba now lives inside this add-on.** New **Files & Samba** section on the home page: the phone file manager, the web terminal, plus Samba sharing and SSH (same program as the old add-on, version 2.4.2). Everything stays inside Home Assistant sign-in; the files part is only reachable through this add-on's page.
+- **Switch each app on or off** in the add-on Configuration (or in the Hub options page): AI Builder, Health & manager, Location, Files. All are on by default. Off hides the tiles and stops that part.
+- **Copy your old Mobile Files & Samba settings** with one button (⚙ on the home page). It copies the options, Samba shares, favourites and Samba user names. Samba passwords cannot be copied, so set them again. Then restart the add-on.
+- **Network ports 22, 139 and 445 are off by default** so this update cannot clash with the old add-on while it is still running. After copying, stop the old add-on and switch these on in this add-on's Network section.
+- **Your Photo Hub wallpaper is now the home page and options page background** (the shared add-on wallpaper).
+
 ## 4.1.0
 
 - **The add-on's official name is now Home Assistant Hub.**

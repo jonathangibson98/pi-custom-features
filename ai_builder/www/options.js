@@ -25,7 +25,30 @@ const GROUPS = {
   location: ["Location", [
     ["default_radius", "Default zone radius (metres)", "num", "10 to 5000."],
   ]],
+  files: ["Files & Samba", [
+    ["samba_enabled", "Samba file sharing", "bool", "Set ports 445 and 139 in the add-on's Network section to reach it from other devices."],
+    ["terminal_enabled", "Web terminal", "bool", ""],
+    ["root_path", "Root folder", "text", "/ means everything the add-on can see."],
+    ["trash_path", "Trash folder", "text", "Empty = delete straight away."],
+    ["admin_user", "Admin user (sign-in outside Home Assistant)", "text", ""],
+    ["admin_password", "Admin password", "pass", ""],
+    ["hide_from_web", "Hide from the file manager", "list", "One name per line."],
+    ["hide_from_samba", "Hide from Samba", "list", "One name per line."],
+    ["puid", "Samba user id", "num", ""],
+    ["pgid", "Samba group id", "num", ""],
+    ["ssh_username", "SSH user name", "text", ""],
+    ["ssh_password", "SSH password", "pass", "SSH turns on when a password or key is set. Set port 22 in Network."],
+    ["ssh_authorized_keys", "SSH public keys", "list", "One key per line."],
+    ["ssh_sftp", "Allow SFTP", "bool", ""],
+    ["ssh_allow_tcp_forwarding", "Allow SSH port forwarding", "bool", ""],
+    ["packages", "Extra terminal packages", "list", "One Alpine package per line."],
+    ["init_commands", "Commands to run on start", "list", "One command per line."],
+  ]],
   hub: ["Hub", [
+    ["app_ai_builder", "App: AI Builder", "bool", "Automations, dashboards, cards, announcements, facts."],
+    ["app_manager", "App: Health & manager", "bool", "Health, Recorder, Add-ons, Logs."],
+    ["app_location", "App: Location (Zones)", "bool", ""],
+    ["app_files", "App: Files, Samba, terminal & SSH", "bool", "The old Mobile Files & Samba add-on."],
     ["wallpaper", "Wallpaper", "text", "Empty = your theme's wallpaper, none = no wallpaper, or an image path like /local/wall.jpg."],
     ["log_level", "Log level", "list:debug|info|warning|error", ""],
     ["ha_url", "Home Assistant address", "text", "Only needed if the default does not work."],
@@ -58,10 +81,11 @@ function draw() {
     const d = document.createElement("div"); d.className = "f" + (type === "bool" ? " chk" : "");
     const l = document.createElement("label"); const id = "o_" + k; l.htmlFor = id;
     let inp;
-    if (type === "bool") { inp = document.createElement("input"); inp.type = "checkbox"; inp.checked = !!OPT[k]; l.prepend(inp); l.append(document.createTextNode(label)); d.append(l); }
+    if (type === "bool") { inp = document.createElement("input"); inp.type = "checkbox"; inp.checked = k.startsWith("app_") ? OPT[k] !== false : !!OPT[k]; l.prepend(inp); l.append(document.createTextNode(label)); d.append(l); }
     else {
       l.textContent = label; d.append(l);
-      if (type.startsWith("list:")) { inp = document.createElement("select"); type.slice(5).split("|").forEach(o => { const op = new Option(o, o); inp.append(op); }); inp.value = OPT[k] || "info"; }
+      if (type === "list") { inp = document.createElement("textarea"); inp.rows = 3; inp.value = (Array.isArray(OPT[k]) ? OPT[k] : []).join("\n"); }
+      else if (type.startsWith("list:")) { inp = document.createElement("select"); type.slice(5).split("|").forEach(o => { const op = new Option(o, o); inp.append(op); }); inp.value = OPT[k] || "info"; }
       else { inp = document.createElement("input"); inp.type = type === "num" ? "number" : type === "pass" ? "password" : "text";
         if (type === "pass") { inp.placeholder = (OPT[k] && OPT[k].secret_set) ? "Set. Type to change." : "Not set"; inp.autocomplete = "new-password"; }
         else inp.value = OPT[k] == null ? "" : OPT[k]; }
@@ -82,6 +106,7 @@ $("save").onclick = async () => {
     const k = e.dataset.k, t = e.dataset.t;
     if (t === "bool") changes[k] = e.checked;
     else if (t === "pass") { if (e.value) changes[k] = e.value; }
+    else if (t === "list") changes[k] = e.value.split("\n").map(x => x.trim()).filter(Boolean);
     else if (t === "num") { if (e.value !== "") changes[k] = Number(e.value); }
     else changes[k] = e.value;
   });

@@ -702,3 +702,12 @@ Each data source is **Shared** (announcements and facts both can use it), **Anno
 
 ## Settings menu
 The last item in the top menu. **General** holds the AI Task, text-to-speech engine, speakers, phones, personalities (and the optional Home Assistant dropdown), defaults, and move settings to another install. **Data sources** lists every source the AI can be told about. Search or filter it, and use **Used by** on a source to make it shared (announcements and facts) or only for one of them. **Preview** shows the text the AI is told for that source, read live from Home Assistant. **Edit** opens it, with a **Change it with AI** box: describe the change and it edits that source for you, shows what changed, and has Undo. **Facts** holds the fact-only settings. Press **Save settings** to keep changes; the other pages pick them up on their own.
+
+
+## Files & Samba (the old Mobile Files & Samba add-on)
+
+The **Files & Samba** section on the home page has the phone file manager and the web terminal. Samba and SSH run in the background.
+
+- **Move over:** press **⚙ > Copy settings from the old Mobile Files & Samba** while the old add-on is still running, restart this add-on, then stop the old one and set ports 445, 139 and 22 in the **Network** section here. Samba passwords must be set again (Files > Samba).
+- **Turn parts off:** `app_ai_builder`, `app_manager`, `app_location` and `app_files` in the Configuration tab (all on by default). `samba_enabled`, `terminal_enabled` and the SSH options control the parts inside Files.
+- Home Assistant's config folder is at `/homeassistant` (also linked as `/config`). Sign-in outside Home Assistant is not available; use Home Assistant itself.

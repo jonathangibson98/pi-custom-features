@@ -1083,6 +1083,10 @@ async def editor_restore(request):
 
 
 # ---------------------------------------------------------------- routes
+async def files_redirect(request):
+    raise web.HTTPFound("mfiles/")
+
+
 def page(name):
     async def handler(request):
         return web.Response(text=(WWW / name).read_text(), content_type="text/html",
@@ -5180,9 +5184,14 @@ async def on_startup(app):
     app["name_sync"] = asyncio.create_task(name_sync_loop(app))
     app["card_sync"] = asyncio.create_task(CARD_SYNC.loop(app))
     app["helper_state"] = asyncio.create_task(ann_keep_helper_state(app))
-    app["hm_child"] = asyncio.create_task(HUB.run_child())
-    app["hm_import"] = asyncio.create_task(HUB.auto_import(app))
-    app["speech_time"] = asyncio.create_task(speech_time.listen(app, ha, WS_URL, TOKEN, speech_time.SpeechTime(str(DATA / "speech_time.json"))))
+    apps = HUB.apps_on()
+    if apps["health"] or apps["location"]:
+        app["hm_child"] = asyncio.create_task(HUB.run_child())
+        app["hm_import"] = asyncio.create_task(HUB.auto_import(app))
+    if apps["files"]:
+        app["mf_child"] = asyncio.create_task(HUB.run_mf())
+    if apps["ai"]:
+        app["speech_time"] = asyncio.create_task(speech_time.listen(app, ha, WS_URL, TOKEN, speech_time.SpeechTime(str(DATA / "speech_time.json"))))
     app["persona_state"] = asyncio.create_task(ann_remember_personality(app))
     render_package(load_json(STORE, {}))
     log.info("Creator & AI Builder ready - using %s, template file /config/%s, AppDaemon dir %s, backups %s", ENTITY, TEMPLATE_REL, AD_DIR, BACKUP_PATH)
@@ -5197,9 +5206,10 @@ async def on_cleanup(app):
         app["helper_state"].cancel()
     if app.get("persona_state"):
         app["persona_state"].cancel()
-    for k in ("hm_child", "hm_import"):
+    for k in ("hm_child", "hm_import", "mf_child"):
         if app.get(k):
             app[k].cancel()
+    HUB.stop_mf()
     if app.get("files_api"):
         await app["files_api"].cleanup()
     await app["http"].close()
@@ -5577,6 +5587,11 @@ def main():
         web.get("/api/home/old", HUB.old_info),
         web.post("/api/home/import", HUB.old_import),
         web.get("/api/home/lib", HUB.lib_list),
+        web.get("/api/home/apps", HUB.apps_get),
+        web.get("/api/home/mf", HUB.mf_info),
+        web.post("/api/home/mf/import", HUB.mf_import),
+        web.route("*", "/mfiles", files_redirect),
+        web.route("*", "/mfiles/{tail:.*}", HUB.files_proxy),
         web.get("/api/home/lib/{src}/{rel:.+}", HUB.lib_get),
         web.get("/options", page("options.html")),
         web.get("/options.js", asset("options.js", "application/javascript")),
