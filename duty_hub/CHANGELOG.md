@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.0 - 2026-12-28
+
+- **No to-do lists needed.** The dashboard card now saves ticks and new items straight through Duty Hub, over MQTT. It reads a new sensor, `sensor.duty_hub_lists` (bills due, need, want), and sends ticks and additions to the add-on. The card switches over by itself when that sensor exists; set `source: todo` on a card to keep the old way.
+- Settings: the to-do lists section is now marked optional, with a **Stop using to-do lists** button that turns the sync off. Duty Hub does not delete the lists in Home Assistant for you (Settings > Devices & services > Local To-do).
+- Needs the MQTT broker, same as the other Duty Hub sensors.
+
 ## 1.10.1 - 2026-12-18
 
 - **The page no longer scrolls sideways on a phone.** Only up and down now.
