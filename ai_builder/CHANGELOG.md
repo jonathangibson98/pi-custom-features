@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.43.0 - 2026-12-28
+
+- **Files: Copy automation.** New button next to Save and New file copies an automation that publishes the open file's text over MQTT. It has a time trigger to change, and is ready to paste into Automations > Edit in YAML.
+- New **Script** dropdown under the buttons shows the file's MQTT topic (it follows the "When saving" choice, so overwrite or append) and a script that publishes it, with a Copy script button.
+
 ## 3.42.0 - 2026-12-26
 
 - **Fact Maker: Random topic.** If Personalized Info's `sensor.random_interest` exists, facts get a new tick, "Use the random topic from Personalized Info", under People. The AI is told to write about that one topic and not to default to music.
