@@ -1,3 +1,4 @@
+import urllib.parse
 import json, os, time, threading, shutil, socket, http.client, urllib.request
 from urllib.parse import urlparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -6,6 +7,8 @@ from concurrent.futures import ThreadPoolExecutor
 import checks
 import launcher_card
 import recorder_cfg
+import manager
+import zones
 
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 API = "http://supervisor"
@@ -17,7 +20,7 @@ PORT = int(os.environ.get("PORT", "8099"))
 MODE = "supervisor" if TOKEN else "docker"
 DOCKER_HOST = os.environ.get("DOCKER_HOST", "unix:///var/run/docker.sock")
 DISK_PATH = os.environ.get("DISK_PATH", "/data" if MODE == "supervisor" else "/")
-cache = {"ready": False}
+cache = {"ready": False, "mode": MODE}
 prev = {"idle": None, "total": None}
 
 THROTTLE = {
@@ -450,7 +453,7 @@ def sampler():
 
 HTML = r"""<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pi Health</title><style>
+<title>Home Assistant Manager</title><style>
 *{box-sizing:border-box}body{margin:0;padding:14px;font-family:-apple-system,Segoe UI,Roboto,sans-serif;
 background:linear-gradient(160deg,#0d0d0d,#1a1a2e);color:#eee;min-height:100vh}
 h1{font-size:20px;margin:0 0 12px}h2{font-size:15px;margin:18px 0 8px;color:#aaa}
@@ -1156,7 +1159,7 @@ window.__hbAddon = "pi_health_monitor";
 })();
 </script>
 <!-- /ha-theme -->
-<h1>&#10084;&#65039; Pi Health <span id="st" class="sub"></span></h1>
+<h1>&#10084;&#65039; <span id="apptitle">Home Assistant Manager</span> <span id="st" class="sub"></span></h1>
 <!--RECORDER_TABS-->
 <div class="grid" id="cards"></div>
 <div id="hwrap" hidden>
@@ -1275,9 +1278,16 @@ tick();setInterval(tick,5000);htick();setInterval(htick,30000);
 try:  # recorder_ui.html = the tab bar, then <!--PANE-->, then the Recorder pane. Missing file: the page stays as it was.
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "recorder_ui.html"), encoding="utf-8") as _f:
         _tabs, _pane = _f.read().split("<!--PANE-->", 1)
+    try:  # manager_ui.html = the Add-ons, Zones and Logs tabs; the tab buttons stay hidden outside Home Assistant
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "manager_ui.html"), encoding="utf-8") as _f:
+            _pane += _f.read()
+    except OSError:
+        pass
     HTML = HTML.replace("<!--RECORDER_TABS-->", _tabs).replace("<!--RECORDER_UI-->", _pane)
 except (OSError, ValueError):
     HTML = HTML.replace("<!--RECORDER_TABS-->", "").replace("<!--RECORDER_UI-->", "")
+if MODE != "supervisor":  # the plain Docker version has its own name
+    HTML = HTML.replace("Home Assistant Manager", "Device Health Manager")
 
 
 class H(BaseHTTPRequestHandler):
@@ -1313,8 +1323,47 @@ class H(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             return self.send_json({"ok": False, "error": str(e)})
 
+    def manager_route(self, path, post):
+        """Add-ons, backups, zones and logs. Add-on mode only. Returns True when the request was handled."""
+        names = ("api/addons", "api/addon", "api/backups", "api/zones", "api/logs")
+        if not any("/" + n in path or path == n or path.endswith(n) or ("/" + n + "/") in path for n in names):
+            return False
+        if MODE != "supervisor":
+            self.send_json({"ok": False, "error": "Only works as a Home Assistant add-on"}, 400)
+            return True
+        try:
+            n = min(int(self.headers.get("Content-Length") or 0), 100_000) if post else 0
+            body = json.loads(self.rfile.read(n) or b"{}") if n else {}
+            q = dict(urllib.parse.parse_qsl(urlparse(self.path).query))
+            ai = str(options().get("ai_task_entity") or "").strip()
+            rad = float(options().get("default_radius") or 100)
+            tail = path.rsplit("api/", 1)[1]
+            routes = {
+                ("GET", "addons"): lambda: manager.addons(),
+                ("POST", "addon"): lambda: manager.addon_action(body.get("slug"), body.get("action")),
+                ("POST", "addons/update_all"): lambda: manager.update_all(),
+                ("GET", "backups"): lambda: manager.backups(),
+                ("POST", "backups/new"): lambda: manager.backup_now(body.get("name")),
+                ("POST", "backups/delete"): lambda: manager.backup_delete(body.get("slug")),
+                ("GET", "logs/sources"): lambda: manager.sources(),
+                ("GET", "logs"): lambda: manager.logs(q.get("source"), q.get("lines") or 300),
+                ("GET", "zones/config"): lambda: {"default_radius": rad, "ai": True},
+                ("GET", "zones/search"): lambda: zones.search(q.get("q")),
+                ("POST", "zones/suggest"): lambda: zones.suggest(body, lambda p: checks.ai_generate(ai, "Zone naming", p, 90)),
+                ("POST", "zones/create"): lambda: zones.create(body, rad),
+                ("GET", "zones"): lambda: {"ok": True, "zones": zones.zone_list()},
+                ("POST", "zones/delete"): lambda: zones.delete(body.get("id")),
+            }
+            fn = routes.get(("POST" if post else "GET", tail))
+            self.send_json(fn() if fn else {"ok": False, "error": "Unknown request"}, 200 if fn else 404)
+        except Exception as e:  # noqa: BLE001
+            self.send_json({"ok": False, "error": str(e)[:200]})
+        return True
+
     def do_POST(self):
         path = self.path.split("?")[0]
+        if self.manager_route(path, True):
+            return
         if path.endswith("api/db_scan"):
             threading.Thread(target=checks.db_scan, daemon=True).start()
             return self.send_json({"started": True})
@@ -1370,6 +1419,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
+        if self.manager_route(path, False):
+            return
         if path.endswith("api/recorder") or path.endswith("api/recorder/entities") or path.endswith("api/recorder/backups"):
             try:
                 if path.endswith("entities"):

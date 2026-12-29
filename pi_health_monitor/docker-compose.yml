@@ -1,4 +1,4 @@
-# Run Pi Health Monitor as a normal container (from this folder):  docker compose up -d --build
+# Run Device Health Manager as a normal container (from this folder):  docker compose up -d --build
 # Dashboard: http://<host>:8099
 services:
   pi-health-monitor:

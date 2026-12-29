@@ -15,3 +15,6 @@ configuration:
   launcher_card:
     name: Install the Add-on Launcher dashboard card
     description: Puts the "Add-on Launcher" card in your dashboards' card list (one button that opens a list of your add-ons, panels and dashboards). It is added for you at start and updated with this add-on. Turn off if you do not want it.
+  default_radius:
+    name: Default zone radius (meters)
+    description: Starting radius for new zones made on the Zones tab. You can change it for each zone.
