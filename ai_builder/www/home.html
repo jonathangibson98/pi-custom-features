@@ -39,8 +39,8 @@
   .bar button.bad,.sheet button.bad{color:var(--bad)}
   .bl{padding:10px 14px;border-radius:10px;border:1px solid var(--line2);background:var(--surface2);color:var(--text);font-weight:600;font-size:.9rem;text-decoration:none}
   .gal{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-height:50vh;overflow:auto;margin-top:10px}
-  .gal button{padding:4px;aspect-ratio:1;border-radius:10px;background:var(--bg2);border:1px solid var(--line)}
-  .gal img{width:100%;height:100%;object-fit:contain}
+  .gal button{position:relative;display:block;width:100%;height:0;padding:0 0 100%;min-height:0;overflow:hidden;border-radius:10px;background:var(--bg2);border:1px solid var(--line)}
+  .gal img{position:absolute;left:6%;top:6%;width:88%;height:88%;object-fit:contain;display:block}
   .secgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
   @media (min-width:700px){.secgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
   .sbig{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:190px;padding:18px 10px;border-radius:22px;color:#fff;font:inherit;cursor:pointer;
