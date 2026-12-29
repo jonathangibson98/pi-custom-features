@@ -1,5 +1,5 @@
 name: "Home Assistant Hub"
-version: "4.3.1"
+version: "4.3.2"
 slug: ai_builder
 "image": "ghcr.io/jonathangibson98/{arch}-addon-ai_builder"
 description: "One home for everything: build automations, dashboards, cards, helpers and more from plain English, edit whole dashboards sized for your TV or tablet, make voice announcements and facts, manage text-file sensors, and back it all up."

@@ -322,12 +322,14 @@ class Hub:
         except (OSError, ValueError):
             d = {}
         return {"hidden": list(d.get("hidden") or []), "over": dict(d.get("over") or {}), "custom": list(d.get("custom") or []),
-                "order": dict(d.get("order") or {}), "title": str(d.get("title") or ""), "bg": str(d.get("bg") or "")}
+                "order": dict(d.get("order") or {}), "title": str(d.get("title") or ""), "bg": str(d.get("bg") or ""),
+                "secimg": dict(d.get("secimg") or {})}
 
     def clean(self, d):
         """Only keep what is well formed, so a bad save can't break the home page."""
         out = {"hidden": [str(x)[:60] for x in (d.get("hidden") or []) if isinstance(x, str)][:200], "over": {}, "custom": [], "order": {},
-               "title": str(d.get("title") or "")[:60], "bg": str(d.get("bg") or "")[:300]}
+               "title": str(d.get("title") or "")[:60], "bg": str(d.get("bg") or "")[:300],
+               "secimg": {k: str(v)[:300] for k, v in (d.get("secimg") or {}).items() if k in ("ai", "health", "location", "files", "links") and isinstance(v, str)}}
         for k, v in (d.get("over") or {}).items():
             if isinstance(v, dict) and isinstance(k, str) and len(k) <= 60:
                 out["over"][k] = {"name": str(v.get("name") or "")[:40], "img": str(v.get("img") or "")[:300]}
@@ -514,14 +516,34 @@ class Hub:
             return web.json_response({"ok": False, "error": "Could not import: %s" % str(e)[:200]})
 
     # ------------------------------------------------------------ pictures already on the system
-    def _lib_root(self, src):
+    async def _lib_root(self, app, src):
         root = LIB_DIRS.get(src)
+        if src == "icons":
+            # the SVG maker lives in Photo Hub; use the save folder set there when it differs from the default
+            root = await self._icons_dir(app) or root
         return Path(root) if root and Path(root).is_dir() else None
+
+    async def _icons_dir(self, app):
+        now = time.time()
+        if getattr(self, "_icons_cache", None) and now - self._icons_cache[0] < 120:
+            return self._icons_cache[1]
+        found = ""
+        try:
+            for a in (await self._sup(app, "/addons")).get("addons", []):
+                if str(a.get("slug", "")).endswith("_photo_shuffle"):
+                    p = str(((await self._sup(app, "/addons/%s/info" % a["slug"])).get("options") or {}).get("svg_output_path") or "")
+                    p = re.sub(r"^/(config|homeassistant_config)(?=/|$)", _CFG, p)
+                    if p.startswith((_CFG + "/", "/share/", "/media/")) and Path(p).is_dir():
+                        found = p
+        except Exception as e:  # noqa: BLE001
+            log.info("Could not read Photo Hub's icon folder: %s", e)
+        self._icons_cache = (now, found)
+        return found
 
     async def lib_list(self, request):
         """Pictures in the SVG maker's folder and Home Assistant's www folder, for the picture picker."""
         src = request.query.get("src", "icons")
-        root = self._lib_root(src)
+        root = await self._lib_root(request.app, src)
         if not root:
             return web.json_response({"ok": True, "files": [], "note": "That folder does not exist yet."})
         want = {"svg"} if request.query.get("only") == "svg" else LIB_EXT
@@ -537,11 +559,11 @@ class Hub:
                 out.append(str(rel))
             if len(out) >= 600:
                 break
-        return web.json_response({"ok": True, "files": out})
+        return web.json_response({"ok": True, "files": out, "folder": str(root)})
 
     async def lib_get(self, request):
         src, rel = request.match_info["src"], request.match_info["rel"]
-        root = self._lib_root(src)
+        root = await self._lib_root(request.app, src)
         if not root:
             return web.Response(status=404)
         p = (root / rel).resolve()
