@@ -18,7 +18,7 @@ const BUILTIN = [
   ["location", "zones", "Zones", "📍", "#ef476f", "app#zones"], ["location", "lopts", "Location options", "🔧", "#8a8fb5", "options?g=location"],
 ];
 const $ = id => document.getElementById(id);
-let T = {hidden: [], over: {}, custom: [], order: {}, title: "", bg: ""}, edit = false, showHidden = false, cur = null;
+let T = {hidden: [], over: {}, custom: [], order: {}, title: "", bg: "", secimg: {}}, edit = false, showHidden = false, cur = null;
 
 const say = (t, bad) => { const m = $("msg"); m.textContent = t || ""; m.style.color = bad ? "var(--bad)" : "var(--ok)"; };
 async function api(path, body, raw) {
@@ -83,7 +83,22 @@ function render() {
     (edit ? list : shown).forEach(t => g.append(tileEl(t, list)));
     root.append(h, g);
   };
-  if (edit) { secs.forEach(([sec, label]) => full(sec, label)); return; }
+  if (edit) {
+    const bar = document.createElement("div"); bar.className = "sec"; bar.textContent = "Section pictures (the big icons)";
+    const row = document.createElement("div"); row.className = "grid";
+    secs.forEach(([sec, label]) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "secpick"; b.textContent = (T.secimg || {})[sec] ? "🖼 " + label : label + " — pick picture";
+      b.onclick = () => {
+        const pick = u => { T.secimg = Object.assign({}, T.secimg, {[sec]: u}); save(); render(); };
+        const m = prompt(label + " picture: 1 = my saved icons, 2 = my Home Assistant pictures, 3 = go back to the default icon", "1");
+        if (m === "1") gallery("icons", true, "My saved icons", pick);
+        else if (m === "2") gallery("www", false, "My Home Assistant pictures", pick);
+        else if (m === "3") { const s = Object.assign({}, T.secimg); delete s[sec]; T.secimg = s; save(); render(); }
+      };
+      row.append(b);
+    });
+    root.append(bar, row); secs.forEach(([sec, label]) => full(sec, label)); return;
+  }
   const cur = secs.find(([sec]) => sec === CURSEC);
   if (cur) {
     const back = document.createElement("a"); back.href = "#"; back.className = "sback"; back.textContent = "← All sections";
@@ -94,7 +109,9 @@ function render() {
   secs.forEach(([sec, label]) => {
     const n = visible(sec).shown.length; if (!n) return;
     const b = document.createElement("button"); b.type = "button"; b.className = "sbig";
-    const ic = document.createElement("div"); ic.className = "sico"; ic.textContent = SECMETA[sec][0]; ic.style.background = SECMETA[sec][1];
+    const ic = document.createElement("div"); ic.className = "sico"; ic.style.background = SECMETA[sec][1];
+    const pic = (T.secimg || {})[sec];
+    if (pic) { ic.classList.add("pic"); const im = document.createElement("img"); im.src = pic; im.alt = ""; im.onerror = () => { ic.classList.remove("pic"); ic.textContent = SECMETA[sec][0]; }; ic.append(im); } else ic.textContent = SECMETA[sec][0];
     const nm = document.createElement("div"); nm.className = "snm"; nm.textContent = label;
     const ct = document.createElement("div"); ct.className = "sct"; ct.textContent = n + (n === 1 ? " page" : " pages");
     b.append(ic, nm, ct); b.onclick = () => openSec(sec); g.append(b);

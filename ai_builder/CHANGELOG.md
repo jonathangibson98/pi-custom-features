@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.3.2
+
+- **Use your own icons for the big section icons.** In edit mode (⚙) there is a new **Section pictures** row: pick a saved icon or a Home Assistant picture for AI Builder, Health & manager, Location and Files & Samba.
+- **"My saved icons" now follows the SVG save folder you set in Photo Hub** (the SVG maker's `svg_output_path`), not only `/config/custom_icons`.
+
 ## 4.3.1
 
 - **Home page shows one big icon per section** (AI Builder, Health & manager, Location, Files & Samba). Tap one to open that section's pages; **← All sections** goes back, and **← Home** from a page returns to the section you were in. Edit mode (⚙) still shows every tile.
