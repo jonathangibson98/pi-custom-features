@@ -71,10 +71,7 @@ async function api(p, body) {
 }
 function draw() {
   $("h").textContent = GROUPS[g][0] + " options";
-  const t = $("tabs"); t.replaceChildren();
-  Object.keys(GROUPS).forEach(k => {
-    const a = document.createElement("a"); a.href = "options?g=" + k; a.textContent = GROUPS[k][0]; if (k === g) a.className = "on"; t.append(a);
-  });
+  $("tabs").remove();
   const f = $("form"); f.replaceChildren();
   GROUPS[g][1].forEach(([k, label, type, help]) => {
     if (!(k in OPT) && !["database_scan", "predownload_core", "launcher_card", "default_radius"].includes(k) && !type.startsWith("pass")) { /* option not in this version */ }
