@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.2.1
+
+- **Fix: the Mobile Files & Samba options were missing from the add-on's settings**, so copying the old settings and saving them failed. They are in the schema now. Press **Copy settings from the old Mobile Files & Samba** again after updating.
+- Fixed the option names and descriptions not showing in the Configuration tab (they were filed in the wrong section).
+
 ## 4.2.0
 
 - **Mobile Files & Samba now lives inside this add-on.** New **Files & Samba** section on the home page: the phone file manager, the web terminal, plus Samba sharing and SSH (same program as the old add-on, version 2.4.2). Everything stays inside Home Assistant sign-in; the files part is only reachable through this add-on's page.

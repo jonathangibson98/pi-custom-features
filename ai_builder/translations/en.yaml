@@ -37,32 +37,22 @@ configuration:
     description: The MQTT topic folder where Facts saves its text files, for example file_reader/overwrite/ (a fact named random_fact.txt is saved as file_reader/overwrite/random_fact.txt). When set here it wins over the Facts settings page. Letters, numbers, underscores, dashes, dots and slashes only.
   wallpaper:
     name: Wallpaper
-    description: >-
-      Background image for this add-on's web UI. Leave empty to use your Home Assistant theme's wallpaper, "none" for no wallpaper, or an image: put it in /config/www and enter its file name (pic.jpg) or /local/pic.jpg, or a full https:// link.
+    description: 'Background image for this add-on''s web UI. Leave empty to use your Home Assistant theme''s wallpaper, "none" for no wallpaper, or an image: put it in /config/www and enter its file name (pic.jpg) or /local/pic.jpg, or a full https:// link.'
   files_path:
     name: Files folder
-    description: >-
-      Folder for the Files section (the old File Reader). Every text file in it becomes an MQTT sensor. Must start
-      with /share, /media, /homeassistant, /config, /addon_configs or /data. If you used File Reader with a folder
-      this add-on can see, it is picked up by itself; its private files are copied over from its newest backup.
+    description: Folder for the Files section (the old File Reader). Every text file in it becomes an MQTT sensor. Must start with /share, /media, /homeassistant, /config, /addon_configs or /data. If you used File Reader with a folder this add-on can see, it is picked up by itself; its private files are copied over from its newest backup.
   files_scan_interval:
     name: Files scan interval (seconds)
     description: How often the Files folder is checked for changes made outside the add-on (Samba, File editor). Default 30.
   spotify_playlist:
     name: Spotify playlist to save
-    description: >-
-      Optional. Paste a public playlist's share link. Its songs are saved to spotify_<playlist name>.txt in the Files
-      folder, which is also a sensor. Checked at start and every 6 hours.
+    description: Optional. Paste a public playlist's share link. Its songs are saved to spotify_<playlist name>.txt in the Files folder, which is also a sensor. Checked at start and every 6 hours.
   spotify_friday_refresh:
     name: Spotify Friday refresh time
-    description: >-
-      Optional, like 00:03. Also refreshes the saved playlist at this time every Friday (Home Assistant's time zone),
-      for playlists that change at midnight Friday. Leave empty to only use the 6 hour check.
+    description: Optional, like 00:03. Also refreshes the saved playlist at this time every Friday (Home Assistant's time zone), for playlists that change at midnight Friday. Leave empty to only use the 6 hour check.
   files_api_token:
     name: Files REST API token
-    description: >-
-      Password for the Files REST API on port 8100 (rest_command, curl, scripts). Leave empty to keep it off. Also
-      set a host port for 8100 under Network if you call it from outside Home Assistant. MQTT updates don't need it.
+    description: Password for the Files REST API on port 8100 (rest_command, curl, scripts). Leave empty to keep it off. Also set a host port for 8100 under Network if you call it from outside Home Assistant. MQTT updates don't need it.
   mqtt_host:
     name: MQTT host (optional)
     description: Leave empty to use the Mosquitto add-on automatically.
@@ -75,8 +65,6 @@ configuration:
   mqtt_password:
     name: MQTT password (optional)
     description: Only for your own broker.
-network:
-  8100/tcp: Files REST API (needs files_api_token)
   database_scan:
     name: Scan the database twice a day
     description: Looks at which entities fill Home Assistant's recorder database (Health tab). Read only, and stops after 2 minutes. Turn off on a very slow SD card.
@@ -152,3 +140,8 @@ network:
   init_commands:
     name: Terminal - commands on start
     description: Shell commands to run each time the add-on starts.
+network:
+  8100/tcp: Files REST API (needs files_api_token)
+  22/tcp: SSH and SFTP (set an SSH password or key first)
+  139/tcp: Samba file sharing
+  445/tcp: Samba file sharing
