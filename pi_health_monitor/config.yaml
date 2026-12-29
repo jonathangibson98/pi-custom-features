@@ -1,15 +1,15 @@
-name: "Pi Health Monitor"
-version: "1.11.0"
+name: "Home Assistant Manager"
+version: "2.0.0"
 slug: pi_health_monitor
 image: "ghcr.io/jonathangibson98/{arch}-addon-pi_health_monitor"
-description: "Lightweight health check for your Pi: CPU, memory, temp, power, storage wear, updates, backups, repairs, log errors, unavailable entities and what fills the database, with AI fix tips"
+description: "Keep Home Assistant healthy and in hand: Pi health checks, recorder editor, add-on controls and updates, backups, zones with address search, and logs, with AI fix tips"
 arch:
   - aarch64
   - amd64
 init: false
 ingress: true
-panel_icon: mdi:heart-pulse
-panel_title: Pi Health
+panel_icon: mdi:home-heart
+panel_title: HA Manager
 hassio_api: true
 hassio_role: manager
 homeassistant_api: true
@@ -23,9 +23,11 @@ options:
   predownload_core: false
   launcher_card: true
   ai_task_entity: ""
+  default_radius: 100
 schema:
   wallpaper: str?
   database_scan: bool
   predownload_core: bool
   launcher_card: bool
   ai_task_entity: str?
+  default_radius: int(10,5000)

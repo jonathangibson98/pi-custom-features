@@ -178,7 +178,7 @@ def main():
     w("")
     w("Two add-ons also run as a plain Docker container from the same code.")
     w("")
-    w("### Pi Health Monitor")
+    w("### Device Health Manager (Home Assistant Manager in Docker)")
     w("")
     w("| | Home Assistant add-on | Docker / docker compose |")
     w("|---|---|---|")

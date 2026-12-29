@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0
+
+- **Renamed to Home Assistant Manager** (the plain Docker version is now **Device Health Manager**). The add-on keeps its slug, so nothing breaks when you update.
+- **Zones tab** (was the Zone Creator add-on): search an address, tap or drag a pin, and create a zone with an optional AI name and icon. It also lists your zones with **Show** and **Delete**. New option `default_radius`.
+- **Add-ons tab**: start, stop, restart and update any add-on, or **Update all**. Restart Home Assistant (after a config check) and **Back up now**, with your newest backups listed.
+- **Logs tab**: Home Assistant, Supervisor, OS or any add-on log, with a filter and auto refresh.
+- The sidebar entry is now **HA Manager**. The new tabs only show when running as a Home Assistant add-on.
+
 ## 1.11.0
 
 - **Ignore a repair you can't fix.** On the "Home Assistant found problems" check there is now an **Ignore <type>** button for each repair it lists (for example no_current_backup). Tap it and that repair stops showing, along with its suggested fix, and the check goes green if nothing else is wrong. Ignored repairs are listed under "Ignored" at the bottom with a **Stop ignoring** button, so it is never lost for good.

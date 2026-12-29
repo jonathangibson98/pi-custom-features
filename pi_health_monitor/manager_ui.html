@@ -1,0 +1,269 @@
+<!-- Home Assistant Manager tabs: Add-ons, Zones, Logs (see manager.py and zones.py). Spliced in after the Recorder pane by app.py.
+     The tab buttons stay hidden unless the page runs as a Home Assistant add-on. -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/MaterialDesign-Webfont/7.4.47/css/materialdesignicons.min.css">
+<style>
+.mrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid #ffffff14}.mrow:first-child{border-top:0}
+.mrow .grow{flex:1;min-width:140px}.mrow .nm{font-weight:600;word-break:break-word}.mrow .sub{font-size:12px;color:#999}
+.mrow button,.mbtn{padding:7px 12px;font-size:13px;font-weight:600;background:#ffffff1c;color:inherit;border-radius:10px;border:0}
+.mbtn.go{background:#2ec4b6;color:#04121c}.mbtn.bad{background:#ff4d6d55}.mbtn:disabled,.mrow button:disabled{opacity:.5}
+.mdot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px;background:#777}.mdot.on{background:#2ec4b6}
+.mup{color:#ffd166;font-size:12px}
+#zmap{height:260px;border-radius:12px;margin:10px 0;background:#14141f}
+.zres div{padding:10px;border:1px solid #ffffff1a;border-radius:10px;margin-bottom:6px;font-size:14px;cursor:pointer}.zres div.on{border-color:#2ec4b6}
+#logout{white-space:pre-wrap;word-break:break-all;font:11px/1.45 ui-monospace,Menlo,monospace;max-height:60vh;overflow:auto;background:#00000055;border-radius:10px;padding:10px;margin-top:10px}
+</style>
+
+<div id="pane-addons" hidden>
+  <h2>Add-ons</h2>
+  <div class="card">
+    <div class="rhead"><span class="sub" id="m-sum">Loading…</span><span><button class="mbtn go" id="m-upall" type="button" hidden>Update all</button> <button class="mbtn" id="m-reload" type="button">Refresh</button></span></div>
+    <div id="m-list"></div>
+  </div>
+  <h2>Home Assistant</h2>
+  <div class="card">
+    <div class="sub" style="margin-bottom:8px">Restart checks the configuration first and won't restart if it finds a problem.</div>
+    <button class="mbtn" id="m-check" type="button">Check configuration</button>
+    <button class="mbtn bad" id="m-restart" type="button">Restart Home Assistant</button>
+    <div id="m-hamsg" class="rbox" hidden></div>
+  </div>
+  <h2>Backups</h2>
+  <div class="card">
+    <div class="rhead"><span class="sub" id="m-bsum"></span><button class="mbtn go" id="m-bnow" type="button">Back up now</button></div>
+    <div id="m-blist"></div>
+  </div>
+</div>
+
+<div id="pane-zones" hidden>
+  <h2>Create a zone</h2>
+  <div class="card">
+    <div class="rpick"><input class="rin" id="z-q" placeholder="Address, place, or paste lat, lon" enterkeyhint="search"><button class="mbtn go" id="z-search" type="button">Search</button></div>
+    <div class="zres" id="z-res" style="margin-top:8px"></div>
+    <div id="zmap"></div>
+    <div class="sub" id="z-coords">Search above, or tap the map to drop a pin. Drag the pin to fine tune.</div>
+    <div class="rg">Zone name</div>
+    <div class="rpick"><input class="rin" id="z-name" placeholder="e.g. Work"><button class="mbtn" id="z-ai" type="button" hidden>✨ AI</button></div>
+    <div class="rg">Icon</div>
+    <div class="rpick"><i id="z-ico" class="mdi" style="font-size:26px;width:34px;text-align:center"></i><input class="rin" id="z-icon" placeholder="mdi:home"></div>
+    <div class="rg">Radius (meters)</div>
+    <input class="rin" id="z-radius" type="number" min="10" max="5000" value="100">
+    <label class="rchk" style="margin-top:12px"><input id="z-passive" type="checkbox"><span>Passive zone (doesn't show as a person's location)</span></label>
+    <button class="mbtn go" id="z-create" type="button" style="width:100%;margin-top:12px;padding:12px">Create zone</button>
+    <div id="z-msg" class="rbox" hidden></div>
+  </div>
+  <h2>Your zones</h2>
+  <div class="card"><div id="z-list" class="sub">Loading…</div></div>
+</div>
+
+<div id="pane-logs" hidden>
+  <h2>Logs</h2>
+  <div class="card">
+    <div class="rpick"><select class="rin" id="l-src" style="margin-top:0"></select><button class="mbtn go" id="l-load" type="button">Load</button></div>
+    <div class="rpick" style="margin-top:8px"><input class="rin" id="l-filter" placeholder="Filter lines (for example: error)" style="margin-top:0"><label class="rchk" style="white-space:nowrap"><input id="l-auto" type="checkbox"><span>Auto refresh</span></label></div>
+    <div class="sub" id="l-sum" style="margin-top:6px"></div>
+    <div id="logout">Pick a log and tap Load.</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function api(path, body) {
+    var opt = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    return fetch(path, opt).then(function (r) { return r.json(); }).catch(function (e) { return { ok: false, error: String(e) }; });
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function note(id, msg, kind) { var b = $(id); b.hidden = !msg; b.textContent = msg || ''; b.className = 'rbox' + (kind ? ' ' + kind : ''); }
+  var loaded = {}, pollT = null, logT = null;
+
+  fetch('api/stats').then(function (r) { return r.json(); }).then(function (d) {
+    if (d.mode === 'supervisor') ['addons', 'zones', 'logs'].forEach(function (t) { $('tab-' + t).hidden = false; });
+  }).catch(function () {});
+
+  window.mgrTab = function (n) {
+    clearInterval(pollT); clearInterval(logT);
+    if (n === 'addons') { loadAddons(); loadBackups(); pollT = setInterval(function () { loadAddons(true); loadBackups(true); }, 4000); }
+    if (n === 'zones') { initZones(); loadZones(); }
+    if (n === 'logs') { initLogs(); }
+  };
+
+  // ------------------------------------------------------------ add-ons
+  var armed = {};
+  function loadAddons(quiet) {
+    return api('api/addons').then(function (r) {
+      if (!r.ok) { if (!quiet) $('m-sum').textContent = r.error || 'Could not load add-ons'; return; }
+      var n = r.addons.filter(function (a) { return a.update && !a.self; }).length, u = r.update_all || {};
+      $('m-sum').textContent = u.state === 'running' ? 'Updating ' + (u.current || '…') + ' (' + u.done + ' of ' + u.total + ')'
+        : (r.addons.length + ' add-ons' + (n ? ', ' + n + ' with updates' : ', all up to date') + (u.state === 'done' && u.errors && u.errors.length ? '. Problems: ' + u.errors.join('; ') : ''));
+      $('m-upall').hidden = !n || u.state === 'running';
+      $('m-list').innerHTML = r.addons.map(function (a) {
+        var run = a.state === 'started', b = function (act, label, cls) { return '<button type="button" class="' + (cls || '') + '" data-slug="' + esc(a.slug) + '" data-act="' + act + '">' + label + '</button>'; };
+        return '<div class="mrow"><div class="grow"><div class="nm"><span class="mdot' + (run ? ' on' : '') + '"></span>' + esc(a.name) + (a.self ? ' (this page)' : '') + '</div>'
+          + '<div class="sub">' + esc(a.version) + (a.update ? ' <span class="mup">→ ' + esc(a.latest) + ' available</span>' : '') + '</div></div>'
+          + (a.update && !a.self ? b('update', 'Update', 'go') : '')
+          + (run ? b('restart', 'Restart') + (a.self ? '' : b('stop', 'Stop')) : b('start', 'Start', 'go')) + '</div>';
+      }).join('');
+    });
+  }
+  $('m-list').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-act]'); if (!b) return;
+    var slug = b.dataset.slug, act = b.dataset.act, key = slug + act;
+    if ((act === 'stop' || act === 'update') && !armed[key]) {
+      armed[key] = 1; var t = b.textContent; b.textContent = 'Tap again';
+      setTimeout(function () { delete armed[key]; b.textContent = t; }, 5000); return;
+    }
+    delete armed[key]; b.disabled = true; b.textContent = act === 'update' ? 'Updating…' : '…';
+    api('api/addon', { slug: slug, action: act }).then(function (r) { if (!r.ok) alert(r.error || 'Failed'); loadAddons(true); });
+  });
+  $('m-reload').onclick = function () { loadAddons(); loadBackups(); };
+  $('m-upall').onclick = function () {
+    if (!confirm('Update every add-on that has an update, one at a time? Each one restarts while it updates.')) return;
+    api('api/addons/update_all', {}).then(function () { loadAddons(true); });
+  };
+  function ha(msg, kind) { note('m-hamsg', msg, kind); }
+  $('m-check').onclick = function () {
+    ha('Asking Home Assistant to check the configuration…');
+    api('api/recorder/check', {}).then(function (r) { r.ok ? ha('Home Assistant says the configuration is valid.', 'ok') : ha('Problem found:\n' + (r.errors || r.error || 'unknown'), 'bad'); });
+  };
+  var rArm = null;
+  $('m-restart').onclick = function () {
+    var b = $('m-restart');
+    if (!rArm) { rArm = setTimeout(function () { rArm = null; b.textContent = 'Restart Home Assistant'; }, 6000); b.textContent = 'Tap again to restart now'; return; }
+    clearTimeout(rArm); rArm = null; b.textContent = 'Restart Home Assistant'; ha('Checking the configuration, then restarting…');
+    api('api/recorder/restart', {}).then(function (r) { r.ok ? ha('Restarting. This page may say offline for a minute or two.', 'ok') : ha((r.error || 'Not restarted.') + (r.errors ? '\n' + r.errors : ''), 'bad'); });
+  };
+  function ago(d) { var s = (Date.now() - Date.parse(d)) / 1000; if (!(s >= 0)) return ''; return s < 3600 ? Math.round(s / 60) + ' min ago' : s < 172800 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; }
+  function loadBackups(quiet) {
+    return api('api/backups').then(function (r) {
+      if (!r.ok) { if (!quiet) $('m-bsum').textContent = r.error || 'Could not load backups'; return; }
+      var j = r.job || {}; $('m-bnow').disabled = j.state === 'running'; $('m-bnow').textContent = j.state === 'running' ? 'Backing up…' : 'Back up now';
+      $('m-bsum').textContent = j.state === 'error' ? 'Last backup failed: ' + j.error : (r.backups.length ? 'Newest: ' + ago(r.backups[0].date) : 'No backups yet');
+      $('m-blist').innerHTML = r.backups.slice(0, 12).map(function (b) {
+        return '<div class="mrow"><div class="grow"><div class="nm">' + esc(b.name) + '</div><div class="sub">' + ago(b.date) + ' · ' + (b.size ? b.size.toFixed(0) + ' MB' : '') + ' · ' + esc(b.type) + '</div></div><button type="button" class="bad" data-del="' + esc(b.slug) + '">Delete</button></div>';
+      }).join('');
+    });
+  }
+  $('m-bnow').onclick = function () { api('api/backups/new', {}).then(function () { loadBackups(true); }); };
+  $('m-blist').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-del]'); if (!b) return;
+    if (!confirm('Permanently delete this backup? This cannot be undone.')) return;
+    b.disabled = true; api('api/backups/delete', { slug: b.dataset.del }).then(function (r) { if (!r.ok) alert(r.error || 'Failed'); loadBackups(true); });
+  });
+
+  // ------------------------------------------------------------ zones
+  var map, marker, circle, picked = null, lat = null, lng = null, zcfg = {};
+  function zsay(m, ok) { note('z-msg', m, ok ? 'ok' : 'bad'); }
+  function initZones() {
+    if (loaded.zones) { setTimeout(function () { map && map.invalidateSize(); }, 50); return; }
+    loaded.zones = true;
+    api('api/zones/config').then(function (c) { zcfg = c; $('z-radius').value = c.default_radius || 100; $('z-ai').hidden = !c.ai; });
+    var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+    s.onload = function () {
+      L.Icon.Default.imagePath = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/';
+      map = L.map('zmap').setView([34.5, -82.5], 5);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+      map.on('click', function (e) { setPoint(e.latlng.lat, e.latlng.lng, false); });
+      if (lat !== null) setPoint(lat, lng, true);
+    };
+    s.onerror = function () { $('z-coords').textContent = 'The map could not load (no internet?). You can still paste coordinates in the search box.'; };
+    document.head.appendChild(s);
+  }
+  function setPoint(la, lo, zoom) {
+    lat = la; lng = lo; $('z-coords').textContent = 'Lat ' + la.toFixed(6) + ', Lon ' + lo.toFixed(6);
+    if (!map) return;
+    var r = +$('z-radius').value || 100;
+    if (!marker) {
+      marker = L.marker([la, lo], { draggable: true }).addTo(map);
+      marker.on('dragend', function () { var p = marker.getLatLng(); setPoint(p.lat, p.lng, false); });
+      circle = L.circle([la, lo], { radius: r }).addTo(map);
+    }
+    marker.setLatLng([la, lo]); circle.setLatLng([la, lo]); circle.setRadius(r);
+    if (zoom) map.setView([la, lo], 17);
+  }
+  $('z-radius').addEventListener('input', function () { if (circle) circle.setRadius(+$('z-radius').value || 100); });
+  $('z-icon').addEventListener('input', function () { var v = $('z-icon').value.trim().replace(/^mdi:/, ''); $('z-ico').className = v ? 'mdi mdi-' + v : 'mdi'; });
+  function doSearch() {
+    var q = $('z-q').value.trim(); if (!q) return;
+    var box = $('z-res'), c = q.match(/^(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)$/);
+    if (c) { picked = null; box.innerHTML = ''; return setPoint(+c[1], +c[2], true); }
+    box.textContent = 'Searching…';
+    api('api/zones/search?q=' + encodeURIComponent(q)).then(function (d) {
+      box.innerHTML = '';
+      if (!d.results || !d.results.length) { box.textContent = 'No match. Try "street, city, state" or tap the map.'; if (d.errors && d.errors.length) zsay('Lookup errors: ' + d.errors.join(' | ')); return; }
+      note('z-msg', '');
+      d.results.forEach(function (x) {
+        var el = document.createElement('div'); el.textContent = x.display_name;
+        el.onclick = function () {
+          box.querySelectorAll('div').forEach(function (y) { y.classList.remove('on'); }); el.classList.add('on'); picked = x;
+          setPoint(x.lat, x.lon, true); $('z-name').value = x.name || x.display_name.split(',')[0]; if (zcfg.ai) suggest();
+        };
+        box.appendChild(el);
+      });
+    });
+  }
+  $('z-search').onclick = doSearch;
+  $('z-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSearch(); });
+  function suggest() {
+    if (!picked) return zsay('Pick a search result first.');
+    var b = $('z-ai'); b.disabled = true; b.textContent = '…';
+    api('api/zones/suggest', picked).then(function (d) {
+      if (d.error) zsay(d.error); else { if (d.name) $('z-name').value = d.name; if (d.icon) { $('z-icon').value = d.icon; $('z-icon').dispatchEvent(new Event('input')); } note('z-msg', ''); }
+      b.disabled = false; b.textContent = '✨ AI';
+    });
+  }
+  $('z-ai').onclick = suggest;
+  $('z-create').onclick = function () {
+    if (lat === null) return zsay('Search an address or tap the map first.');
+    var name = $('z-name').value.trim(); if (!name) return zsay('Give it a name.');
+    var b = $('z-create'); b.disabled = true;
+    api('api/zones/create', { name: name, latitude: lat, longitude: lng, radius: +$('z-radius').value, icon: $('z-icon').value.trim(), passive: $('z-passive').checked }).then(function (d) {
+      b.disabled = false; if (d.ok) { zsay('✅ "' + name + '" created.', true); loadZones(); } else zsay(d.error || 'Failed');
+    });
+  };
+  function loadZones() {
+    api('api/zones').then(function (r) {
+      if (!r.ok) { $('z-list').textContent = r.error || 'Could not load zones'; return; }
+      $('z-list').innerHTML = r.zones.length ? r.zones.map(function (z) {
+        return '<div class="mrow"><i class="mdi mdi-' + esc((z.icon || 'mdi:map-marker').replace(/^mdi:/, '')) + '" style="font-size:24px"></i><div class="grow"><div class="nm">' + esc(z.name) + '</div><div class="sub">' + z.radius + ' m' + (z.passive ? ' · passive' : '') + '</div></div>'
+          + '<button type="button" data-zgo="' + z.latitude + ',' + z.longitude + '">Show</button><button type="button" class="bad" data-zdel="' + esc(z.id) + '">Delete</button></div>';
+      }).join('') : 'No zones yet.';
+    });
+  }
+  $('z-list').addEventListener('click', function (e) {
+    var g = e.target.closest('button[data-zgo]'), d = e.target.closest('button[data-zdel]');
+    if (g && map) { var p = g.dataset.zgo.split(','); map.setView([+p[0], +p[1]], 16); $('zmap').scrollIntoView({ behavior: 'smooth' }); }
+    if (d) {
+      if (!confirm('Delete this zone? Automations that use it will stop working.')) return;
+      d.disabled = true; api('api/zones/delete', { id: d.dataset.zdel }).then(function (r) { if (!r.ok) alert(r.error || 'Failed'); loadZones(); });
+    }
+  });
+
+  // ------------------------------------------------------------ logs
+  var rawLog = '';
+  function initLogs() {
+    if (loaded.logs) return; loaded.logs = true;
+    api('api/logs/sources').then(function (r) {
+      if (!r.ok) return;
+      $('l-src').innerHTML = r.sources.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('');
+      loadLog();
+    });
+  }
+  function showLog() {
+    var f = $('l-filter').value.trim().toLowerCase(), rows = rawLog.split('\n');
+    if (f) rows = rows.filter(function (l) { return l.toLowerCase().indexOf(f) >= 0; });
+    var out = $('logout'), atEnd = out.scrollHeight - out.scrollTop - out.clientHeight < 40;
+    out.textContent = rows.join('\n') || '(nothing to show)'; $('l-sum').textContent = rows.length + ' lines';
+    if (atEnd) out.scrollTop = out.scrollHeight;
+  }
+  function loadLog() {
+    return api('api/logs?source=' + encodeURIComponent($('l-src').value)).then(function (r) {
+      if (!r.ok) { $('logout').textContent = r.error || 'Could not load the log'; return; }
+      rawLog = r.text; showLog();
+    });
+  }
+  $('l-load').onclick = function () { loadLog().then(function () { var o = $('logout'); o.scrollTop = o.scrollHeight; }); };
+  $('l-src').onchange = function () { loadLog().then(function () { var o = $('logout'); o.scrollTop = o.scrollHeight; }); };
+  $('l-filter').oninput = showLog;
+  $('l-auto').onchange = function () { clearInterval(logT); if ($('l-auto').checked) logT = setInterval(loadLog, 4000); };
+})();
+</script>

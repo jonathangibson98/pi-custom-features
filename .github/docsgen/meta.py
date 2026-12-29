@@ -67,7 +67,7 @@ META = {
         "needs": ["A 64-bit system, 4 GB RAM or more recommended", "About 120 MB download on first start", "The Personal AI integration (to use it from Home Assistant)"],
     },
     "pi_health_monitor": {
-        "tagline": "A lightweight health check for the machine Home Assistant runs on, with plain-English fixes.",
+        "tagline": "One page to keep Home Assistant healthy and in hand: health checks, recorder settings, add-on controls, backups, zones and logs. Runs in Docker as Device Health Manager.",
         "features": [
             "CPU, temperature, memory, disk, load and uptime, refreshed every 5 seconds",
             "Raspberry Pi under-voltage and throttling, now and since boot",
@@ -75,10 +75,13 @@ META = {
             "Health checks: storage wear, updates, backups, repairs, log errors and unavailable entities",
             "**Database**: which entities fill your recorder database the most",
             "**Recorder settings**: choose what to stop recording and how long to keep history, edited in `recorder.yaml` with backups and a config check",
+            "**Add-ons**: start, stop, restart and update add-ons (or update them all), restart Home Assistant after a config check, and back up now",
+            "**Zones**: search an address or drop a pin, then create, list and delete Home Assistant zones, with optional AI name and icon",
+            "**Logs**: read Home Assistant, Supervisor, OS and any add-on's log with a filter and auto refresh",
             "AI fix tips through your `ai_task` entity",
-            "Runs as an add-on or as a plain Docker container",
+            "Runs as an add-on (Home Assistant Manager) or as a plain Docker container (Device Health Manager, Health and Recorder tabs only)",
         ],
-        "needs": ["Nothing extra", "An `ai_task` entity (optional, for fix tips)"],
+        "needs": ["Nothing extra", "An `ai_task` entity (optional, for fix tips and zone names)"],
         "docker": True,
     },
     "team_tracker_lite": {

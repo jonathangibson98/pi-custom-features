@@ -1,10 +1,10 @@
 <!-- Recorder tab (see recorder_cfg.py). Part 1, before the PANE marker, is the tab bar and opens the Health pane;
      part 2 closes it and holds the Recorder pane. app.py splices them into the page. -->
 <style>
-.tabs{display:flex;gap:8px;margin:0 0 14px}.tabs button{flex:1;background:#ffffff14;color:inherit;font-weight:500}
+.tabs{display:flex;gap:6px;margin:0 0 14px;overflow-x:auto}.tabs button{flex:1;min-width:max-content;padding:10px 12px;background:#ffffff14;color:inherit;font-weight:500}
 .tabs button.on{background:#2ec4b6;color:#04121c;font-weight:700}
 </style>
-<div class="tabs" role="tablist"><button id="tab-health" class="on" type="button" role="tab">Health</button><button id="tab-rec" type="button" role="tab">Recorder</button></div>
+<div class="tabs" role="tablist"><button id="tab-health" class="on" type="button" role="tab">Health</button><button id="tab-rec" type="button" role="tab">Recorder</button><button id="tab-addons" type="button" role="tab" hidden>Add-ons</button><button id="tab-zones" type="button" role="tab" hidden>Zones</button><button id="tab-logs" type="button" role="tab" hidden>Logs</button></div>
 <div id="pane-health">
 <!--PANE-->
 </div>
@@ -114,13 +114,19 @@ details.card summary{font-weight:600}
   function domainCounts() { var m = {}; ents.forEach(function (x) { var d = x.e.split('.')[0]; m[d] = (m[d] || 0) + 1; }); return m; }
 
   // ---------------------------------------------------------------- tabs
+  var TABS = ['health', 'rec', 'addons', 'zones', 'logs'];
   function tab(n) {
-    $('pane-health').hidden = n !== 'health'; $('pane-rec').hidden = n !== 'rec';
-    $('tab-health').classList.toggle('on', n === 'health'); $('tab-rec').classList.toggle('on', n === 'rec');
+    TABS.forEach(function (t) {
+      var p = $('pane-' + t), b = $('tab-' + t);
+      if (p) p.hidden = t !== n;
+      if (b) b.classList.toggle('on', t === n);
+    });
     if (n === 'rec' && !loaded) { loaded = true; load(); }
+    if (window.mgrTab) window.mgrTab(n);
+    try { history.replaceState(null, '', '#' + n); } catch (e) {}
   }
-  $('tab-health').onclick = function () { tab('health'); };
-  $('tab-rec').onclick = function () { tab('rec'); };
+  window.showTab = tab;
+  TABS.forEach(function (t) { $('tab-' + t).onclick = function () { tab(t); }; });
 
   // ---------------------------------------------------------------- state
   function numOk() {
@@ -368,5 +374,6 @@ details.card summary{font-weight:600}
   };
 
   if (location.hash === '#recorder') tab('rec');
+  else if (/^#(addons|zones|logs)$/.test(location.hash)) setTimeout(function () { tab(location.hash.slice(1)); }, 400);
 })();
 </script>

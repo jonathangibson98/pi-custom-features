@@ -53,7 +53,7 @@
 
 | | Add-on | Version | What it does |
 |:---:|---|:---:|---|
-| <img src="pi_health_monitor/icon.png" width="44" alt=""> | **[Pi Health Monitor](pi_health_monitor/)**<br><sub>[docs](pi_health_monitor/DOCS.md) · [changelog](pi_health_monitor/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fpi_health_monitor%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | A lightweight health check for the machine Home Assistant runs on, with plain-English fixes. |
+| <img src="pi_health_monitor/icon.png" width="44" alt=""> | **[Home Assistant Manager](pi_health_monitor/)**<br><sub>[docs](pi_health_monitor/DOCS.md) · [changelog](pi_health_monitor/CHANGELOG.md)</sub> | ![version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fpi_health_monitor%2Fconfig.yaml&query=%24.version&label=&color=41BDF5) | One page to keep Home Assistant healthy and in hand: health checks, recorder settings, add-on controls, backups, zones and logs. Runs in Docker as Device Health Manager. |
 
 ### Tracking
 
@@ -100,7 +100,7 @@
 - Optional proxy to OpenAI or another compatible server
 - Test page in the sidebar
 
-#### Pi Health Monitor
+#### Home Assistant Manager
 
 - CPU, temperature, memory, disk, load and uptime, refreshed every 5 seconds
 - Raspberry Pi under-voltage and throttling, now and since boot
@@ -108,8 +108,11 @@
 - Health checks: storage wear, updates, backups, repairs, log errors and unavailable entities
 - **Database**: which entities fill your recorder database the most
 - **Recorder settings**: choose what to stop recording and how long to keep history, edited in `recorder.yaml` with backups and a config check
+- **Add-ons**: start, stop, restart and update add-ons (or update them all), restart Home Assistant after a config check, and back up now
+- **Zones**: search an address or drop a pin, then create, list and delete Home Assistant zones, with optional AI name and icon
+- **Logs**: read Home Assistant, Supervisor, OS and any add-on's log with a filter and auto refresh
 - AI fix tips through your `ai_task` entity
-- Runs as an add-on or as a plain Docker container
+- Runs as an add-on (Home Assistant Manager) or as a plain Docker container (Device Health Manager, Health and Recorder tabs only)
 
 #### Team Tracker Lite
 
@@ -151,7 +154,7 @@
 | [Photo Hub](photo_shuffle/) | optional | ✨ | — | ✅ | — |
 | [Voice Chat](voice_chat/) | — | — | 8443 | ✅ | ✅ |
 | [Personal AI Speech](personal_ai_speech/) | — | — | 8880 | ✅ | — |
-| [Pi Health Monitor](pi_health_monitor/) | — | ✨ | — | ✅ | ✅ |
+| [Home Assistant Manager](pi_health_monitor/) | — | ✨ | — | ✅ | ✅ |
 | [Team Tracker Lite](team_tracker_lite/) | optional | ✨ | 8100 | ✅ | — |
 | [Zone Creator](zone_creator/) | — | ✨ | — | ✅ | — |
 
@@ -206,7 +209,7 @@ sequence:
 
 Two add-ons also run as a plain Docker container from the same code.
 
-### Pi Health Monitor
+### Device Health Manager (Home Assistant Manager in Docker)
 
 | | Home Assistant add-on | Docker / docker compose |
 |---|---|---|
@@ -283,7 +286,7 @@ pi-custom-features/
 ├── ai_builder/                 Creator & AI Builder
 ├── personal_ai_speech/         Personal AI Speech
 ├── photo_shuffle/              Photo Hub
-├── pi_health_monitor/          Pi Health Monitor + standalone Docker
+├── pi_health_monitor/          Home Assistant Manager + standalone Docker
 ├── team_tracker_lite/          Team Tracker Lite
 ├── voice_chat/                 Voice Chat + standalone Docker
 ├── zone_creator/               Zone Creator
