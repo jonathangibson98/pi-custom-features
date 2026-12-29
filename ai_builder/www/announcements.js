@@ -581,20 +581,23 @@ function makeYaml(s0, o) {
   if (!sp_on && !al.length && !nt.length) y += "      - delay:\n          seconds: 1\n";
   /* Alexa speakers do not report when they stop talking, so wait out the time the text needs (about 16 characters a second plus 3 seconds of lead), counted from when it was sent. */
   const alexaWait = `  - alias: Wait for Alexa to finish talking\n    delay:\n      seconds: "{{ [((speech | length) / 16 + 3 - (now().timestamp() - deliver_t)) | round(0), 0] | max | int }}"\n`;
+  /* Tells the add-on how long the announcement spoke. It keeps sensor.ai_builder_speech_time_last and _total from this event, so no helpers are needed. */
+  const reportSpeech = measured => `  - alias: Report how long it spoke\n    event: ai_builder_speech\n    event_data:\n      name: ${n}\n      seconds: "{{ speech_secs }}"\n      characters: "{{ speech | length }}"\n      measured: ${measured ? '"{{ speech_seen }}"' : "false"}\n`;
   if (sp_on) {
     /* Time only the speech. The speaker is "speaking" while it plays the text-to-speech audio (its media is a tts_proxy address), so music on the same speaker is not counted.
        A player that does not report what it is playing falls back to its playing state. */
-    const SP = `is_state('${A}', 'playing') and 'tts' in (state_attr('${A}', 'media_content_id') | string)`, tm = !!O.speech_secs || !!O.speech_total;
+    const SP = `is_state('${A}', 'playing') and 'tts' in (state_attr('${A}', 'media_content_id') | string)`;
     y += `  - alias: Wait for the speech to start\n    wait_template: "{{ ${SP} }}"\n    timeout:\n      seconds: 20\n    continue_on_timeout: true\n`
       + `  - variables:\n      speech_seen: "{{ wait.completed }}"\n      speech_t0: "{{ now().timestamp() if wait.completed else deliver_t }}"\n`
       + `  - alias: Wait for the speech to finish\n    wait_template: "{{ not (${SP}) if speech_seen else not is_state('${A}', 'playing') }}"\n    timeout:\n      seconds: 120\n    continue_on_timeout: true\n`;
-    if (tm) y += `  - variables:\n      speech_secs: "{{ [now().timestamp() - speech_t0, 3600] | min | round(1) }}"\n`
+    /* Always report how long it spoke (no helpers needed): measured when the speaker showed the speech, otherwise worked out from the text length. */
+    y += `  - variables:\n      speech_secs: "{{ ([now().timestamp() - speech_t0, 3600] | min | round(1)) if speech_seen else ([(speech | length) / 16, 3600] | min | round(1)) }}"\n` + reportSpeech(true)
       + (O.speech_secs ? `  - alias: Save how long it spoke\n    action: input_number.set_value\n    target:\n      entity_id: ${O.speech_secs}\n    data:\n      value: "{{ speech_secs }}"\n` : "")
       + (O.speech_total ? `  - alias: Add to total speaking time\n    action: input_number.set_value\n    target:\n      entity_id: ${O.speech_total}\n    data:\n      value: "{{ (states('${O.speech_total}') | float(0) + speech_secs) | round(1) }}"\n` : "");
     if (al.length) y += alexaWait;
     y += `  - delay:\n      seconds: 2\n`;
   }
-  else if (al.length) y += alexaWait + "  - delay:\n      seconds: 1\n";
+  else if (al.length) y += alexaWait + `  - variables:\n      speech_secs: "{{ [(speech | length) / 16, 3600] | min | round(1) }}"\n` + reportSpeech(false) + "  - delay:\n      seconds: 1\n";
   if (speak && flag) y += `  - action: input_boolean.turn_off\n    target:\n      entity_id: ${flag}\n`;
   ducks.forEach((p, i) => {
     y += `  - alias: Turn the music back up ${i + 1}\n    if:\n      - condition: template\n        value_template: "{{ music_vol_${i} | float(-1) > ${low} }}"\n    then:\n      - alias: Restore music volume\n        action: media_player.volume_set\n        continue_on_error: true\n        target:\n          entity_id: ${p}\n        data:\n          volume_level: "{{ music_vol_${i} }}"\n`;
@@ -1109,15 +1112,14 @@ function drawSettings() {
     if (h) c.append(el("p", {class: "help"}, h));
   });
   fields(card("Voice and speakers", "The AI Task, text-to-speech engine and main speaker are required. The rest is optional."), [...FIELDS.core, ...FIELDS.more]);
-  const spc = card("Speech time", "Counts only the time the speaker spends speaking an announcement, not whether the media player is playing. Pick two number helpers above, or let this make them.");
-  const sm = el("p", {class: "help"}, S.speech_secs ? "Using " + S.speech_secs + (S.speech_total ? " and " + S.speech_total : "") + ". Push your announcements again to start counting." : "Not set up yet.");
-  spc.append(sm, el("div", {class: "row", style: "margin-top:8px"}, el("button", {class: "btn good", onclick: async ev => {
-    const b = ev.target; b.disabled = true; sm.textContent = "Making them...";
-    const r = await ann("speech_helpers", {}); b.disabled = false;
-    if (r.made) { Object.assign(S, r.made); }
-    sm.className = "help" + (r.ok ? "" : " bad"); sm.textContent = r.ok ? "Made " + r.made.speech_secs + " and " + r.made.speech_total + " and picked them. Push your announcements again to start counting." : (r.error || "Could not make them.");
-    if (r.ok) drawSettings();
-  }}, S.speech_secs ? "Make any that are missing" : "Create them for me")));
+  const spc = card("Speech time", "Counts only the time the speaker spends speaking an announcement. Nothing to set up: every announcement reports it by itself after you push it again.");
+  spc.append(el("p", {class: "help"}, "Find it as sensor.ai_builder_speech_time_last (the most recent announcement, in seconds) and sensor.ai_builder_speech_time_total (running total). If the speaker does not show what it is playing, or it is an Alexa speaker, the time is worked out from how long the text is."));
+  if (S.speech_secs || S.speech_total) {
+    const sm = el("p", {class: "help"}, "Also saving to " + [S.speech_secs, S.speech_total].filter(Boolean).join(" and ") + " (older setup).");
+    spc.append(sm, el("div", {class: "row", style: "margin-top:8px"}, el("button", {class: "btn", onclick: () => {
+      S.speech_secs = ""; S.speech_total = ""; sm.textContent = "Stopped. Press Save settings, then push your announcements again. You can delete those two number helpers afterwards."; 
+    }}, "Stop using the number helpers")));
+  }
   fields(card("Phones"), FIELDS.phones);
 
   const sp = card("Personalities", "Each one is a voice an announcement can use. Add your own, edit the wording, or remove the ones you don't want. Default has no special personality and always stays.");

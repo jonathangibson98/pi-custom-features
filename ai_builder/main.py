@@ -17,6 +17,8 @@ from pathlib import Path
 
 import aiohttp
 import yaml
+
+import speech_time
 from aiohttp import web
 
 import knowledge
@@ -5164,6 +5166,7 @@ async def on_startup(app):
     app["name_sync"] = asyncio.create_task(name_sync_loop(app))
     app["card_sync"] = asyncio.create_task(CARD_SYNC.loop(app))
     app["helper_state"] = asyncio.create_task(ann_keep_helper_state(app))
+    app["speech_time"] = asyncio.create_task(speech_time.listen(app, ha, WS_URL, TOKEN, speech_time.SpeechTime(str(DATA / "speech_time.json"))))
     app["persona_state"] = asyncio.create_task(ann_remember_personality(app))
     render_package(load_json(STORE, {}))
     log.info("Creator & AI Builder ready - using %s, template file /config/%s, AppDaemon dir %s, backups %s", ENTITY, TEMPLATE_REL, AD_DIR, BACKUP_PATH)
