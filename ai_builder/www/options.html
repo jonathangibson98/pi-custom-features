@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Options</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+  main{max-width:640px;margin:0 auto;padding:14px 14px 60px}
+  a.back{display:inline-block;margin-bottom:8px;color:var(--accent);text-decoration:none;font-weight:600}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 14px}
+  .tabs a{padding:8px 12px;border-radius:999px;border:1px solid var(--line);color:var(--text);text-decoration:none;font-size:.9rem}
+  .tabs a.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .f{margin:0 0 14px}
+  .f label{display:block;font-weight:600;margin-bottom:3px}
+  .f small{display:block;color:var(--dim);margin-top:3px}
+  .f input[type=text],.f input[type=number],.f input[type=password],.f select{width:100%}
+  .f.chk label{display:flex;gap:10px;align-items:center}
+  .msg{margin:10px 0;padding:10px;border-radius:10px;background:var(--surface2)}
+  .msg.err{border:1px solid #ef476f}
+</style>
+<!-- ha-mobile v1.1.0: copied from .shared/ha-mobile.css, edit it there -->
+<style id="ha-mobile">
+/* HA Mobile v1.1.0
+ * Shared phone fixes for every add-on page, tuned for the Home Assistant iPhone app.
+ * Copied into each page by .shared/sync_mobile.py: edit it here, then run .shared/sync.sh.
+ * Rules use :where() (no specificity), so a page's own styles always win; only the
+ * font-size rule that stops iOS zooming into text fields is forced.
+ */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+:where(body){overflow-wrap:break-word} /* long words and error text wrap instead of widening the page */
+:where(img,video,canvas){max-width:100%}
+:where(img,video){height:auto}
+:where(pre){max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+:where(code,a,td,th,li,p){overflow-wrap:anywhere}
+:where(table){max-width:100%}
+@media (max-width:760px){
+  /* iOS zooms the whole page into any text field under 16px; this stops it */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=button]):not([type=submit]),
+  select,textarea{font-size:16px!important}
+  /* the page never scrolls sideways: only up and down (and pinch) */
+  html,body{max-width:100%;overflow-x:hidden}
+  html{touch-action:pan-y pinch-zoom}
+  /* wide tables scroll sideways instead of stretching the page */
+  :where(table){display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  /* rows of tabs scroll sideways instead of getting cut off */
+  :where(.tabs,.subtabs,.seg,[role=tablist]){flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%}
+  :where(.tabs,.subtabs,.seg,[role=tablist])::-webkit-scrollbar{display:none}
+  :where(.tabs,.subtabs,.seg,[role=tablist])>*{flex-shrink:0}
+  :where(dialog,.modal,.dialog,.sheet){max-width:calc(100vw - 16px)}
+}
+@media (pointer:coarse){
+  /* finger-sized targets (Apple's guideline is 44pt) */
+  :where(button,.btn,[role=tab],[role=button],select,summary){min-height:40px}
+  :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])){min-height:40px}
+  :where(input[type=checkbox],input[type=radio]){width:20px;height:20px}
+  :where(input[type=range]){min-height:32px}
+  :where(a[href="backups"]){display:inline-block;padding:10px 12px} /* the Backups link at the bottom of each page */
+  :where(a,button,summary,label,[role=button]){-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+}
+</style>
+<!-- /ha-mobile -->
+</head>
+<body>
+<main>
+  <a class="back" href="./">← Home</a>
+  <h1 id="h">Options</h1>
+  <div class="tabs" id="tabs"></div>
+  <div id="form">Loading…</div>
+  <div class="msg" id="msg" hidden></div>
+  <div class="row"><button id="save" type="button" class="primary">Save</button></div>
+</main>
+<script src="options.js"></script>
+</body>
+</html>
