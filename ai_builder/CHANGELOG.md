@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.3.3
+
+- Fixed the picture picker: icons were piling on top of each other. Each one now gets its own square.
+
 ## 4.3.2
 
 - **Use your own icons for the big section icons.** In edit mode (⚙) there is a new **Section pictures** row: pick a saved icon or a Home Assistant picture for AI Builder, Health & manager, Location and Files & Samba.
