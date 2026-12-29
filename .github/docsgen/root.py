@@ -13,7 +13,7 @@ ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.
 GH = "https://github.com/" + REPO
 ADD_REPO = "https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=" + quote(GH, safe="")
 BACKUP_SLUGS = ["ai_builder", "photo_shuffle", "voice_chat",
-                "team_tracker_lite", "zone_creator", "personal_ai_speech"]
+                "team_tracker_lite", "personal_ai_speech"]
 
 
 def cfg(slug):

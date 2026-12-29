@@ -4,13 +4,12 @@ REPO = "jonathangibson98/pi-custom-features"
 RAW = "https://raw.githubusercontent.com/" + REPO + "/main"
 
 ORDER = ["ai_builder", "photo_shuffle", "voice_chat", "personal_ai_speech", "pi_health_monitor",
-         "team_tracker_lite", "zone_creator"]
+         "team_tracker_lite"]
 
 CATEGORY = {
     "ai_builder": "Build & create", "photo_shuffle": "Build & create", 
     "voice_chat": "Voice & AI", "personal_ai_speech": "Voice & AI",
     "pi_health_monitor": "System", "team_tracker_lite": "Tracking",
-    "zone_creator": "Build & create",
     
 }
 
@@ -94,15 +93,5 @@ META = {
             "**Score lights**: flash lights in the team's colors when they score",
         ],
         "needs": ["MQTT (Mosquitto add-on or your own broker)"],
-    },
-    "zone_creator": {
-        "tagline": "Search an address, drop a pin and create a Home Assistant zone, with optional AI name and icon suggestions.",
-        "features": [
-            "Searches three free geocoders at once (US Census, OpenStreetMap, Photon)",
-            "Paste coordinates, drag the pin and set the radius on the map",
-            "AI name and icon suggestions through your `ai_task` entity",
-            "Zones appear immediately in Home Assistant",
-        ],
-        "needs": ["Nothing extra", "An `ai_task` entity (optional)"],
     },
 }
