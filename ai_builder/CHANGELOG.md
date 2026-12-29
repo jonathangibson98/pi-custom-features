@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.3.1
+
+- **Home page shows one big icon per section** (AI Builder, Health & manager, Location, Files & Samba). Tap one to open that section's pages; **← All sections** goes back, and **← Home** from a page returns to the section you were in. Edit mode (⚙) still shows every tile.
+- **Pages line up better on a phone:** the extra empty space above each page's title is gone.
+
 ## 4.3.0
 
 - **Most settings moved out of the Configuration tab** into the Hub's own settings pages (the 🔧 tile in each section). The Configuration tab now holds only the on/off switches for the apps, Samba, the terminal and the log level. Tokens, passwords, entity ids, paths and SSH keys are kept in the add-on's own data (`/data/settings.json`).
