@@ -1,5 +1,9 @@
 /* Home Assistant Hub home page: tiles that open each part, with pictures you can change and links you can add. */
 const SECTIONS = [["ai", "AI Builder"], ["health", "Health & manager"], ["location", "Location"], ["files", "Files & Samba"], ["links", "My links"]];
+const SECMETA = {ai: ["🛠", "#5b6cff"], health: ["❤️", "#ff4d6d"], location: ["📍", "#ef476f"], files: ["📂", "#4cc9f0"], links: ["🔗", "#6c8cff"]};
+let CURSEC = "";
+try { const q = new URLSearchParams(location.search); CURSEC = (location.hash.match(/^#s=(\w+)/) || [])[1] || (q.get("r") ? sessionStorage.getItem("hubsec") || "" : ""); } catch (e) {}
+function openSec(s) { CURSEC = s; try { if (s) sessionStorage.setItem("hubsec", s); else sessionStorage.removeItem("hubsec"); } catch (e) {} history.replaceState(null, "", location.pathname + (s ? "#s=" + s : "")); render(); window.scrollTo(0, 0); }
 let APPS = {ai: true, health: true, location: true, files: true};
 const BUILTIN = [
   ["ai", "builder", "Automations & more", "🛠", "#5b6cff", "app#builder"], ["ai", "editor", "Editor", "✏️", "#7a5bff", "app#editor"],
@@ -69,16 +73,33 @@ function render() {
   $("hid").textContent = showHidden ? "Hide the hidden tiles" : "Show hidden tiles";
   const root = $("root"); root.replaceChildren();
   const tiles = allTiles();
-  SECTIONS.forEach(([sec, label]) => {
-    if (APPS[sec] === false) return;
-    let list = ordered(sec, tiles.filter(t => t.section === sec));
-    const shown = list.filter(t => edit || showHidden || !T.hidden.includes(t.id));
+  const secs = SECTIONS.filter(([sec]) => APPS[sec] !== false);
+  const visible = sec => { const list = ordered(sec, tiles.filter(t => t.section === sec)); return {list, shown: list.filter(t => edit || showHidden || !T.hidden.includes(t.id))}; };
+  const full = (sec, label) => {
+    const {list, shown} = visible(sec);
     if (!shown.length && !(edit && sec === "links")) return;
     const h = document.createElement("div"); h.className = "sec"; h.textContent = label;
     const g = document.createElement("div"); g.className = "grid";
     (edit ? list : shown).forEach(t => g.append(tileEl(t, list)));
     root.append(h, g);
+  };
+  if (edit) { secs.forEach(([sec, label]) => full(sec, label)); return; }
+  const cur = secs.find(([sec]) => sec === CURSEC);
+  if (cur) {
+    const back = document.createElement("a"); back.href = "#"; back.className = "sback"; back.textContent = "← All sections";
+    back.onclick = e => { e.preventDefault(); openSec(""); };
+    root.append(back); full(cur[0], cur[1]); return;
+  }
+  const g = document.createElement("div"); g.className = "secgrid";
+  secs.forEach(([sec, label]) => {
+    const n = visible(sec).shown.length; if (!n) return;
+    const b = document.createElement("button"); b.type = "button"; b.className = "sbig";
+    const ic = document.createElement("div"); ic.className = "sico"; ic.textContent = SECMETA[sec][0]; ic.style.background = SECMETA[sec][1];
+    const nm = document.createElement("div"); nm.className = "snm"; nm.textContent = label;
+    const ct = document.createElement("div"); ct.className = "sct"; ct.textContent = n + (n === 1 ? " page" : " pages");
+    b.append(ic, nm, ct); b.onclick = () => openSec(sec); g.append(b);
   });
+  root.append(g);
 }
 function openEdit(t) {
   const d = $("dlg"), c = t || {name: "", url: "", img: "", newtab: true, section: "links", id: "", emoji: "🔗", color: "#6c8cff"};

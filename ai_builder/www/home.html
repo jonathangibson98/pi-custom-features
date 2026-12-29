@@ -41,6 +41,15 @@
   .gal{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-height:50vh;overflow:auto;margin-top:10px}
   .gal button{padding:4px;aspect-ratio:1;border-radius:10px;background:var(--bg2);border:1px solid var(--line)}
   .gal img{width:100%;height:100%;object-fit:contain}
+  .secgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+  @media (min-width:700px){.secgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .sbig{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:190px;padding:18px 10px;border-radius:22px;color:#fff;font:inherit;cursor:pointer;
+    background:rgba(24,26,53,.72);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);text-shadow:0 1px 3px rgba(0,0,0,.5)}
+  .sbig:active{transform:scale(.97)}
+  .sico{width:86px;height:86px;border-radius:50%;display:grid;place-items:center;font-size:2.8rem;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+  .snm{font-weight:700;font-size:1.05rem;text-align:center}
+  .sct{font-size:.8rem;opacity:.75}
+  .sback{display:inline-block;margin:14px 2px 0;color:#fff;font-weight:700;text-decoration:none;text-shadow:0 1px 3px rgba(0,0,0,.6)}
   .msg{font-size:.85rem;margin:6px 2px;min-height:1.2em}
   dialog{border:1px solid var(--line2);border-radius:16px;background:var(--surface);color:var(--text);padding:16px;width:min(420px,calc(100vw - 20px))}
   dialog::backdrop{background:#000a}

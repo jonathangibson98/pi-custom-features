@@ -711,7 +711,7 @@ window.__hbAddon = "ai_builder";
 <!-- /ha-theme -->
 
 <header>
-  <a class="back" href="./" aria-label="Back to the home page">&#8592; Home</a>
+  <a class="back" href="./?r=1" aria-label="Back to the home page">&#8592; Home</a>
   <div class="ptitle" id="ptitle"></div>
 </header>
 <nav class="tabs" id="groups" hidden></nav>
@@ -752,7 +752,9 @@ const frames = document.getElementById("frames"), groups = document.getElementBy
 const lastIn = {};
 try { Object.assign(lastIn, JSON.parse(localStorage.getItem("aib_last") || "{}")); } catch (e) {}
 MENU.forEach(g => { const b = document.createElement("button"); b.className = "tab"; b.dataset.g = g.id; b.textContent = g.label; b.onclick = () => show(lastIn[g.id] || g.pages[0].id); groups.append(b); });
-PAGES.forEach(p => { const f = document.createElement("iframe"); f.id = "f-" + p.id; f.title = p.label; f.hidden = true; frames.append(f); });
+const FIX = "body{padding-top:0!important}.page{padding-top:12px!important}";
+function fixFrame(f) { try { const d = f.contentDocument; if (d && !d.getElementById("hub-fix")) { const st = d.createElement("style"); st.id = "hub-fix"; st.textContent = FIX; d.head.appendChild(st); } } catch (e) {} }
+PAGES.forEach(p => { const f = document.createElement("iframe"); f.addEventListener("load", () => fixFrame(f)); f.id = "f-" + p.id; f.title = p.label; f.hidden = true; frames.append(f); });
 function show(t) {
   const p = PAGES.find(x => x.id === t) || PAGES[0], g = MENU.find(x => x.id === p.group);
   lastIn[g.id] = p.id;
