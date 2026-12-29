@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.45.0 - 2026-12-28
+
+- **File sensors read lists.** A file written as entries separated by blank lines now gets `items`, `item_count` and `title` attributes on its sensor, next to `content`. A first line ending in a colon (like `Jokes:`) is the title. An entry is one line (a leading `- ` is dropped), or a question line followed by `- ` answer lines, which also gives `setup` and `answer`. Plain files and logs (fewer than two entries) get an empty `items`. Up to 300 entries.
+- Pick a random one in a template: `{{ (state_attr('sensor.file_reader_jokes_txt', 'items') | random).text }}`
+
 ## 3.44.0 - 2026-12-28
 
 - **Facts and Announcements: use a file from the Files tab.** "Where it goes" (Facts) and the file section of Announcements get a dropdown of your Files-tab files. Picking one fills in its MQTT topic and the sensor that reads it (in Facts that is also where the last fact is read from). The file itself isn't changed.

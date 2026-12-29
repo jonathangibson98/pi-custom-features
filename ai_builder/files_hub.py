@@ -33,6 +33,8 @@ OLD_BACKUPS = "/share/addon_backups/file_reader"  # the old File Reader add-on's
 API_PORT = 8100
 MAX_FILES = 500
 MAX_ATTR_CHARS = 8000  # last_line only; content is the whole file
+MAX_ITEMS = 300        # entries listed in the sensor's `items` attribute
+MAX_ITEM_CHARS = 600   # each entry is cut to this many characters
 MAX_EDIT_BYTES = 2 * 1024 * 1024
 MAX_REWRITE_CHARS = 60000
 SKIP_NAMES = {"secrets.yaml"}
@@ -63,6 +65,42 @@ def spotify_list(page):
     if not songs:
         raise ValueError("Spotify returned no songs for that playlist")
     return clean(entity.get("name") or entity.get("title")) or "Spotify playlist", songs
+
+
+
+def parse_entries(text):
+    """Read a file the way people write lists in it: entries separated by blank lines, an optional first line that
+    ends with a colon as the title ("Jokes:"), and each entry either one line (a leading "- " is dropped) or a
+    question or setup line followed by "- " answer lines. Returns (title, items); items is [] unless the file has at
+    least two entries, so logs and other plain files are left alone. Each item is {"text"} and, for the two-part
+    kind, also {"setup", "answer"}."""
+    blocks, cur = [], []
+    for raw in str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        line = raw.strip()
+        if line:
+            cur.append(line)
+        elif cur:
+            blocks.append(cur)
+            cur = []
+    if cur:
+        blocks.append(cur)
+    title = ""
+    if blocks and len(blocks[0]) == 1 and blocks[0][0].endswith(":") and len(blocks[0][0]) <= 60 and not blocks[0][0].startswith("-"):
+        title = blocks[0][0][:-1].strip()
+        blocks = blocks[1:]
+    if len(blocks) < 2:
+        return title, []
+    items = []
+    for b in blocks[:MAX_ITEMS]:
+        setup = [l for l in b if not l.startswith("- ") and l != "-"]
+        answer = [l[2:].strip() if l.startswith("- ") else "" for l in b if l.startswith("- ") or l == "-"]
+        if setup and answer:
+            it = {"text": " ".join(setup + ["- " + a for a in answer])[:MAX_ITEM_CHARS], "setup": " ".join(setup)[:MAX_ITEM_CHARS],
+                  "answer": " ".join(a for a in answer if a)[:MAX_ITEM_CHARS]}
+        else:
+            it = {"text": " ".join(answer if answer else setup)[:MAX_ITEM_CHARS]}
+        items.append(it)
+    return title, items
 
 
 class Files:
@@ -241,6 +279,7 @@ class Files:
         disc, state, attr, s = self.topics(rel)
         text, lines_n, trunc = self.whole(path)
         lines = text.splitlines()
+        parsed = parse_entries(text)
         self.client.publish(disc, json.dumps({
             "name": f"File Reader {rel}", "unique_id": f"file_reader_{s}", "state_topic": state,
             "json_attributes_topic": attr, "device_class": "timestamp", "icon": "mdi:file-text",
@@ -249,7 +288,7 @@ class Files:
         self.client.publish(state, datetime.fromtimestamp(os.path.getmtime(path), timezone.utc).isoformat(), retain=True)
         self.client.publish(attr, json.dumps({
             "path": rel, "last_line": (lines[-1] if lines else "")[:MAX_ATTR_CHARS],
-            "content": text, "line_count": lines_n, "truncated": trunc}), retain=True)
+            "content": text, "line_count": lines_n, "truncated": trunc, "title": parsed[0], "items": parsed[1], "item_count": len(parsed[1])}), retain=True)
 
     def clear(self, rel):
         if self.client:
