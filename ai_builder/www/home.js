@@ -1,4 +1,4 @@
-/* HA Hub home page: tiles that open each part, with pictures you can change and links you can add. */
+/* Home Assistant Hub home page: tiles that open each part, with pictures you can change and links you can add. */
 const SECTIONS = [["ai", "AI Builder"], ["health", "Health & manager"], ["location", "Location"], ["links", "My links"]];
 const BUILTIN = [
   ["ai", "builder", "Automations & more", "🛠", "#5b6cff", "app#builder"], ["ai", "editor", "Editor", "✏️", "#7a5bff", "app#editor"],
@@ -6,10 +6,10 @@ const BUILTIN = [
   ["ai", "announcements", "Announcements", "📣", "#ff8c42", "app#announcements"], ["ai", "facts", "Facts", "💡", "#f2b705", "app#facts"],
   ["ai", "test", "Test", "🧪", "#2ec4b6", "app#test"], ["ai", "files", "Files", "📁", "#6c8cff", "app#files"],
   ["ai", "backup", "Backup", "💾", "#59b36b", "app#backup"], ["ai", "settings", "AI settings", "⚙️", "#8a8fb5", "app#settings"],
-  ["ai", "sources", "Data sources", "🧬", "#7a8cff", "app#sources"], ["ai", "factsettings", "Facts settings", "🎛", "#c9a227", "app#factsettings"],
+  ["ai", "opts", "Add-on options", "🔧", "#8a8fb5", "options?g=ai"], ["ai", "sources", "Data sources", "🧬", "#7a8cff", "app#sources"], ["ai", "factsettings", "Facts settings", "🎛", "#c9a227", "app#factsettings"],
   ["health", "health", "Health", "❤️", "#ff4d6d", "app#health"], ["health", "recorder", "Recorder", "🗄", "#ffb703", "app#recorder"],
-  ["health", "addons", "Add-ons", "🧩", "#2ec4b6", "app#addons"], ["health", "logs", "Logs", "📜", "#8a8fb5", "app#logs"],
-  ["location", "zones", "Zones", "📍", "#ef476f", "app#zones"],
+  ["health", "addons", "Add-ons", "🧩", "#2ec4b6", "app#addons"], ["health", "logs", "Logs", "📜", "#8a8fb5", "app#logs"], ["health", "hopts", "Health options", "🔧", "#8a8fb5", "options?g=health"],
+  ["location", "zones", "Zones", "📍", "#ef476f", "app#zones"], ["location", "lopts", "Location options", "🔧", "#8a8fb5", "options?g=location"],
 ];
 const $ = id => document.getElementById(id);
 let T = {hidden: [], over: {}, custom: [], order: {}, title: "", bg: ""}, edit = false, showHidden = false, cur = null;
@@ -60,9 +60,9 @@ function move(t, list, d) {
   [ids[i], ids[j]] = [ids[j], ids[i]]; T.order[t.section] = ids; save(); render();
 }
 function render() {
-  document.body.classList.toggle("hasbg", !!T.bg);
-  document.body.style.backgroundImage = T.bg ? "url('" + T.bg.replace(/'/g, "%27") + "')" : "";
-  $("ttl").textContent = T.title || "HA Hub"; document.title = T.title || "HA Hub";
+  const bl = $("bgl"); bl.classList.toggle("on", !!T.bg);
+  bl.style.backgroundImage = T.bg ? "url('" + T.bg.replace(/'/g, "%27") + "')" : "";
+  $("ttl").textContent = T.title || "Home Assistant Hub"; document.title = T.title || "Home Assistant Hub";
   $("gear").classList.toggle("on", edit); $("bar").classList.toggle("on", edit);
   $("hid").textContent = showHidden ? "Hide the hidden tiles" : "Show hidden tiles";
   const root = $("root"); root.replaceChildren();
@@ -98,6 +98,23 @@ $("dfile").onchange = async e => {
   e.target.value = "";
 };
 $("dimg").oninput = () => { const v = $("dimg").value.trim(); if (/^https?:\/\//i.test(v)) { cur.img = v; drawPrev(); } };
+let galPick = null;
+async function gallery(src, only, title, pick) {
+  galPick = pick; $("gt").textContent = title; $("gm").textContent = "Loading…"; $("gal").replaceChildren(); $("gdlg").showModal();
+  const r = await api("api/home/lib?src=" + src + (only ? "&only=svg" : ""));
+  const files = (r && r.files) || [];
+  $("gm").textContent = files.length ? files.length + " found" + (files.length >= 600 ? " (showing the first 600)" : "") : (r.note || "Nothing found in that folder.");
+  files.forEach(f => {
+    const url = "api/home/lib/" + src + "/" + f.split("/").map(encodeURIComponent).join("/");
+    const b = document.createElement("button"); b.type = "button"; b.title = f;
+    const i = document.createElement("img"); i.src = url; i.loading = "lazy"; i.alt = f; b.append(i);
+    b.onclick = () => { $("gdlg").close(); galPick(url); };
+    $("gal").append(b);
+  });
+}
+$("gx").onclick = () => $("gdlg").close();
+$("dsvg").onclick = () => gallery("icons", true, "My saved icons", u => { cur.img = u; $("dimg").value = ""; drawPrev(); });
+$("dimgs").onclick = () => gallery("www", false, "My Home Assistant pictures (the www folder)", u => { cur.img = u; $("dimg").value = ""; drawPrev(); });
 $("dre").onclick = () => { cur.img = ""; $("dimg").value = ""; drawPrev(); };
 $("dcancel").onclick = () => $("dlg").close();
 $("ddel").onclick = () => {
@@ -121,16 +138,20 @@ $("f").onsubmit = ev => {
 $("add").onclick = () => openEdit(null);
 $("gear").onclick = () => { edit = !edit; say(""); render(); };
 $("hid").onclick = () => { showHidden = !showHidden; render(); };
-$("ttlbtn").onclick = () => { const v = prompt("Page title", T.title || "HA Hub"); if (v !== null) { T.title = v.trim().slice(0, 60); save(); render(); } };
+$("ttlbtn").onclick = () => { const v = prompt("Page title", T.title || "Home Assistant Hub"); if (v !== null) { T.title = v.trim().slice(0, 60); save(); render(); } };
 $("bg").onclick = () => {
-  const i = document.createElement("input"); i.type = "file"; i.accept = "image/*";
-  i.onchange = async () => {
-    const f = i.files[0]; if (!f) return;
-    const r = await api("api/home/img?ext=" + encodeURIComponent((f.name.split(".").pop() || "").toLowerCase()), 1, f);
-    if (r.ok) { T.bg = r.img; save(); render(); say("Background set."); } else say(r.error || "Upload failed", true);
-  };
-  if (T.bg && confirm("Remove the current background instead? (Cancel to pick a new one)")) { T.bg = ""; save(); render(); return; }
-  i.click();
+  const m = prompt("Background: type 1 to pick one of my Home Assistant pictures, 2 to upload a picture, 3 to use my Home Assistant theme wallpaper", "1");
+  if (m === "3") { T.bg = ""; save(); render(); say("Using your Home Assistant theme wallpaper."); }
+  else if (m === "1") gallery("www", false, "Pick the background", u => { T.bg = u; save(); render(); say("Background set."); });
+  else if (m === "2") {
+    const i = document.createElement("input"); i.type = "file"; i.accept = "image/*";
+    i.onchange = async () => {
+      const f = i.files[0]; if (!f) return;
+      const r = await api("api/home/img?ext=" + encodeURIComponent((f.name.split(".").pop() || "").toLowerCase()), 1, f);
+      if (r.ok) { T.bg = r.img; save(); render(); say("Background set."); } else say(r.error || "Upload failed", true);
+    };
+    i.click();
+  }
 };
 $("imp").onclick = async () => {
   say("Looking for the old add-on…");

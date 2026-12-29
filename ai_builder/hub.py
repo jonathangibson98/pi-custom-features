@@ -1,4 +1,4 @@
-"""The HA Hub parts that sit next to AI Builder:
+"""The Home Assistant Hub parts that sit next to AI Builder:
 
 * runs the old Health Monitor / Home Assistant Manager code (the hm/ folder) as a helper program on a private port and
   passes /manager/... through to it, so it shares this add-on's page and sidebar entry;
@@ -26,6 +26,13 @@ SUP_TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 IMG_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "gif": "image/gif", "svg": "image/svg+xml"}
 SECTIONS = ("ai", "health", "location", "links")
 ID_RE = re.compile(r"^[a-z0-9_\-]{1,40}$")
+
+
+# Folders the picture picker can show (read only). "icons" is where the SVG maker saves; "www" is Home Assistant's /config/www.
+_CFG = os.environ.get("HA_CONFIG_DIR", "/homeassistant")
+LIB_DIRS = {"icons": _CFG + "/custom_icons", "www": _CFG + "/www", "media": "/media"}
+LIB_EXT = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
+SECRET_KEYS = {"ha_token", "files_api_token", "mqtt_password"}
 
 
 class Hub:
@@ -221,3 +228,97 @@ class Hub:
             return web.json_response(await self.import_old(request.app))
         except Exception as e:  # noqa: BLE001
             return web.json_response({"ok": False, "error": "Could not import: %s" % str(e)[:200]})
+
+    # ------------------------------------------------------------ pictures already on the system
+    def _lib_root(self, src):
+        root = LIB_DIRS.get(src)
+        return Path(root) if root and Path(root).is_dir() else None
+
+    async def lib_list(self, request):
+        """Pictures in the SVG maker's folder and Home Assistant's www folder, for the picture picker."""
+        src = request.query.get("src", "icons")
+        root = self._lib_root(src)
+        if not root:
+            return web.json_response({"ok": True, "files": [], "note": "That folder does not exist yet."})
+        want = {"svg"} if request.query.get("only") == "svg" else LIB_EXT
+        out = []
+        for p in sorted(root.rglob("*")):
+            try:
+                rel = p.relative_to(root)
+            except ValueError:
+                continue
+            if len(rel.parts) > 4 or any(x.startswith(".") for x in rel.parts):
+                continue
+            if p.is_file() and p.suffix.lower().lstrip(".") in want and p.stat().st_size <= 8_000_000:
+                out.append(str(rel))
+            if len(out) >= 600:
+                break
+        return web.json_response({"ok": True, "files": out})
+
+    async def lib_get(self, request):
+        src, rel = request.match_info["src"], request.match_info["rel"]
+        root = self._lib_root(src)
+        if not root:
+            return web.Response(status=404)
+        p = (root / rel).resolve()
+        ext = p.suffix.lower().lstrip(".")
+        if root.resolve() not in p.parents or ext not in IMG_TYPES or not p.is_file() or p.stat().st_size > 8_000_000:
+            return web.Response(status=404)
+        return web.Response(body=p.read_bytes(), content_type=IMG_TYPES[ext],
+                            headers={"Content-Security-Policy": "sandbox; default-src 'none'", "Cache-Control": "max-age=300"})
+
+    # ------------------------------------------------------------ add-on options, edited from the page
+    def _options_now(self):
+        try:
+            return json.loads((self.hm_data.parent / "options.json").read_text())
+        except (OSError, ValueError):
+            return {}
+
+    async def options_get(self, request):
+        o = self._options_now()
+        return web.json_response({"ok": True, "options": {k: ({"secret_set": bool(v)} if k in SECRET_KEYS else v) for k, v in o.items()}})
+
+    async def options_save(self, request):
+        """Save changed options through the Supervisor. Only keys that already exist as options are accepted; a secret is only
+        changed when a new value is sent, or cleared when its name is in "clear"."""
+        try:
+            body = await request.json()
+            changes, clear = dict(body.get("changes") or {}), set(body.get("clear") or [])
+        except (ValueError, AttributeError):
+            return web.json_response({"ok": False, "error": "Bad data"}, status=400)
+        o = self._options_now()
+        if not o:
+            return web.json_response({"ok": False, "error": "Could not read the current options."})
+        new = dict(o)
+        for k, v in changes.items():
+            if k not in o and k not in ("database_scan", "predownload_core", "launcher_card", "default_radius"):
+                continue
+            if k in SECRET_KEYS and v in ("", None):
+                continue
+            new[k] = v
+        for k in clear:
+            if k in SECRET_KEYS:
+                new[k] = ""
+        try:
+            async with request.app["http"].post(SUP + "/addons/self/options", json={"options": new},
+                                                headers={"Authorization": "Bearer " + SUP_TOKEN}, timeout=30) as r:
+                j = await r.json()
+            if r.status != 200 or j.get("result") == "error":
+                return web.json_response({"ok": False, "error": str(j.get("message") or "Home Assistant refused those values.")[:400]})
+        except Exception as e:  # noqa: BLE001
+            return web.json_response({"ok": False, "error": "Could not reach the Supervisor: %s" % str(e)[:200]})
+        return web.json_response({"ok": True})
+
+    async def restart_self(self, request):
+        try:
+            asyncio.get_running_loop().call_later(1.0, lambda: asyncio.ensure_future(self._restart(request.app)))
+            return web.json_response({"ok": True})
+        except Exception as e:  # noqa: BLE001
+            return web.json_response({"ok": False, "error": str(e)[:200]})
+
+    async def _restart(self, app):
+        try:
+            async with app["http"].post(SUP + "/addons/self/restart", headers={"Authorization": "Bearer " + SUP_TOKEN}, timeout=30):
+                pass
+        except Exception as e:  # noqa: BLE001
+            log.warning("Restart failed: %s", e)

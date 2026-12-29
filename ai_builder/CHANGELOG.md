@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.0
+
+- **The add-on's official name is now Home Assistant Hub.**
+- **Your wallpaper is the home page background.** It uses your Home Assistant theme wallpaper (or the add-on's Wallpaper option) by default. **⚙ > Background picture** can pick one of your pictures from `/config/www`, upload one, or go back to the theme wallpaper.
+- **Pick saved pictures for tiles.** The tile picture dialog has **My saved icons** (your SVG maker folder, `/config/custom_icons`) and **My Home Assistant pictures** (`/config/www`).
+- **Options inside the add-on.** New options page with separate tabs for AI Builder, Health & manager, Location and Hub, so you no longer need the Configuration tab. Passwords show only "Set / Not set". Saving asks you to restart the add-on.
+
 ## 4.0.1
 
 - **The home page is now the main page.** The top menu is gone: tap a tile to open that page, and tap **← Home** (top left) to come back and pick another. The page name shows at the top right.
@@ -7,7 +14,7 @@
 
 ## 4.0.0
 
-**AI Builder and the Health Monitor / Home Assistant Manager are now one add-on, "HA Hub".** Same slug, so every setting, script, fact, file and backup you have in AI Builder is exactly where it was.
+**AI Builder and the Health Monitor / Home Assistant Manager are now one add-on, "Home Assistant Hub".** Same slug, so every setting, script, fact, file and backup you have in AI Builder is exactly where it was.
 
 - **New home page** like Heimdall: tiles for the AI Builder pages, Health & manager pages (Health, Recorder, Add-ons, Logs) and Location (Zones). The ⚙ button lets you change each tile's picture (upload one or paste an address), rename, reorder or hide tiles, add your own links (Dockge, Portainer, anything), set a background picture and a page title.
 - **Health, Recorder, Add-ons, Zones and Logs** now live inside this add-on as extra menu groups. The tools are the ones from Home Assistant Manager 2.0.0.

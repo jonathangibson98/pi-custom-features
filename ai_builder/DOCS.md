@@ -6,7 +6,7 @@
 > Describe what you want in plain English and your Home Assistant AI builds it: automations, scripts, scenes, helpers, template entities, dashboards and cards. Also voice announcements, dashboard facts, text-file sensors and backups.
 
 
-## HA Hub home page
+## Home Assistant Hub home page
 
 The sidebar entry opens a home page of tiles, grouped as **AI Builder**, **Health & manager**, **Location** and **My links**. Tap a tile to open that page. Tap the ⚙ button to edit: ✎ changes a tile's name and picture (upload one or paste a picture address), ↑ and ↓ reorder it, and a built-in tile can be hidden (and shown again with **Show hidden tiles**). **+ Add a link** makes your own tile for any address: a web address like `http://192.168.1.150:5001`, or a Home Assistant path like `/config/dashboard`. You can also set a background picture and the page title.
 
