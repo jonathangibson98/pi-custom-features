@@ -764,7 +764,7 @@ def ai_help():
     text = str(d.get("content") or "")
     ask = str(d.get("ask") or "").strip()[:2000]
     try:
-        ent = json.load(open("/data/options.json")).get("ai_task_entity") or ""
+        ent = json.load(open("/data/effective.json")).get("ai_task_entity") or ""
     except (OSError, ValueError):
         ent = ""
     clip = text if len(text) <= 24000 else text[:12000] + "\n...(middle cut)...\n" + text[-12000:]

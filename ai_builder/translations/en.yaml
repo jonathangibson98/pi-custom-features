@@ -1,82 +1,4 @@
 configuration:
-  log_level:
-    name: Log level
-    description: How chatty the add-on log is. Use debug when troubleshooting, warning or error to keep it quiet.
-  ai_task_entity:
-    name: AI task entity
-    description: The Home Assistant ai_task entity used to write configs and announcements, for example ai_task.google_ai_task.
-  request_timeout:
-    name: AI request timeout (seconds)
-    description: How long to wait for the AI before giving up (30 to 600).
-  match_entity_id:
-    name: Change the entity id when a name changes
-    description: When an announcement, fact or other item is renamed here, also change its entity id to match (script.my_old_name becomes script.my_new_name). Anything in Home Assistant that used the old entity id must then be updated by you. You can also tick this per rename.
-  template_file:
-    name: Template sensor file
-    description: Where template sensors are written, relative to your Home Assistant config folder. Must end in .yaml.
-  appdaemon_apps_dir:
-    name: AppDaemon apps folder
-    description: Your AppDaemon apps folder. Must be under /addon_configs or your Home Assistant config folder.
-  ha_token:
-    name: Long-lived access token (optional)
-    description: Leave blank unless the default Supervisor access to Home Assistant fails.
-  ha_url:
-    name: Home Assistant URL
-    description: Only used when a long-lived access token is set.
-  helper_ai_task_entity:
-    name: Announcement helper AI task (optional)
-    description: A separate ai_task entity for the Announcements helper tab. Blank uses the Announcements AI task.
-  backup_path:
-    name: Backup path
-    description: Where Backup saves to and imports from. A folder (each save makes a new dated file, for example /share/ai_builder_backups) or a single .json file (each save overwrites it). Use a folder under /share, /media, /backup or /homeassistant so it survives an uninstall.
-  backup_keep:
-    name: Backups to keep
-    description: When backup_path is a folder, the newest this many ai_builder_backup_*.json files are kept and older ones are deleted.
-  facts_file_path:
-    name: Facts file path
-    description: The MQTT topic folder where Facts saves its text files, for example file_reader/overwrite/ (a fact named random_fact.txt is saved as file_reader/overwrite/random_fact.txt). When set here it wins over the Facts settings page. Letters, numbers, underscores, dashes, dots and slashes only.
-  wallpaper:
-    name: Wallpaper
-    description: 'Background image for this add-on''s web UI. Leave empty to use your Home Assistant theme''s wallpaper, "none" for no wallpaper, or an image: put it in /config/www and enter its file name (pic.jpg) or /local/pic.jpg, or a full https:// link.'
-  files_path:
-    name: Files folder
-    description: Folder for the Files section (the old File Reader). Every text file in it becomes an MQTT sensor. Must start with /share, /media, /homeassistant, /config, /addon_configs or /data. If you used File Reader with a folder this add-on can see, it is picked up by itself; its private files are copied over from its newest backup.
-  files_scan_interval:
-    name: Files scan interval (seconds)
-    description: How often the Files folder is checked for changes made outside the add-on (Samba, File editor). Default 30.
-  spotify_playlist:
-    name: Spotify playlist to save
-    description: Optional. Paste a public playlist's share link. Its songs are saved to spotify_<playlist name>.txt in the Files folder, which is also a sensor. Checked at start and every 6 hours.
-  spotify_friday_refresh:
-    name: Spotify Friday refresh time
-    description: Optional, like 00:03. Also refreshes the saved playlist at this time every Friday (Home Assistant's time zone), for playlists that change at midnight Friday. Leave empty to only use the 6 hour check.
-  files_api_token:
-    name: Files REST API token
-    description: Password for the Files REST API on port 8100 (rest_command, curl, scripts). Leave empty to keep it off. Also set a host port for 8100 under Network if you call it from outside Home Assistant. MQTT updates don't need it.
-  mqtt_host:
-    name: MQTT host (optional)
-    description: Leave empty to use the Mosquitto add-on automatically.
-  mqtt_port:
-    name: MQTT port (optional)
-    description: Usually 1883.
-  mqtt_user:
-    name: MQTT username (optional)
-    description: Leave empty to use the Mosquitto add-on login from Home Assistant automatically.
-  mqtt_password:
-    name: MQTT password (optional)
-    description: Only for your own broker.
-  database_scan:
-    name: Scan the database twice a day
-    description: Looks at which entities fill Home Assistant's recorder database (Health tab). Read only, and stops after 2 minutes. Turn off on a very slow SD card.
-  predownload_core:
-    name: Download Core updates ahead of time
-    description: When a Home Assistant Core update comes out, download it in the background so installing it later is quick. Needs Protection mode off and about 2.5 GB free.
-  launcher_card:
-    name: Install the Add-on Launcher dashboard card
-    description: Puts the "Add-on Launcher" card in your dashboards' card list. Added for you at start. Turn off if you do not want it.
-  default_radius:
-    name: Default zone radius (meters)
-    description: Starting radius for new zones made on the Zones page.
   app_ai_builder:
     name: App - AI Builder
     description: Automations, dashboards, cards, announcements, facts and the other AI Builder pages. Off hides them and stops speech time.
@@ -89,57 +11,135 @@ configuration:
   app_files:
     name: App - Files, Samba and terminal
     description: The phone file manager, Samba sharing, the web terminal and SSH (the old Mobile Files & Samba add-on).
-  admin_user:
-    name: Files - admin user
-    description: Name for signing in to the file manager from outside Home Assistant (inside Home Assistant you are already signed in).
-  admin_password:
-    name: Files - admin password
-    description: Password for that sign-in.
-  root_path:
-    name: Files - root folder
-    description: The folder the file manager starts in. / means everything the add-on can see.
-  hide_from_web:
-    name: Files - hide from the file manager
-    description: File and folder names to hide in the web file manager.
-  hide_from_samba:
-    name: Files - hide from Samba
-    description: File and folder names to hide from Samba clients.
-  trash_path:
-    name: Files - trash folder
-    description: Where deleted files go. Empty = delete straight away.
   samba_enabled:
-    name: Files - Samba on
-    description: Turn Samba file sharing on. Set ports 445 and 139 in Network to reach it from other devices.
-  puid:
-    name: Files - Samba user id
-    description: Numeric user id that Samba files belong to.
-  pgid:
-    name: Files - Samba group id
-    description: Numeric group id that Samba files belong to.
+    name: Samba file sharing
+    description: Turn Samba on or off. Set ports 445 and 139 in Network to reach it from other devices.
   terminal_enabled:
-    name: Files - web terminal
-    description: Show the terminal page.
+    name: Web terminal
+    description: Show the terminal page in the Files app.
+  log_level:
+    name: Log level
+    description: How chatty the add-on log is. Use debug when troubleshooting, warning or error to keep it quiet.
+  ai_task_entity:
+    name: (moved) AI task entity
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  request_timeout:
+    name: (moved) AI request timeout (seconds)
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  match_entity_id:
+    name: (moved) Change the entity id when a name changes
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  template_file:
+    name: (moved) Template sensor file
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  appdaemon_apps_dir:
+    name: (moved) AppDaemon apps folder
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  ha_token:
+    name: (moved) Long-lived access token (optional)
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  ha_url:
+    name: (moved) Home Assistant URL
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  helper_ai_task_entity:
+    name: (moved) Announcement helper AI task (optional)
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  backup_path:
+    name: (moved) Backup path
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  backup_keep:
+    name: (moved) Backups to keep
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  facts_file_path:
+    name: (moved) Facts file path
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  wallpaper:
+    name: (moved) Wallpaper
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  files_path:
+    name: (moved) Files folder
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  files_scan_interval:
+    name: (moved) Files scan interval (seconds)
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  spotify_playlist:
+    name: (moved) Spotify playlist to save
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  spotify_friday_refresh:
+    name: (moved) Spotify Friday refresh time
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  files_api_token:
+    name: (moved) Files REST API token
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  mqtt_host:
+    name: (moved) MQTT host (optional)
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  mqtt_port:
+    name: (moved) MQTT port (optional)
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  mqtt_user:
+    name: (moved) MQTT username (optional)
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  mqtt_password:
+    name: (moved) MQTT password (optional)
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  database_scan:
+    name: (moved) Scan the database twice a day
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  predownload_core:
+    name: (moved) Download Core updates ahead of time
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  launcher_card:
+    name: (moved) Install the Add-on Launcher dashboard card
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  default_radius:
+    name: (moved) Default zone radius (meters)
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  admin_user:
+    name: (moved) Files - admin user
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  admin_password:
+    name: (moved) Files - admin password
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  root_path:
+    name: (moved) Files - root folder
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  hide_from_web:
+    name: (moved) Files - hide from the file manager
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  hide_from_samba:
+    name: (moved) Files - hide from Samba
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  trash_path:
+    name: (moved) Files - trash folder
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  puid:
+    name: (moved) Files - Samba user id
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
+  pgid:
+    name: (moved) Files - Samba group id
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
   ssh_username:
-    name: SSH - user name
-    description: The name to log in with over SSH.
+    name: (moved) SSH - user name
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
   ssh_password:
-    name: SSH - password
-    description: Turns SSH on with password login. Keys are safer.
+    name: (moved) SSH - password
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
   ssh_authorized_keys:
-    name: SSH - public keys
-    description: Public keys allowed to log in. SSH is on when a password or a key is set.
+    name: (moved) SSH - public keys
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
   ssh_sftp:
-    name: SSH - allow SFTP
-    description: Let file transfer programs use SFTP.
+    name: (moved) SSH - allow SFTP
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
   ssh_allow_tcp_forwarding:
-    name: SSH - allow port forwarding
-    description: Allow SSH tunnels.
+    name: (moved) SSH - allow port forwarding
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
   packages:
-    name: Terminal - extra packages
-    description: Alpine packages to install when the add-on starts.
+    name: (moved) Terminal - extra packages
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
   init_commands:
-    name: Terminal - commands on start
-    description: Shell commands to run each time the add-on starts.
+    name: (moved) Terminal - commands on start
+    description: Now set on the Hub's own settings pages. Leave this empty; any old value was copied there.
 network:
   8100/tcp: Files REST API (needs files_api_token)
   22/tcp: SSH and SFTP (set an SSH password or key first)

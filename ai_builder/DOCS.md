@@ -711,3 +711,10 @@ The **Files & Samba** section on the home page has the phone file manager and th
 - **Move over:** press **⚙ > Copy settings from the old Mobile Files & Samba** while the old add-on is still running, restart this add-on, then stop the old one and set ports 445, 139 and 22 in the **Network** section here. Samba passwords must be set again (Files > Samba).
 - **Turn parts off:** `app_ai_builder`, `app_manager`, `app_location` and `app_files` in the Configuration tab (all on by default). `samba_enabled`, `terminal_enabled` and the SSH options control the parts inside Files.
 - Home Assistant's config folder is at `/homeassistant` (also linked as `/config`). Sign-in outside Home Assistant is not available; use Home Assistant itself.
+
+
+## Where settings live
+
+Only a few switches are in the Configuration tab: the four apps, Samba, the terminal and the log level. Everything else is on the Hub's own settings pages (each section's 🔧 tile) and is stored in `/data/settings.json` inside the add-on.
+
+**Backups:** the Backup page saves a file with your AI Builder data, the Hub settings (no passwords or tokens), home page tiles and pictures, Files & Samba shares, users and favourites, and manager ignore lists. A normal Home Assistant backup of this add-on includes the whole `/data` folder, so it also keeps passwords, tokens, the Samba password database and SSH keys. Your own files in `/share`, `/media` and the config folder are not part of either; back those up with Home Assistant's full backup.

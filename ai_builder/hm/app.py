@@ -415,7 +415,7 @@ IMPORTABLE = {"database_scan": True, "predownload_core": False, "launcher_card":
 def options():
     """The add-on's options. A value still at its default is replaced by the one imported from the old Health Monitor add-on, if any."""
     try:
-        with open("/data/options.json") as f:
+        with open("/data/effective.json") as f:
             o = json.load(f)
     except Exception:
         o = {}

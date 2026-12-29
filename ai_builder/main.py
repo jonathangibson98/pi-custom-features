@@ -34,7 +34,7 @@ WWW = Path(os.environ.get("WWW_DIR", "/app/www"))
 CONF = Path(os.environ.get("HA_CONFIG_DIR", "/homeassistant"))
 
 try:
-    OPTS = json.load(open(DATA / "options.json"))
+    OPTS = hub_mod.build_effective(DATA)  # defaults + Configuration tab + the add-on's own settings.json
 except Exception:
     OPTS = {}
 logging.getLogger().setLevel(getattr(logging, str(OPTS.get("log_level") or "info").upper(), logging.INFO))
@@ -4930,7 +4930,8 @@ def collect_backup():
                      "announcements": ann_library(),
                      "fact_settings": load_json(FACT_SETTINGS, {}),
                      "facts": fact_library(),
-                     "cards": cards_library()}}
+                     "cards": cards_library()},
+            "hub": HUB.export_all()}
 
 
 def backup_cards(text):
@@ -5066,7 +5067,7 @@ async def backup_save(request):
         dest = write_backup()
     except OSError as e:
         log.error("Backup failed: %s", e)
-        return web.json_response({"ok": False, "error": "Could not write to %s (%s). Check the backup_path option." % (BACKUP_PATH, e)})
+        return web.json_response({"ok": False, "error": "Could not write to %s (%s). Check the backup folder in the AI Builder options." % (BACKUP_PATH, e)})
     log.info("Backup saved to %s", dest)
     return web.json_response({"ok": True, "file": dest.name, "path": str(dest)})
 
@@ -5103,11 +5104,17 @@ async def backup_import(request):
         save_json(CARDS_LIB, cards)
     note = ""
     try:
+        hub_done = HUB.import_all(json.loads(raw).get("hub"))
+        if hub_done:
+            note = "Also restored the Hub's " + ", ".join(hub_done) + ". Restart the add-on to use them everywhere. "
+    except (OSError, ValueError) as e:
+        log.warning("Import: could not restore the Hub data: %s", e)
+    try:
         render_package(templates)
         await ha(app, "POST", "/services/template/reload", {})
     except Exception as e:
         log.warning("Import: could not rewrite the template file: %s", e)
-        note = "Data restored, but the template file could not be rewritten (%s)." % e
+        note += "Data restored, but the template file could not be rewritten (%s)." % e
     log.info("Imported backup %s (safety copy %s)", path, safety)
     return web.json_response({"ok": True, "file": name, "safety": safety.name, "note": note,
                               "templates": len(templates), "history": len(history), "announcements": bool(ann),
@@ -5185,6 +5192,7 @@ async def on_startup(app):
     app["card_sync"] = asyncio.create_task(CARD_SYNC.loop(app))
     app["helper_state"] = asyncio.create_task(ann_keep_helper_state(app))
     apps = HUB.apps_on()
+    asyncio.create_task(HUB.migrate_clear(app))
     if apps["health"] or apps["location"]:
         app["hm_child"] = asyncio.create_task(HUB.run_child())
         app["hm_import"] = asyncio.create_task(HUB.auto_import(app))

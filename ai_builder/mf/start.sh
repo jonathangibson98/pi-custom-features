@@ -2,7 +2,7 @@
 # Mobile Files, Samba, the web terminal and SSH. Started and watched by the Hub (hub.py).
 # Same steps as the old "Mobile Files & Samba" add-on; settings come from the Hub's own options.
 set -u
-OPTS=/data/options.json
+OPTS=/data/effective.json
 log() { echo "$*"; }
 opt() { jq -r --arg k "$1" '.[$k] // "" | tostring' "$OPTS"; }
 on() { [ "$(jq -r --arg k "$1" '.[$k] // true | tostring' "$OPTS")" = "true" ]; }

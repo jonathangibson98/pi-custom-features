@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.3.0
+
+- **Most settings moved out of the Configuration tab** into the Hub's own settings pages (the 🔧 tile in each section). The Configuration tab now holds only the on/off switches for the apps, Samba, the terminal and the log level. Tokens, passwords, entity ids, paths and SSH keys are kept in the add-on's own data (`/data/settings.json`).
+- **Your current values are copied over automatically** on the first start. The old fields still show in Configuration marked "(moved)" for this one version; leave them empty. They will be removed in the next version.
+- **Backup now covers everything the Hub uses.** The Backup page's file also holds the Hub settings (without passwords and tokens), the home page tiles and their pictures, the Files & Samba shares, users and favourites, and the manager ignore lists. Importing it puts them back. Home Assistant's own backup of this add-on covers the whole `/data` folder, including passwords, the Samba password database and SSH keys.
+
 ## 4.2.1
 
 - **Fix: the Mobile Files & Samba options were missing from the add-on's settings**, so copying the old settings and saving them failed. They are in the schema now. Press **Copy settings from the old Mobile Files & Samba** again after updating.
