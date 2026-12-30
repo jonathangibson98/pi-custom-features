@@ -12,7 +12,7 @@ RUN apk add --no-cache python3 py3-aiohttp py3-yaml py3-paho-mqtt py3-flask py3-
     && sed -i -r 's#^(root:.*)/bin/(ash|sh|bash)$#\1/bin/zsh#' /etc/passwd
 
 WORKDIR /app
-COPY main.py files_hub.py dashboards.py card_sync.py card_design.py knowledge.py editables.py verify.py speech_time.py hub.py /app/
+COPY main.py alerts.py files_hub.py dashboards.py card_sync.py card_design.py knowledge.py editables.py verify.py speech_time.py hub.py /app/
 COPY hm /app/hm
 COPY mf /app/mf
 COPY www /app/www

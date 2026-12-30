@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.4.0
+
+- **New Alerts page** (AI Builder → Voice & facts → Alerts, and a tile on the home page). An alert is "when this happens, the AI writes a short message and sends it to these phones". Each alert is its own Home Assistant automation (`alert_<name>`), so it keeps working when the add-on is stopped.
+- Triggers: an event fires, a person leaves or arrives at a zone, something changes state, or any other trigger as YAML.
+- Better than one big automation: alerts run one after another instead of being dropped when two fire together, send a fallback message if the AI fails, can have a pause between alerts and a length limit, and one failing phone doesn't stop the others.
+- Live data for the AI: any entity (people include their coordinates) and "how far apart two people are", worked out by Home Assistant instead of guessed by the AI.
+- **Move one over from an automation:** reads an automation that has an AI Task and a phone notification per trigger id, turns each branch into its own alert, and can turn the old automation off (a copy is saved first).
+- Alerts are included in the Hub backup.
+
 ## 4.3.4
 
 - Fixed Files & Samba asking for a password (and saying "wrong password") inside the Hub. The add-on's internal web server was overwriting the "this came through Home Assistant" marker, so the file manager never recognised you. Only the Hub itself can set that marker now.

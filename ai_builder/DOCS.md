@@ -718,3 +718,18 @@ The **Files & Samba** section on the home page has the phone file manager and th
 Only a few switches are in the Configuration tab: the four apps, Samba, the terminal and the log level. Everything else is on the Hub's own settings pages (each section's 🔧 tile) and is stored in `/data/settings.json` inside the add-on.
 
 **Backups:** the Backup page saves a file with your AI Builder data, the Hub settings (no passwords or tokens), home page tiles and pictures, Files & Samba shares, users and favourites, and manager ignore lists. A normal Home Assistant backup of this add-on includes the whole `/data` folder, so it also keeps passwords, tokens, the Samba password database and SSH keys. Your own files in `/share`, `/media` and the config folder are not part of either; back those up with Home Assistant's full backup.
+
+
+## Alerts
+
+AI Builder → **Voice & facts → Alerts**. An alert sends a short AI-written notification to phones when something happens.
+
+- **When**: an event fires, a person leaves or arrives at a zone, something changes state, or custom trigger YAML. Any one starts it.
+- **Who gets it**: any phone (`notify.mobile_app_*`) or notify entity.
+- **What the AI says**: your instructions, plus (optionally) your household info and a personality from AI settings.
+- **Live data**: entities (a person adds their zone and coordinates) and how far apart two people are.
+- **More options**: longest message, what to send if the AI fails, and a pause between alerts.
+
+Each alert is written to Home Assistant as its own automation named `alert_<name>`. Edit it on this page, not in Home Assistant, or the next Save overwrites your changes. Deleting an alert here removes the automation (a copy is kept in the add-on's backups folder).
+
+**Move one over from an automation** reads an automation that has an AI Task and a notification (one branch per trigger id works too) and makes one alert per branch. Afterwards you can turn the old automation off. A copy of it is saved first.

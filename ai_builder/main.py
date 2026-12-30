@@ -4930,7 +4930,8 @@ def collect_backup():
                      "announcements": ann_library(),
                      "fact_settings": load_json(FACT_SETTINGS, {}),
                      "facts": fact_library(),
-                     "cards": cards_library()},
+                     "cards": cards_library(),
+                     "alerts": ALERTS.export()},
             "hub": HUB.export_all()}
 
 
@@ -5104,6 +5105,11 @@ async def backup_import(request):
         save_json(CARDS_LIB, cards)
     note = ""
     try:
+        if isinstance(json.loads(raw)["data"].get("alerts"), dict):
+            ALERTS.restore(json.loads(raw)["data"]["alerts"])
+    except (ValueError, KeyError, TypeError, AttributeError, OSError) as e:
+        log.warning("Import: could not restore the alerts: %s", e)
+    try:
         hub_done = HUB.import_all(json.loads(raw).get("hub"))
         if hub_done:
             note = "Also restored the Hub's " + ", ".join(hub_done) + ". Restart the add-on to use them everywhere. "
@@ -5162,6 +5168,7 @@ import card_sync  # noqa: E402
 import dashboards  # noqa: E402
 import files_hub  # noqa: E402
 import editables  # noqa: E402
+import alerts as alerts_mod  # noqa: E402
 
 HUB = hub_mod.Hub(DATA)
 FILES = files_hub.Files(OPTS, ask_ai)
@@ -5169,6 +5176,7 @@ DASH = dashboards.Dashboards(DATA, ws_call, ask_ai, ha, extract_json)
 CARD_SYNC = card_sync.CardSync(DASH, cards_library, lambda lib: save_json(CARDS_LIB, lib), made_index,
                                DATA / "cards_ignored.json", dashboards.PREVIEW)
 EDIT = editables.Editables(CONF, ha, ws_call, HELPER_FIELDS, safe_write, slug)
+ALERTS = alerts_mod.Alerts(DATA, ha, ann_settings, fact_backup_automation, add_history)
 
 
 async def on_startup(app):
@@ -5611,6 +5619,8 @@ def main():
         web.get("/editor.js", asset("editor.js", "application/javascript")),
         web.get("/announcements", page("announcements.html")),
         web.get("/facts", page("facts.html")),
+        web.get("/alerts", page("alerts.html")),
+        web.get("/alerts.js", asset("alerts.js", "application/javascript")),
         web.get("/cards", page("cards.html")),
         web.get("/backup", page("backup.html")),
         web.get("/files", page("files.html")),
@@ -5634,6 +5644,7 @@ def main():
         web.get("/autoform.js", asset("autoform.js", "application/javascript")),
         web.get("/schedule.js", asset("schedule.js", "application/javascript")),
         web.get("/js-yaml.min.js", asset("js-yaml.min.js", "application/javascript")),
+        *ALERTS.routes(),
         *FILES.routes(),
         *DASH.routes(),
         web.get("/api/status", status),
