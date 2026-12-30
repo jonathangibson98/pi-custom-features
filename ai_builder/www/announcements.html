@@ -741,9 +741,9 @@ window.__hbAddon = "ai_builder";
       <input id="impid" placeholder="e.g. morning_report" autocomplete="off" style="max-width:320px">
       <p class="help">Leave blank to make a new script. Type the id of a script you already have in Home Assistant to take it over: pushing replaces it, and automations that call it keep working.</p>
       <label class="l" for="imppick">Or load one you already have</label>
-      <div class="row"><select id="imppick" style="max-width:420px"></select><button class="btn sm" id="imppickgo">Load</button></div>
+      <div class="row"><select id="imppick" style="width:100%"></select><button class="btn sm" id="imppickgo">Load</button></div>
       <label class="l" for="impautopick">Or load an automation you already have</label>
-      <div class="row"><select id="impautopick" style="max-width:420px"></select><button class="btn sm" id="impautogo">Load</button></div>
+      <div class="row"><select id="impautopick" style="width:100%"></select><button class="btn sm" id="impautogo">Load</button></div>
       <label class="l">How to bring it in</label>
       <label class="check"><input type="radio" name="impmode" value="convert" checked> Turn it into a normal announcement I edit with the form (recommended)</label>
       <label class="check"><input type="radio" name="impmode" value="raw"> Keep it exactly as written (edit the YAML yourself)</label>
@@ -881,7 +881,7 @@ window.__hbAddon = "ai_builder";
           <label class="check"><input type="checkbox" id="txt-on"> Save it to a file</label>
           <div id="txt-opts" hidden>
             <label class="l" for="txt-mode">What goes in the file</label>
-            <select id="txt-mode" style="max-width:420px">
+            <select id="txt-mode" style="width:100%">
               <option value="text">Just what it says (plain text)</option>
               <option value="fields">Separate fields (JSON), like a Facts data list</option>
             </select>

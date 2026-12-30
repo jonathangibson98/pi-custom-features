@@ -866,15 +866,13 @@ $("#t-data").onclick = () => runTest("data"); $("#t-text").onclick = () => runTe
 /* ---------- import a pasted script ---------- */
 const imsg = (t, c) => { const m = $("#impmsg"); m.className = "msg " + (c || ""); m.textContent = t || ""; };
 function fillPick() {
-  const sel = $("#imppick"); sel.replaceChildren(el("option", {value: ""}, "Choose a script..."));
-  ENT.filter(e => e.id.startsWith("script.")).forEach(e => sel.append(el("option", {value: e.id.slice(7)}, e.name + " (" + e.id + ")")));
+  fillSelect($("#imppick"), "Choose a script...", ENT.filter(e => e.id.startsWith("script.")).map(e => ({value: e.id.slice(7), name: e.name, id: e.id})));
 }
 function fillAutoPick() {
   const sel = $("#impautopick"); sel.replaceChildren(el("option", {value: ""}, "Loading automations..."));
   api("facts/automations").then(r => {
-    sel.replaceChildren(el("option", {value: ""}, "Choose an automation..."));
-    ((r && r.items) || []).forEach(x => sel.append(el("option", {value: x.id}, x.name + " (" + x.entity + ")")));
-    if (!r || !r.ok) sel.replaceChildren(el("option", {value: ""}, "Could not read your automations"));
+    if (!r || !r.ok) { sel.replaceChildren(el("option", {value: ""}, "Could not read your automations")); return; }
+    fillSelect(sel, "Choose an automation...", (r.items || []).map(x => ({value: x.id, name: x.name, id: x.entity})));
   });
 }
 $("#importbtn").onclick = () => { $("#importbox").hidden = false; imsg(""); fillPick(); fillAutoPick(); $("#impyaml").focus(); };

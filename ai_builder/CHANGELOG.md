@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.4.1
+
+- **Every import dropdown now matches the Alerts one:** full width, plain names A to Z (an id is added only when two share a name). Changed in Announcements (scripts and automations), Facts (scripts, automations, your own automation) and Cards (start from an announcement or fact).
+
 ## 4.4.0
 
 - **New Alerts page** (AI Builder → Voice & facts → Alerts, and a tile on the home page). An alert is "when this happens, the AI writes a short message and sends it to these phones". Each alert is its own Home Assistant automation (`alert_<name>`), so it keeps working when the add-on is stopped.

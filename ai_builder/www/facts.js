@@ -365,11 +365,10 @@ function setAlias(y, name) {
 const imsg = (t, c) => { const m = $("#impmsg"); m.className = "msg " + (c || ""); m.textContent = t || ""; };
 function fillAutoPick() {
   const sel = $("#impauto"); sel.replaceChildren(el("option", {value: ""}, "None"));
-  loadAutos().then(L => L.forEach(a => sel.append(el("option", {value: a.id}, a.name + " (" + a.state + ")"))));
+  loadAutos().then(L => fillSelect(sel, "None", L.map(a => ({value: a.id, name: a.name + (a.state === "off" ? " (off)" : ""), id: a.id}))));
 }
 function fillPick() {
-  const sel = $("#imppick"); sel.replaceChildren(el("option", {value: ""}, "Choose a script..."));
-  ENT.filter(e => e.id.startsWith("script.")).forEach(e => sel.append(el("option", {value: e.id.slice(7)}, e.name + " (" + e.id + ")")));
+  fillSelect($("#imppick"), "Choose a script...", ENT.filter(e => e.id.startsWith("script.")).map(e => ({value: e.id.slice(7), name: e.name, id: e.id})));
 }
 $("#importbtn").onclick = () => { $("#importbox").hidden = false; imsg(""); fillPick(); fillAutoPick(); $("#impyaml").focus(); };
 $("#impcancel").onclick = () => { $("#importbox").hidden = true; imsg(""); };
@@ -486,8 +485,8 @@ async function loadAutos() {
 function autoCard(n) {
   const has = ownAuto(E);
   const c = card(n, "Your own automation", "Optional. Keep an automation you already have, exactly as written. It is pushed with this script and replaces the schedule below.");
-  const sel = el("select", {style: "max-width:420px"}, el("option", {value: ""}, "Load one you already have..."));
-  loadAutos().then(L => L.forEach(a => sel.append(el("option", {value: a.id}, a.name + " (" + a.state + ")"))));
+  const sel = el("select", {style: "width:100%"}, el("option", {value: ""}, "Load one you already have..."));
+  loadAutos().then(L => fillSelect(sel, "Load one you already have...", L.map(a => ({value: a.id, name: a.name + (a.state === "off" ? " (off)" : ""), id: a.id}))));
   const ta = el("textarea", {class: "code", spellcheck: "false", style: "min-height:220px", placeholder: "alias: My fact schedule\ntriggers:\n  - trigger: time_pattern\n    minutes: \"/10\"\nactions:\n  - action: script.my_fact", value: E.autoRaw || ""});
   const idin = el("input", {value: E.autoId || "", placeholder: "automation id (blank = new one)", style: "max-width:320px", autocomplete: "off"});
   const note = el("p", {class: "msg"});
