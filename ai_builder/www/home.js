@@ -8,7 +8,7 @@ let APPS = {ai: true, health: true, location: true, files: true};
 const BUILTIN = [
   ["ai", "builder", "Automations & more", "🛠", "#5b6cff", "app#builder"], ["ai", "editor", "Editor", "✏️", "#7a5bff", "app#editor"],
   ["ai", "dashboards", "Dashboards", "🖥", "#2fa4ff", "app#dashboards"], ["ai", "cards", "Cards", "🃏", "#e0558a", "app#cards"],
-  ["ai", "announcements", "Announcements", "📣", "#ff8c42", "app#announcements"], ["ai", "facts", "Facts", "💡", "#f2b705", "app#facts"],
+  ["ai", "announcements", "Announcements", "📣", "#ff8c42", "app#announcements"], ["ai", "alerts", "Alerts", "🚨", "#ff5d73", "app#alerts"], ["ai", "facts", "Facts", "💡", "#f2b705", "app#facts"],
   ["ai", "test", "Test", "🧪", "#2ec4b6", "app#test"], ["ai", "files", "Files", "📁", "#6c8cff", "app#files"],
   ["ai", "backup", "Backup", "💾", "#59b36b", "app#backup"], ["ai", "settings", "AI settings", "⚙️", "#8a8fb5", "app#settings"],
   ["ai", "opts", "Add-on options", "🔧", "#8a8fb5", "options?g=ai"], ["ai", "sources", "Data sources", "🧬", "#7a8cff", "app#sources"], ["ai", "factsettings", "Facts settings", "🎛", "#c9a227", "app#factsettings"],
