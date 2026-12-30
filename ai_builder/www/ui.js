@@ -52,6 +52,16 @@ async function api(path, body) {
   } catch (e) { return { ok: false, error: "Couldn't reach the add-on: " + e.message }; }
 }
 
+/* Fill a dropdown with plain names, A to Z, like the iPhone's own picker likes them. An id is added only when two share a name.
+   items: [{value, name, id}] */
+function fillSelect(sel, first, items) {
+  const n = {};
+  items.forEach(i => { const k = String(i.name).toLowerCase(); n[k] = (n[k] || 0) + 1; });
+  const out = items.map(i => ({value: i.value, label: n[String(i.name).toLowerCase()] > 1 ? i.name + " (" + (i.id || i.value) + ")" : String(i.name)}))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, {sensitivity: "base"}));
+  sel.replaceChildren(el("option", {value: ""}, first), ...out.map(o => el("option", {value: o.value}, o.label)));
+}
+
 /* A button that needs a second tap within 3 seconds before it runs. */
 function confirmTap(btn, label, fn) {
   const first = btn.textContent;

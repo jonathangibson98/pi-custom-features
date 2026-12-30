@@ -138,8 +138,7 @@ function openEditor(state, c) {
 /* ---------- start from an announcement or fact ---------- */
 function drawFrom() {
   const sel = $("#fromsel"), have = MADE.filter(x => x.file && x.file.sensor);
-  sel.replaceChildren(el("option", {value: ""}, "Nothing, I'll pick the entities myself"),
-    ...have.map(x => el("option", {value: madeKey(x)}, (x.kind === "announcement" ? "Announcement: " : "Fact: ") + x.name + " (" + x.file.sensor + ")")));
+  fillSelect(sel, "Nothing, I'll pick the entities myself", have.map(x => ({value: madeKey(x), name: (x.kind === "announcement" ? "Announcement: " : "Fact: ") + x.name, id: x.file.sensor})));
   if (E.source && !have.some(x => madeKey(x) === madeKey(E.source))) sel.append(el("option", {value: madeKey(E.source)}, E.source.name + " (not saving to a file any more)"));
   sel.value = E.source ? madeKey(E.source) : "";
   const box = $("#fromnote"); box.replaceChildren();
