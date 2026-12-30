@@ -6,10 +6,20 @@ const say = (t, bad) => { const m = $("#msg"); if (m) { m.textContent = t || "";
 const nm = e => NAMES[e] || (e || "").replace(/^[a-z_]+\./, "").replace(/_/g, " ");
 const dirs = [["leave", "leaves"], ["enter", "arrives at"]];
 
+const DAYS = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
+const TRIGS = [["event", "An event fires"], ["zone", "Someone leaves or arrives at a zone"], ["state", "Something changes state"], ["numeric", "A number goes above or below a value"],
+  ["time", "A time of day"], ["sun", "Sunrise or sunset"], ["calendar", "A calendar event starts or ends"], ["template", "A template becomes true"], ["custom", "Custom (YAML)"]];
+const off = n => n ? (n < 0 ? Math.abs(n) + " min before" : n + " min after") : "";
+
 function when(t) {
   if (t.type === "event") return "the event " + t.event_type + " fires";
   if (t.type === "zone") return nm(t.entity) + (t.dir === "enter" ? " arrives at " : " leaves ") + nm(t.zone);
   if (t.type === "state") return nm(t.entity) + (t.to ? " becomes " + t.to : " changes") + (t.for ? " for " + t.for + "s" : "");
+  if (t.type === "numeric") return nm(t.entity) + (t.above !== "" ? " goes above " + t.above : "") + (t.below !== "" ? " goes below " + t.below : "");
+  if (t.type === "time") return "it is " + t.at;
+  if (t.type === "sun") return [off(t.offset), t.event].filter(Boolean).join(" ");
+  if (t.type === "calendar") return [off(t.offset), nm(t.entity) + " event " + (t.event === "end" ? "ends" : "starts")].filter(Boolean).join(" ");
+  if (t.type === "template") return "a template becomes true";
   return "a custom trigger";
 }
 
@@ -39,7 +49,7 @@ function card(a) {
   return el("div", {class: "card acard"},
     el("div", {class: "top"}, el("h2", {}, a.name), sw),
     el("div", {class: "small dim"}, "When: " + a.triggers.map(when).join("  •  ")),
-    el("div", {class: "small dim"}, "To: " + a.targets.map(t => t.replace(/^notify\.(mobile_app_)?/, "").replace(/_/g, " ")).join(", ")),
+    el("div", {class: "small dim"}, "To: " + [...a.targets.map(t => t.replace(/^notify\.(mobile_app_)?/, "").replace(/_/g, " ")), ...(a.speakers || []).map(x => "🔊 " + nm(x)), ...(a.persistent ? ["HA notifications"] : [])].join(", ")),
     !a.in_ha ? el("div", {class: "small warn"}, "Not in Home Assistant yet. Open it and press Save.") : a.last ? el("div", {class: "small dim"}, "Last sent: " + new Date(a.last).toLocaleString()) : null,
     el("div", {class: "row"},
       el("button", {class: "btn sm", onclick: () => edit(a)}, "Edit"),
@@ -48,27 +58,60 @@ function card(a) {
 
 /* ---------------- the editor ---------------- */
 function blankTrigger(type) {
-  return type === "zone" ? {type, entity: "", zone: "zone.home", dir: "leave"} : type === "state" ? {type, entity: "", to: "", for: 0} : type === "custom" ? {type, yaml: "trigger: state\nentity_id: \n"} : {type: "event", event_type: ""};
+  const B = {
+    event: {type: "event", event_type: ""}, zone: {type, entity: "", zone: "zone.home", dir: "leave"}, state: {type, entity: "", to: "", for: 0},
+    numeric: {type, entity: "", above: "", below: "", for: 0}, time: {type, at: "07:30"}, sun: {type, event: "sunset", offset: 0},
+    calendar: {type, entity: "", event: "start", offset: -30}, template: {type, template: "", for: 0}, custom: {type, yaml: "trigger: state\nentity_id: \n"}};
+  return B[type] || B.event;
 }
 
+/* starting points: they fill in the boring parts, you pick the things */
+const IDEAS = [
+  ["Door or window left open", () => ({name: "Left open", triggers: [{type: "state", entity: "", to: "on", for: 300}], title: "Left open", prompt: "Tell us this has been left open for 5 minutes and ask if we meant to. Short and friendly."})],
+  ["Someone arrives home", () => ({name: "Arrived home", triggers: [{type: "zone", entity: "", zone: "zone.home", dir: "enter"}], title: "Arrived home", prompt: "Tell us who just got home. One short, warm line."})],
+  ["Someone leaves home", () => ({name: "Left home", triggers: [{type: "zone", entity: "", zone: "zone.home", dir: "leave"}], title: "Left home", prompt: "Tell us who just left the house. One short line."})],
+  ["Low battery", () => ({name: "Low battery", triggers: [{type: "numeric", entity: "", above: "", below: 20, for: 0}], title: "Low battery", prompt: "Tell us this battery is low and needs charging or a new battery. Short.", cooldown: 720})],
+  ["Too hot or too cold", () => ({name: "Temperature warning", triggers: [{type: "numeric", entity: "", above: 85, below: "", for: 300}], title: "Temperature", prompt: "Tell us the temperature is out of range and what that means. Short.", cooldown: 120})],
+  ["Washer or dryer finished", () => ({name: "Cycle finished", triggers: [{type: "state", entity: "", to: "off", for: 120}], title: "Done", prompt: "Tell us the machine just finished its cycle and the laundry needs moving. Short.", cooldown: 30})],
+  ["Morning briefing", () => ({name: "Morning briefing", triggers: [{type: "time", at: "07:30"}], title: "Good morning", house: true, prompt: "Give a quick good-morning briefing: what is on today's calendar, anything we should remember, and the weather if you know it. Under 3 sentences."})],
+  ["Calendar reminder", () => ({name: "Calendar reminder", triggers: [{type: "calendar", entity: "", event: "start", offset: -30}], title: "Coming up", prompt: "Remind us what is coming up in 30 minutes. Short."})],
+  ["Sunset reminder", () => ({name: "Sunset", triggers: [{type: "sun", event: "sunset", offset: -30}], title: "Sunset soon", prompt: "Tell us the sun sets in about half an hour. Short and nice."})],
+  ["Something with an exact message (no AI)", () => ({name: "My alert", mode: "text", triggers: [{type: "event", event_type: ""}], prompt: "{{ what_happened }}"})]];
+
 function edit(a) {
-  const S = a ? JSON.parse(JSON.stringify(a)) : {name: "", enabled: true, triggers: [blankTrigger("event")], targets: [], title: "", prompt: "", personality: "", house: true, live: [], max: 256, fallback: "", cooldown: 0};
+  const S = a ? JSON.parse(JSON.stringify(a)) : {name: "", enabled: true, triggers: [blankTrigger("event")], targets: [], speakers: [], persistent: false, priority: "normal", mode: "ai", conditions: [],
+    title: "", prompt: "", personality: "", house: true, live: [], max: 256, fallback: "", cooldown: 0};
+  S.speakers = S.speakers || []; S.conditions = S.conditions || []; S.mode = S.mode || "ai"; S.priority = S.priority || "normal";
   const dl = el("datalist", {id: "ents"}, META.entities.map(x => { const [id, n] = x.split("|"); return el("option", {value: id}, n); }));
   const inp = (key, o, props) => el("input", Object.assign({value: o[key] == null ? "" : o[key], oninput: ev => { o[key] = ev.target.value; }}, props || {}));
   const ent = (key, o, ph) => inp(key, o, {list: "ents", placeholder: ph || "start typing a name or entity id", autocomplete: "off"});
+  const sel = (key, o, opts, after) => el("select", {onchange: ev => { o[key] = ev.target.value; after && after(); }}, opts.map(([v, l]) => el("option", {value: v, selected: String(o[key]) === v}, l)));
 
-  const trigBox = el("div"), liveBox = el("div");
+  const trigBox = el("div"), liveBox = el("div"), condBox = el("div"), aiBox = el("div", {class: "stack"}), nameBox = el("div");
   function drawTriggers() {
     trigBox.replaceChildren(...S.triggers.map((t, i) => {
-      const kind = el("select", {onchange: ev => { S.triggers[i] = blankTrigger(ev.target.value); drawTriggers(); }},
-        [["event", "An event fires"], ["zone", "Someone leaves or arrives at a zone"], ["state", "Something changes state"], ["custom", "Custom (YAML)"]].map(([v, l]) => el("option", {value: v, selected: t.type === v}, l)));
+      const kind = el("select", {onchange: ev => { S.triggers[i] = blankTrigger(ev.target.value); drawTriggers(); }}, TRIGS.map(([v, l]) => el("option", {value: v, selected: t.type === v}, l)));
       let f = [];
       if (t.type === "event") f = [inp("event_type", t, {placeholder: "event name, like my_custom_event"})];
-      else if (t.type === "zone") f = [ent("entity", t, "a person, like person.jon"),
-        el("select", {onchange: ev => { t.dir = ev.target.value; }}, dirs.map(([v, l]) => el("option", {value: v, selected: t.dir === v}, l))), ent("zone", t, "zone.home")];
-      else if (t.type === "state") f = [ent("entity", t), inp("to", t, {placeholder: "becomes this state (empty = any change)"}), inp("for", t, {type: "number", min: 0, placeholder: "for this many seconds (0 = right away)"})];
+      else if (t.type === "zone") f = [ent("entity", t, "a person, like person.jon"), sel("dir", t, [["leave", "leaves"], ["enter", "arrives at"]]), ent("zone", t, "zone.home")];
+      else if (t.type === "state") f = [ent("entity", t), inp("to", t, {placeholder: "becomes this state, like on (empty = any change)"}), inp("for", t, {type: "number", min: 0, placeholder: "for this many seconds (0 = right away)"})];
+      else if (t.type === "numeric") f = [ent("entity", t, "a sensor"), inp("above", t, {type: "number", step: "any", placeholder: "goes above this number"}), inp("below", t, {type: "number", step: "any", placeholder: "goes below this number"}), inp("for", t, {type: "number", min: 0, placeholder: "for this many seconds (0 = right away)"})];
+      else if (t.type === "time") f = [inp("at", t, {type: "time"})];
+      else if (t.type === "sun") f = [sel("event", t, [["sunset", "Sunset"], ["sunrise", "Sunrise"]]), inp("offset", t, {type: "number", placeholder: "minutes (negative = before)"})];
+      else if (t.type === "calendar") f = [ent("entity", t, "a calendar, like calendar.family"), sel("event", t, [["start", "starts"], ["end", "ends"]]), inp("offset", t, {type: "number", placeholder: "minutes (negative = before)"})];
+      else if (t.type === "template") f = [el("textarea", {style: "min-height:70px", class: "mono", placeholder: "{{ states('sensor.x') | float > 5 }}", oninput: ev => { t.template = ev.target.value; }}, t.template || ""), inp("for", t, {type: "number", min: 0, placeholder: "for this many seconds"})];
       else f = [el("textarea", {style: "min-height:90px", class: "mono", oninput: ev => { t.yaml = ev.target.value; }}, t.yaml)];
       return el("div", {class: "trow"}, kind, ...f, S.triggers.length > 1 ? el("button", {class: "btn sm quiet", onclick: () => { S.triggers.splice(i, 1); drawTriggers(); }}, "Remove this trigger") : null);
+    }));
+  }
+  function drawConds() {
+    condBox.replaceChildren(...S.conditions.map((c, i) => {
+      let f = [];
+      if (c.type === "window") f = [el("span", {class: "small dim"}, "Only between"), inp("after", c, {type: "time"}), el("span", {class: "small dim"}, "and"), inp("before", c, {type: "time"})];
+      else if (c.type === "days") f = [el("div", {class: "row"}, DAYS.map(([v, l]) => el("label", {class: "check"}, el("input", {type: "checkbox", checked: (c.days || []).includes(v),
+        onchange: ev => { c.days = ev.target.checked ? [...(c.days || []), v] : (c.days || []).filter(x => x !== v); }}), el("span", {}, l))))];
+      else f = [el("span", {class: "small dim"}, "Only when"), ent("entity", c), sel("not", c, [["", "is"], ["true", "is not"]]), inp("is", c, {placeholder: "this state, like home or on"})];
+      return el("div", {class: "trow"}, ...f, el("button", {class: "btn sm quiet", onclick: () => { S.conditions.splice(i, 1); drawConds(); }}, "Remove"));
     }));
   }
   function drawLive() {
@@ -76,47 +119,74 @@ function edit(a) {
       ent("entity", x, x.kind === "distance" ? "first person" : "an entity"), x.kind === "distance" ? ent("entity2", x, "second person") : null,
       el("button", {class: "btn sm quiet", onclick: () => { S.live.splice(i, 1); drawLive(); }}, "Remove"))));
   }
-  drawTriggers(); drawLive();
+  const speakers = el("div", {class: "picks"});
+  function drawMode() {
+    const text = S.mode === "text";
+    aiBox.replaceChildren(
+      el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "How is the message made?"),
+        sel("mode", S, [["ai", "The AI writes it each time"], ["text", "Send exactly this text (no AI)"]], () => { drawMode(); }),
+        el("label", {class: "f"}, text ? "The message" : "What should the AI say?"),
+        el("textarea", {oninput: ev => { S.prompt = ev.target.value; }, placeholder: text ? "e.g. The back door has been open for a while" : "e.g. Tell me my partner just left the house. Make it short, natural and a little sarcastic."}, S.prompt),
+        el("p", {class: "help"}, text ? "You can use templates like {{ states('sensor.x') }}. {{ what_happened }} is a plain-words line about what started it."
+          : "The AI is always told what just happened (which sensor, which person, which zone), so you only need to say how you want it written."),
+        text ? null : [el("label", {class: "f"}, "Style"), el("select", {onchange: ev => { S.personality = ev.target.value; }}, el("option", {value: ""}, "None (plain)"),
+          META.personalities.filter(p => p !== "Default").map(p => el("option", {value: p, selected: S.personality === p}, p))), el("p", {class: "help"}, "Styles come from AI settings → Personalities."),
+          el("label", {class: "check"}, el("input", {type: "checkbox", checked: S.house && META.house, disabled: !META.house, onchange: ev => { S.house = ev.target.checked; }}),
+            el("span", {}, "Tell the AI about the household" + (META.house ? "" : " (set it up in AI settings first)")))]),
+      text ? null : el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "Live data the AI should see"), liveBox,
+        el("div", {class: "row", style: "margin-top:8px"},
+          el("button", {class: "btn sm", onclick: () => { S.live.push({kind: "entity", label: "", entity: "", entity2: ""}); drawLive(); }}, "+ An entity (people include where they are)"),
+          el("button", {class: "btn sm", onclick: () => { S.live.push({kind: "distance", label: "Distance apart", entity: "", entity2: ""}); drawLive(); }}, "+ How far apart two people are")),
+        el("p", {class: "help"}, "A person's entity gives the AI their zone and their coordinates. “How far apart” is worked out by Home Assistant, so the AI doesn't have to guess.")));
+  }
+  drawTriggers(); drawLive(); drawConds(); drawMode();
 
   const picks = el("div", {class: "picks"}, META.targets.length ? META.targets.map(t => el("label", {class: "check"},
     el("input", {type: "checkbox", checked: S.targets.includes(t.id), onchange: ev => { S.targets = ev.target.checked ? [...S.targets, t.id] : S.targets.filter(x => x !== t.id); }}), el("span", {}, t.name)))
     : [el("p", {class: "help"}, "No phones found. Open the Home Assistant app on a phone once so it shows up here.")]);
-  const per = el("select", {onchange: ev => { S.personality = ev.target.value; }}, el("option", {value: ""}, "None (plain)"),
-    META.personalities.filter(p => p !== "Default").map(p => el("option", {value: p, selected: S.personality === p}, p)));
+  speakers.replaceChildren(...(META.speakers || []).map(t => el("label", {class: "check"}, el("input", {type: "checkbox", checked: S.speakers.includes(t.id),
+    onchange: ev => { S.speakers = ev.target.checked ? [...S.speakers, t.id] : S.speakers.filter(x => x !== t.id); }}), el("span", {}, t.name))));
   const save = async ev => {
     ev.target.disabled = true; say("Saving…");
     const r = await api("alerts/save", Object.assign({}, S, {id: a ? a.id : ""}));
     ev.target.disabled = false;
     if (r.ok) { await load(); say(S.name + " is saved and live in Home Assistant."); } else say(r.error, true);
   };
+  const ideas = a ? null : el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "Start from an idea (optional)"),
+    el("select", {onchange: ev => {
+      const i = +ev.target.value; if (isNaN(i) || ev.target.value === "") return;
+      Object.assign(S, IDEAS[i][1]()); S.speakers = S.speakers || []; S.conditions = S.conditions || [];
+      edit(Object.assign({}, S, {__new: true})); }}, el("option", {value: ""}, "Pick one, or build your own below"), IDEAS.map(([n], i) => el("option", {value: i}, n))),
+    el("p", {class: "help"}, "It fills in the trigger and the wording. You pick the sensors, the people and the phones."));
 
   app.replaceChildren(dl,
-    el("div", {class: "head"}, el("h1", {}, a ? "Edit alert" : "New alert")),
+    el("div", {class: "head"}, el("h1", {}, a && !a.__new ? "Edit alert" : "New alert")),
+    a && a.__new ? null : ideas,
     el("div", {class: "card"},
-      el("label", {class: "f", style: "margin-top:0"}, "Name"), inp("name", S, {placeholder: "e.g. Someone is driving"}),
+      el("label", {class: "f", style: "margin-top:0"}, "Name"), inp("name", S, {placeholder: "e.g. Garage left open"}),
       el("label", {class: "f"}, "When does it go off?"), trigBox,
       el("select", {style: "margin-top:8px", onchange: ev => { if (ev.target.value) { S.triggers.push(blankTrigger(ev.target.value)); drawTriggers(); } ev.target.value = ""; }},
-        el("option", {value: ""}, "+ Add another trigger"), el("option", {value: "event"}, "An event fires"), el("option", {value: "zone"}, "Zone"), el("option", {value: "state"}, "State change"), el("option", {value: "custom"}, "Custom (YAML)")),
+        el("option", {value: ""}, "+ Add another trigger"), TRIGS.map(([v, l]) => el("option", {value: v}, l))),
       el("p", {class: "help"}, "Any one of these starts it.")),
-    el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "Who gets it?"), picks,
-      el("label", {class: "f"}, "Notification title"), inp("title", S, {placeholder: "same as the name if empty"})),
-    el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "What should the AI say?"),
-      el("textarea", {oninput: ev => { S.prompt = ev.target.value; }, placeholder: "e.g. Tell me my partner just left the house. Make it short, natural and a little sarcastic."}, S.prompt),
-      el("label", {class: "f"}, "Style"), per, el("p", {class: "help"}, "Styles come from AI settings → Personalities."),
-      el("label", {class: "check"}, el("input", {type: "checkbox", checked: S.house && META.house, disabled: !META.house, onchange: ev => { S.house = ev.target.checked; }}),
-        el("span", {}, "Tell the AI about the household" + (META.house ? "" : " (set it up in AI settings first)")))),
-    el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "Live data the AI should see"), liveBox,
+    el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "Only when… (optional)"), condBox,
       el("div", {class: "row", style: "margin-top:8px"},
-        el("button", {class: "btn sm", onclick: () => { S.live.push({kind: "entity", label: "", entity: "", entity2: ""}); drawLive(); }}, "+ An entity (people include where they are)"),
-        el("button", {class: "btn sm", onclick: () => { S.live.push({kind: "distance", label: "Distance apart", entity: "", entity2: ""}); drawLive(); }}, "+ How far apart two people are")),
-      el("p", {class: "help"}, "A person's entity gives the AI their zone and their coordinates. “How far apart” works the distance out for it, so it doesn't have to guess.")),
+        el("button", {class: "btn sm", onclick: () => { S.conditions.push({type: "window", after: "", before: ""}); drawConds(); }}, "+ During certain hours"),
+        el("button", {class: "btn sm", onclick: () => { S.conditions.push({type: "days", days: []}); drawConds(); }}, "+ On certain days"),
+        el("button", {class: "btn sm", onclick: () => { S.conditions.push({type: "state", entity: "", is: "", not: ""}); drawConds(); }}, "+ When something is a certain state")),
+      el("p", {class: "help"}, "All of these have to be true for it to go off. Hours can cross midnight, like 22:00 to 06:00.")),
+    el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "Send it to"), picks,
+      (META.speakers || []).length ? [el("label", {class: "f"}, "Say it out loud on" + (META.tts ? "" : " (needs a voice in AI settings)")), speakers] : null,
+      el("label", {class: "check", style: "margin-top:8px"}, el("input", {type: "checkbox", checked: !!S.persistent, onchange: ev => { S.persistent = ev.target.checked; }}), el("span", {}, "Also add it to the Home Assistant notifications")),
+      el("label", {class: "f"}, "Notification title"), inp("title", S, {placeholder: "same as the name if empty"}),
+      el("label", {class: "f"}, "Priority on iPhone"), sel("priority", S, [["normal", "Normal"], ["time-sensitive", "Time sensitive (breaks through Focus)"]])),
+    aiBox,
     el("details", {class: "card"}, el("summary", {}, "More options"),
       el("label", {class: "f"}, "Longest message (characters)"), inp("max", S, {type: "number", min: 40, max: 1900}),
       el("label", {class: "f"}, "If the AI fails, send this instead"), inp("fallback", S, {placeholder: "the title if empty"}),
       el("label", {class: "f"}, "Don't send again within (minutes, 0 = no limit)"), inp("cooldown", S, {type: "number", min: 0})),
     el("div", {id: "msg", class: "small"}),
     el("div", {class: "row"}, el("button", {class: "btn primary", onclick: save}, "Save"), el("button", {class: "btn", onclick: showList}, "Back"),
-      a ? confirmTap(el("button", {class: "btn danger"}, "Delete"), "Tap again to delete", async () => { const r = await api("alerts/delete", {id: a.id}); if (r.ok) load(); else say(r.error, true); }) : null));
+      a && !a.__new ? confirmTap(el("button", {class: "btn danger"}, "Delete"), "Tap again to delete", async () => { const r = await api("alerts/delete", {id: a.id}); if (r.ok) load(); else say(r.error, true); }) : null));
 }
 
 /* ---------------- moving over an existing automation ---------------- */

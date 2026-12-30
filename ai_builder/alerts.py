@@ -27,6 +27,17 @@ PICK_DOMAINS = ("person", "device_tracker", "zone", "sensor", "binary_sensor", "
                 "input_number", "weather", "sun", "calendar", "lock", "cover", "light", "switch", "media_player", "climate",
                 "alarm_control_panel", "vacuum", "todo", "timer", "counter", "event", "button", "input_button")
 NO_TARGET = ("send_message", "persistent_notification")
+# a plain-words line about whatever started the automation, for any kind of trigger
+WHAT_HAPPENED = (
+    "{% set p = trigger.platform | default('') if trigger is defined and trigger else '' %}"
+    "{% if p in ['state', 'numeric_state'] and trigger.to_state %}{{ trigger.to_state.name }} changed from {{ trigger.from_state.state if trigger.from_state else 'unknown' }} "
+    "to {{ trigger.to_state.state }}{{ (' ' ~ trigger.to_state.attributes.unit_of_measurement) if trigger.to_state.attributes.unit_of_measurement else '' }}"
+    "{% elif p == 'zone' %}{{ trigger.to_state.name if trigger.to_state else trigger.entity_id }} {{ 'left' if trigger.event == 'leave' else 'arrived at' }} {{ trigger.zone.name }}"
+    "{% elif p == 'event' %}the event {{ trigger.event.event_type }} fired{{ (' with ' ~ trigger.event.data) if trigger.event.data else '' }}"
+    "{% elif p == 'calendar' %}the calendar event {{ trigger.calendar_event.summary }} is {{ 'starting' if trigger.event == 'start' else 'ending' }}"
+    "{% elif p == 'time' %}it is {{ now().strftime('%-I:%M %p') }}"
+    "{% elif p == 'sun' %}the {{ trigger.event }} just happened"
+    "{% elif p | string in ['', 'None'] %}this was started by hand (a test){% else %}{{ trigger | string | truncate(300) }}{% endif %}")
 
 
 def slug(s):
@@ -42,6 +53,18 @@ def raw_text(s):
 def jstr(s):
     """A Jinja string literal."""
     return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", " ") + '"'
+
+
+def num(v, lo, hi):
+    try:
+        return max(lo, min(hi, int(float(v or 0))))
+    except (TypeError, ValueError):
+        return 0
+
+
+def hms(minutes):
+    m = int(minutes)
+    return "%s%02d:%02d:00" % ("-" if m < 0 else "", abs(m) // 60, abs(m) % 60)
 
 
 def clean_state(v, n):
@@ -100,11 +123,39 @@ class Alerts:
             e = str(t.get("entity") or "")
             if not ENT_RE.match(e):
                 raise ValueError("Pick the thing to watch for the state trigger.")
-            try:
-                n = max(0, min(86400, int(float(t.get("for") or 0))))
-            except (TypeError, ValueError):
-                n = 0
-            return {"type": "state", "entity": e, "to": str(t.get("to") or "").strip()[:80], "for": n}
+            return {"type": "state", "entity": e, "to": str(t.get("to") or "").strip()[:80], "for": num(t.get("for"), 0, 86400)}
+        if kind == "time":
+            m = re.match(r"^(\d{1,2}):(\d{2})", str(t.get("at") or "").strip())
+            if not (m and int(m.group(1)) < 24 and int(m.group(2)) < 60):
+                raise ValueError("Pick a time of day for the time trigger.")
+            return {"type": "time", "at": "%02d:%s" % (int(m.group(1)), m.group(2))}
+        if kind == "numeric":
+            e = str(t.get("entity") or "")
+            if not ENT_RE.match(e):
+                raise ValueError("Pick the sensor for the number trigger.")
+            out = {"type": "numeric", "entity": e, "above": "", "below": "", "for": num(t.get("for"), 0, 86400)}
+            for k in ("above", "below"):
+                v = str(t.get(k) if t.get(k) is not None else "").strip()
+                if v:
+                    try:
+                        out[k] = float(v)
+                    except ValueError:
+                        raise ValueError("Above and below have to be numbers.")
+            if out["above"] == "" and out["below"] == "":
+                raise ValueError("Say what the number has to go above or below.")
+            return out
+        if kind == "calendar":
+            e = str(t.get("entity") or "")
+            if not (ENT_RE.match(e) and e.startswith("calendar.")):
+                raise ValueError("Pick a calendar.")
+            return {"type": "calendar", "entity": e, "event": "end" if t.get("event") == "end" else "start", "offset": num(t.get("offset"), -1440, 1440)}
+        if kind == "sun":
+            return {"type": "sun", "event": "sunrise" if t.get("event") == "sunrise" else "sunset", "offset": num(t.get("offset"), -720, 720)}
+        if kind == "template":
+            v = str(t.get("template") or "").strip()[:600]
+            if not v:
+                raise ValueError("Type the template for the template trigger.")
+            return {"type": "template", "template": v, "for": num(t.get("for"), 0, 86400)}
         if kind == "custom":
             try:
                 d = yaml.safe_load(str(t.get("yaml") or ""))
@@ -128,11 +179,29 @@ class Alerts:
             if not trig:
                 return None, "Add at least one thing that starts the alert."
             targets = [str(x) for x in (b.get("targets") or []) if NOTIFY_RE.match(str(x))][:12]
-            if not targets:
-                return None, "Pick at least one phone (or other notify target) to send it to."
+            speakers = [str(x) for x in (b.get("speakers") or []) if re.match(r"^media_player\.[a-z0-9_]+$", str(x))][:12]
+            persistent = bool(b.get("persistent"))
+            if not (targets or speakers or persistent):
+                return None, "Pick where it goes: a phone, a speaker, or the Home Assistant notifications."
+            mode = "text" if b.get("mode") == "text" else "ai"
             prompt = clean_state(b.get("prompt"), 4000)
             if not prompt:
-                return None, "Tell the AI what to say."
+                return None, "Type the message." if mode == "text" else "Tell the AI what to say."
+            conds = []
+            for c in (b.get("conditions") or [])[:8]:
+                if not isinstance(c, dict):
+                    continue
+                if c.get("type") == "window":
+                    aft, bef = [(re.match(r"^\d{1,2}:\d{2}", str(c.get(k) or "").strip()) or [""])[0] for k in ("after", "before")]
+                    norm = lambda v: ("%02d:%s" % (int(v.split(":")[0]), v.split(":")[1])) if v else ""
+                    if aft or bef:
+                        conds.append({"type": "window", "after": norm(aft), "before": norm(bef)})
+                elif c.get("type") == "days":
+                    days = [d for d in ("mon", "tue", "wed", "thu", "fri", "sat", "sun") if d in (c.get("days") or [])]
+                    if days:
+                        conds.append({"type": "days", "days": days})
+                elif c.get("type") == "state" and ENT_RE.match(str(c.get("entity") or "")) and str(c.get("is") or "").strip():
+                    conds.append({"type": "state", "entity": str(c["entity"]), "is": str(c["is"]).strip()[:80], "not": c.get("not") in (True, "true", "1", 1, "yes")})
             live = []
             for x in (b.get("live") or [])[:10]:
                 if not isinstance(x, dict):
@@ -155,7 +224,8 @@ class Alerts:
                 base, n = aid, 2
                 while aid in others:
                     aid, n = "%s_%d" % (base[:56], n), n + 1
-            return {"id": aid, "name": name, "enabled": b.get("enabled") is not False, "triggers": trig, "targets": targets,
+            return {"id": aid, "name": name, "enabled": b.get("enabled") is not False, "triggers": trig, "targets": targets, "speakers": speakers, "persistent": persistent,
+                    "mode": mode, "conditions": conds, "priority": "time-sensitive" if b.get("priority") == "time-sensitive" else "normal",
                     "title": re.sub(r"\s+", " ", str(b.get("title") or "")).strip()[:100] or name, "prompt": prompt,
                     "personality": str(b.get("personality") or "")[:40], "house": bool(b.get("house", True)), "live": live,
                     "max": mx, "fallback": clean_state(b.get("fallback"), 300), "cooldown": cd}, None
@@ -177,7 +247,46 @@ class Alerts:
             if t["for"]:
                 d["for"] = {"seconds": t["for"]}
             return d
+        if t["type"] == "time":
+            return {"trigger": "time", "at": t["at"] + ":00"}
+        if t["type"] == "numeric":
+            d = {"trigger": "numeric_state", "entity_id": t["entity"]}
+            for k in ("above", "below"):
+                if t[k] != "":
+                    d[k] = t[k]
+            if t["for"]:
+                d["for"] = {"seconds": t["for"]}
+            return d
+        if t["type"] == "calendar":
+            d = {"trigger": "calendar", "entity_id": t["entity"], "event": t["event"]}
+            if t["offset"]:
+                d["offset"] = hms(t["offset"])
+            return d
+        if t["type"] == "sun":
+            d = {"trigger": "sun", "event": t["event"]}
+            if t["offset"]:
+                d["offset"] = hms(t["offset"])
+            return d
+        if t["type"] == "template":
+            d = {"trigger": "template", "value_template": t["template"]}
+            if t["for"]:
+                d["for"] = {"seconds": t["for"]}
+            return d
         return yaml.safe_load(t["yaml"])
+
+    @staticmethod
+    def condition_yaml(c):
+        if c["type"] == "window":
+            d = {"condition": "time"}
+            if c["after"]:
+                d["after"] = c["after"] + ":00"
+            if c["before"]:
+                d["before"] = c["before"] + ":00"
+            return d
+        if c["type"] == "days":
+            return {"condition": "time", "weekday": c["days"]}
+        d = {"condition": "state", "entity_id": c["entity"], "state": c["is"]}
+        return {"condition": "not", "conditions": [d]} if c["not"] else d
 
     def live_line(self, x, unit):
         if x["kind"] == "distance":
@@ -190,48 +299,65 @@ class Alerts:
     def build(self, a, cfg, notify_services):
         st = self.settings()
         ai = st.get("ai_task_entity") or ""
-        if not ai.startswith("ai_task."):
+        if a.get("mode") != "text" and not ai.startswith("ai_task."):
             raise ValueError("Pick an AI Task in the AI settings first.")
         unit = "miles" if (cfg.get("unit_system") or {}).get("length") == "mi" else "km"
         tz = cfg.get("time_zone") or "UTC"
-        style = ""
-        if a["personality"]:
-            style = next((p["style"] for p in st.get("personalities") or [] if p["name"] == a["personality"]), "")
-        variables = {"current_time": "{{ now().strftime('%A, %B %-d %Y %-I:%M %p %Z') }}"}
-        parts = []
-        ce = st.get("combined_info_entity") or ""
-        if a["house"] and ENT_RE.match(ce):
-            variables["combined_info"] = "{{ state_attr('%s', '%s') }}" % (ce, re.sub(r"[^\w]", "", st.get("combined_info_attribute") or "content") or "content")
-        if a["house"] and (variables.get("combined_info") or st.get("household_context")):
-            parts.append("Here is context about the household:")
-            if st.get("household_context"):
-                parts.append(raw_text(clean_state(st["household_context"], 3000)))
-            if "combined_info" in variables:
-                parts.append("{{ combined_info }}")
-        parts += ["Current date and time: {{ current_time }}", "User timezone: " + tz,
-                  'Use this to understand when "tonight", "this morning", "Friday" and so on refer to.']
-        if a["live"]:
-            parts += ["", "=== LIVE DATA ==="] + [self.live_line(x, unit) for x in a["live"]]
-        if style:
-            parts += ["", "Style: " + raw_text(clean_state(style, 2000))]
-        parts += ["", "=== WHAT TO WRITE ===", a["prompt"], "",
-                  "Write ONE short phone notification. Plain text only: no markdown, no quotes, no title. At most %d characters." % a["max"]]
+        variables = {"current_time": "{{ now().strftime('%A, %B %-d %Y %-I:%M %p %Z') }}", "what_happened": WHAT_HAPPENED}
         title = a["title"]
-        msg_tpl = ("{% set raw = ai.data if (ai is defined and ai is mapping and ai.data is defined) else '' %}\n"
-                   "{% set t = raw | string | replace('\\n\\n', '. ') | replace('\\n', ' ') | replace('\\\\', '') | trim %}\n"
-                   "{{ (t if t else " + jstr(a["fallback"] or a["title"]) + ")[:%d] }}" % a["max"])
-        actions = [{"alias": "Gather the context", "variables": variables},
-                   {"alias": "Ask the AI to write it", "action": "ai_task.generate_data", "continue_on_error": True,
-                    "data": {"task_name": a["name"], "entity_id": ai, "instructions": "\n".join(parts)}, "response_variable": "ai"},
-                   {"alias": "Tidy the answer (or use the fallback)", "variables": {"msg": msg_tpl}}]
+        if a.get("mode") == "text":
+            actions = [{"alias": "Gather the context", "variables": variables}, {"alias": "Write the message", "variables": {"msg": a["prompt"]}}]
+        else:
+            style = ""
+            if a["personality"]:
+                style = next((p["style"] for p in st.get("personalities") or [] if p["name"] == a["personality"]), "")
+            parts = []
+            ce = st.get("combined_info_entity") or ""
+            if a["house"] and ENT_RE.match(ce):
+                variables["combined_info"] = "{{ state_attr('%s', '%s') }}" % (ce, re.sub(r"[^\w]", "", st.get("combined_info_attribute") or "content") or "content")
+            if a["house"] and (variables.get("combined_info") or st.get("household_context")):
+                parts.append("Here is context about the household:")
+                if st.get("household_context"):
+                    parts.append(raw_text(clean_state(st["household_context"], 3000)))
+                if "combined_info" in variables:
+                    parts.append("{{ combined_info }}")
+            parts += ["Current date and time: {{ current_time }}", "User timezone: " + tz,
+                      'Use this to understand when "tonight", "this morning", "Friday" and so on refer to.', "",
+                      "What just happened: {{ what_happened }}"]
+            if a["live"]:
+                parts += ["", "=== LIVE DATA ==="] + [self.live_line(x, unit) for x in a["live"]]
+            if style:
+                parts += ["", "Style: " + raw_text(clean_state(style, 2000))]
+            parts += ["", "=== WHAT TO WRITE ===", a["prompt"], "",
+                      "Write ONE short phone notification. Plain text only: no markdown, no quotes, no title. At most %d characters." % a["max"]]
+            msg_tpl = ("{% set raw = ai.data if (ai is defined and ai is mapping and ai.data is defined) else '' %}\n"
+                       "{% set t = raw | string | replace('\\n\\n', '. ') | replace('\\n', ' ') | replace('\\\\', '') | trim %}\n"
+                       "{{ (t if t else " + jstr(a["fallback"] or a["title"]) + ")[:%d] }}" % a["max"])
+            actions = [{"alias": "Gather the context", "variables": variables},
+                       {"alias": "Ask the AI to write it", "action": "ai_task.generate_data", "continue_on_error": True,
+                        "data": {"task_name": a["name"], "entity_id": ai, "instructions": "\n".join(parts)}, "response_variable": "ai"},
+                       {"alias": "Tidy the answer (or use the fallback)", "variables": {"msg": msg_tpl}}]
         svc = [t for t in a["targets"] if t in notify_services]
         ents = [t for t in a["targets"] if t not in notify_services]
         for t in svc:
-            actions.append({"alias": "Send to " + t, "action": t, "continue_on_error": True, "data": {"title": title, "message": "{{ msg }}"}})
+            data = {"title": title, "message": "{{ msg }}"}
+            if a.get("priority") == "time-sensitive" and t.startswith("notify.mobile_app_"):
+                data["data"] = {"push": {"interruption-level": "time-sensitive"}, "ttl": 0, "priority": "high"}
+            actions.append({"alias": "Send to " + t, "action": t, "continue_on_error": True, "data": data})
         if ents:
             actions.append({"alias": "Send to " + ", ".join(ents), "action": "notify.send_message", "continue_on_error": True,
                             "target": {"entity_id": ents}, "data": {"title": title, "message": "{{ msg }}"}})
-        auto = {"alias": a["name"], "description": MARK, "triggers": [self.trigger_yaml(t) for t in a["triggers"]], "conditions": [],
+        if a.get("speakers"):
+            tts = st.get("tts_entity") or ""
+            if not tts.startswith("tts."):
+                raise ValueError("Pick a text-to-speech voice in AI settings to use speakers.")
+            actions.append({"alias": "Say it out loud", "action": "tts.speak", "continue_on_error": True, "target": {"entity_id": tts},
+                            "data": {"media_player_entity_id": a["speakers"], "message": "{{ msg }}"}})
+        if a.get("persistent"):
+            actions.append({"alias": "Add to Home Assistant notifications", "action": "persistent_notification.create", "continue_on_error": True,
+                            "data": {"title": title, "message": "{{ msg }}"}})
+        auto = {"alias": a["name"], "description": MARK, "triggers": [self.trigger_yaml(t) for t in a["triggers"]],
+                "conditions": [self.condition_yaml(c) for c in a.get("conditions") or []],
                 "actions": actions, "mode": "queued", "max": 5, "max_exceeded": "silent"}
         if a["cooldown"]:
             auto["conditions"].append({"condition": "template", "value_template":
@@ -402,7 +528,9 @@ class Alerts:
                     if s["entity_id"].startswith("notify.") and s["entity_id"] not in notify]
         targets += [{"id": n, "name": n.replace("notify.", "").replace("_", " ") + " (service)"} for n in sorted(notify) if not n.startswith("notify.mobile_app_")]
         return web.json_response({
-            "ok": True, "targets": targets, "personalities": [p["name"] for p in st.get("personalities") or []],
+            "ok": True, "targets": targets, "tts": str(st.get("tts_entity") or "").startswith("tts."),
+            "speakers": [{"id": s["entity_id"], "name": names[s["entity_id"]]} for s in states if s["entity_id"].startswith("media_player.")],
+            "personalities": [p["name"] for p in st.get("personalities") or []],
             "ai_task": st.get("ai_task_entity") or "", "house": bool(st.get("combined_info_entity") or st.get("household_context")),
             "entities": sorted({"%s|%s" % (s["entity_id"], names[s["entity_id"]]) for s in states if s["entity_id"].split(".")[0] in PICK_DOMAINS})})
 
