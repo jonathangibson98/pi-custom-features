@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.5.0
+
+- **Alerts work for anything, not just "someone is driving".**
+  - More triggers: a number goes above or below a value, a time of day, sunrise or sunset (with an offset), a calendar event starting or ending (with an offset), and a template becoming true, on top of event, zone, state and custom YAML.
+  - **Only when…** limits: during certain hours (can cross midnight), on certain days, or when something is a certain state.
+  - **Start from an idea** (door left open, someone arrives or leaves, low battery, too hot or cold, laundry done, morning briefing, calendar reminder, sunset reminder).
+  - Send an exact message with no AI, if you don't want one.
+  - Send to phones, say it on speakers, and/or add it to the Home Assistant notifications. Optional Time Sensitive priority on iPhone.
+  - The AI is now always told what just happened (which sensor changed to what, who left which zone, which event fired), so a short prompt works for any trigger.
+
 ## 4.4.1
 
 - **Every import dropdown now matches the Alerts one:** full width, plain names A to Z (an id is added only when two share a name). Changed in Announcements (scripts and automations), Facts (scripts, automations, your own automation) and Cards (start from an announcement or fact).

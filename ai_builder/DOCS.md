@@ -724,9 +724,11 @@ Only a few switches are in the Configuration tab: the four apps, Samba, the term
 
 AI Builder → **Voice & facts → Alerts**. An alert sends a short AI-written notification to phones when something happens.
 
-- **When**: an event fires, a person leaves or arrives at a zone, something changes state, or custom trigger YAML. Any one starts it.
-- **Who gets it**: any phone (`notify.mobile_app_*`) or notify entity.
-- **What the AI says**: your instructions, plus (optionally) your household info and a personality from AI settings.
+- **When**: an event fires, a person leaves or arrives at a zone, something changes state, a number crosses a value, a time of day, sunrise or sunset, a calendar event, a template, or custom trigger YAML. Any one starts it.
+- **Only when**: hours, days of the week, or something being in a certain state. All of them must be true.
+- **Start from an idea** fills in the trigger and wording for common alerts.
+- **Where it goes**: any phone (`notify.mobile_app_*`) or notify entity, speakers (needs a voice in AI settings), and/or the Home Assistant notifications.
+- **What it says**: either the AI writes it from your instructions, or you type an exact message (templates allowed, `{{ what_happened }}` describes the trigger). The AI is always told what just happened. It also gets plus (optionally) your household info and a personality from AI settings.
 - **Live data**: entities (a person adds their zone and coordinates) and how far apart two people are.
 - **More options**: longest message, what to send if the AI fails, and a pause between alerts.
 
