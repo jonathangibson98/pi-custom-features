@@ -42,16 +42,16 @@ MF_OPTION_KEYS = ("admin_user", "admin_password", "root_path", "hide_from_web", 
                   "ssh_allow_tcp_forwarding", "packages", "init_commands")
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade",
        "host", "content-length", "content-encoding"}
-APP_KEYS = {"ai": "app_ai_builder", "health": "app_manager", "location": "app_location", "files": "app_files"}
+APP_KEYS = {"ai": "app_ai_builder", "health": "app_manager", "location": "app_location", "files": "app_files", "icons": "app_icons"}
 
 
 # ---------------------------------------------------------------- settings kept in the add-on's own data
 # Only these few stay in the add-on's Configuration tab. Everything else lives in /data/settings.json and is edited on the
 # Hub's own settings pages, so personal details (tokens, passwords, entity ids, paths) stay in the add-on's data.
-ESSENTIAL = ("app_ai_builder", "app_manager", "app_location", "app_files", "samba_enabled", "terminal_enabled", "log_level")
+ESSENTIAL = ("app_ai_builder", "app_manager", "app_location", "app_files", "app_icons", "samba_enabled", "terminal_enabled", "log_level")
 DEFAULTS = {
-    "app_ai_builder": True, "app_manager": True, "app_location": True, "app_files": True, "samba_enabled": True,
-    "terminal_enabled": True, "log_level": "info",
+    "app_ai_builder": True, "app_manager": True, "app_location": True, "app_files": True, "app_icons": True, "samba_enabled": True,
+    "terminal_enabled": True, "icon_paths": [], "log_level": "info",
     "ai_task_entity": "", "request_timeout": 180, "match_entity_id": False, "template_file": "ai_builder/package.yaml",
     "appdaemon_apps_dir": "/addon_configs/a0d7b954_appdaemon/apps", "ha_token": "", "ha_url": "http://homeassistant:8123",
     "helper_ai_task_entity": "", "backup_path": "/share/ai_builder_backups", "backup_keep": 20, "facts_file_path": "", "wallpaper": "",
@@ -560,6 +560,79 @@ class Hub:
             if len(out) >= 600:
                 break
         return web.json_response({"ok": True, "files": out, "folder": str(root)})
+
+    # ------------------------------------------------------------ the My icons app (its own folder list)
+    ICON_BASES = ("/addon_configs", "/media", "/share")
+
+    def _icon_folder(self, raw):
+        """One folder from the icon_paths option: (Path, "") or (None, why not)."""
+        p = re.sub(r"^/(config|homeassistant_config)(?=/|$)", _CFG, str(raw).strip().rstrip("/") or "/")
+        bases = (_CFG,) + self.ICON_BASES
+        if not any(p == b or p.startswith(b + "/") for b in bases):
+            return None, "not allowed (only /homeassistant, /share, /media and /addon_configs can be read)"
+        try:
+            rp = Path(p).resolve()
+        except (OSError, RuntimeError):
+            return None, "could not be opened"
+        if not any(rp == Path(b).resolve() or Path(b).resolve() in rp.parents for b in bases):
+            return None, "points outside the folders this add-on may read"
+        if not rp.is_dir():
+            return None, "was not found"
+        return rp, ""
+
+    async def _icon_roots(self, app):
+        raw = [x for x in (self._options_now().get("icon_paths") or []) if str(x).strip()]
+        if not raw:   # automatic: the SVG maker's save folder from Photo Hub, or the default one
+            auto = await self._icons_dir(app) or LIB_DIRS["icons"]
+            raw = [auto]
+        out, seen = [], set()
+        for r in raw[:12]:
+            root, why = self._icon_folder(r)
+            if root is not None and root in seen:
+                continue
+            seen.add(root)
+            out.append({"path": str(r).strip(), "root": root, "why": why, "auto": not any(str(x).strip() for x in (self._options_now().get("icon_paths") or []))})
+        return out
+
+    async def icons_list(self, request):
+        """Every SVG in the folders the My icons app may read, with a note for each folder."""
+        folders, files, skipped = [], [], 0
+        for i, f in enumerate(await self._icon_roots(request.app)):
+            info = {"i": i, "path": f["path"], "auto": f["auto"], "count": 0, "other": 0, "error": f["why"]}
+            folders.append(info)
+            if f["root"] is None:
+                continue
+            for p in sorted(f["root"].rglob("*"), key=lambda x: str(x).lower()):
+                try:
+                    rel = p.relative_to(f["root"])
+                except ValueError:
+                    continue
+                if len(rel.parts) > 6 or any(x.startswith(".") for x in rel.parts) or not p.is_file():
+                    continue
+                ext = p.suffix.lower().lstrip(".")
+                if ext == "svg":
+                    if p.stat().st_size > 2_000_000:
+                        info["other"] += 1
+                    elif len(files) < 2000:
+                        files.append({"i": i, "f": str(rel)})
+                        info["count"] += 1
+                elif ext in IMG_TYPES:
+                    info["other"] += 1   # png, jpg ...: pictures, but not icon names Home Assistant can use
+        return web.json_response({"ok": True, "folders": folders, "files": files, "capped": len(files) >= 2000})
+
+    async def icons_get(self, request):
+        try:
+            f = (await self._icon_roots(request.app))[int(request.match_info["i"])]
+        except (ValueError, IndexError):
+            return web.Response(status=404)
+        root = f["root"]
+        if root is None:
+            return web.Response(status=404)
+        p = (root / request.match_info["rel"]).resolve()
+        if root not in p.parents or p.suffix.lower() != ".svg" or not p.is_file() or p.stat().st_size > 2_000_000:
+            return web.Response(status=404)
+        return web.Response(body=p.read_bytes(), content_type="image/svg+xml",
+                            headers={"Content-Security-Policy": "sandbox; default-src 'none'", "Cache-Control": "max-age=60"})
 
     async def lib_get(self, request):
         src, rel = request.match_info["src"], request.match_info["rel"]

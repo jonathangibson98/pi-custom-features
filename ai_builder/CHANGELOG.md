@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.9.0
+
+- **My icons is now a proper app you can turn on and off**, like the other four: `app_icons` in the add-on's Configuration tab (and on the Hub options page). Off hides the tile.
+- **Choose which folders it reads icons from.** New *Icon folders for My icons* option on the Hub options page, one folder per line. Folders must be under `/homeassistant`, `/share`, `/media` or `/addon_configs`. Empty keeps the old behaviour (the SVG maker's save folder from Photo Hub, or `/homeassistant/custom_icons`).
+- The My icons page now lists every folder it reads, how many icons it found, any pictures it skipped because they are not SVG, and a warning for a folder that is missing or not allowed. An icon whose preview can't load says so instead of showing blank.
+- Icons in sub-folders (up to six levels down) are found too, and up to 2000 icons are listed.
+
 ## 4.8.1
 
 - **My icons is now its own big tile** on the Hub home page (it was missing from 4.8.0, which showed the icon search under the tiles by mistake). Tap the tile to open the search and copy icon names.
