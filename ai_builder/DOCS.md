@@ -744,3 +744,9 @@ Each alert is written to Home Assistant as its own automation named `alert_<name
 The *My icons* tile on the home page opens a search of your SVG icons. **Copy** copies the icon name, like `local:garage-door`, to paste into any Home Assistant icon box (needs the Custom Icons integration with its Local collection, as described in Photo Hub's docs). Change the part before the colon in the box under the icons if your collection has another name.
 
 Which folders it reads: the *Icon folders for My icons* option (Hub options page), one folder per line, under `/homeassistant`, `/share`, `/media` or `/addon_configs`. Empty means the SVG maker's save folder from Photo Hub. The page lists each folder with how many icons it found; a folder that is missing or not allowed shows a warning. Only SVG files count, because only they work as icon names. Turn the whole tile off with `app_icons`.
+
+### People
+
+The *People* link in the home page's ⚙ bar lists everyone who has a Home Assistant login. For each person you pick which sections and tiles show for them on the Hub home page, and a **default dashboard**. The dashboard is saved in Browser Mod (its per-user *default dashboard* setting), so Home Assistant opens it for that person on any device where they are signed in. Pick *Leave it as Home Assistant normally does* to clear it. If Browser Mod isn't installed the page tells you.
+
+The Hub tells people apart by the login Home Assistant passes to the add-on. Only admins see the Hub in the sidebar unless you change that, so a non-admin like a partner may never open the Hub itself; you can still set their dashboard and it will apply when they open Home Assistant. Hidden tiles are only tidied away, not locked.

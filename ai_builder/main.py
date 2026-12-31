@@ -5169,6 +5169,7 @@ import dashboards  # noqa: E402
 import files_hub  # noqa: E402
 import editables  # noqa: E402
 import alerts as alerts_mod  # noqa: E402
+import people as people_mod  # noqa: E402
 
 HUB = hub_mod.Hub(DATA)
 FILES = files_hub.Files(OPTS, ask_ai)
@@ -5176,6 +5177,7 @@ DASH = dashboards.Dashboards(DATA, ws_call, ask_ai, ha, extract_json)
 CARD_SYNC = card_sync.CardSync(DASH, cards_library, lambda lib: save_json(CARDS_LIB, lib), made_index,
                                DATA / "cards_ignored.json", dashboards.PREVIEW)
 EDIT = editables.Editables(CONF, ha, ws_call, HELPER_FIELDS, safe_write, slug)
+PEOPLE = people_mod.People(DATA, ws_call, WS_URL, TOKEN)
 ALERTS = alerts_mod.Alerts(DATA, ha, ann_settings, fact_backup_automation, add_history, ann_ai_json)
 
 
@@ -5650,6 +5652,10 @@ def main():
         web.get("/schedule.js", asset("schedule.js", "application/javascript")),
         web.get("/js-yaml.min.js", asset("js-yaml.min.js", "application/javascript")),
         *ALERTS.routes(),
+        *PEOPLE.routes(),
+        web.get("/people", page("people.html")),
+        web.get("/people.js", asset("people.js", "application/javascript")),
+        web.get("/tiles-list.js", asset("tiles-list.js", "application/javascript")),
         *FILES.routes(),
         *DASH.routes(),
         web.get("/api/status", status),

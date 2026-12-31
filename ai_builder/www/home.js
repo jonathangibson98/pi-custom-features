@@ -1,22 +1,9 @@
 /* Home Assistant Hub home page: tiles that open each part, with pictures you can change and links you can add. */
-const SECTIONS = [["ai", "AI Builder"], ["health", "Health & manager"], ["location", "Location"], ["files", "Files & Samba"], ["icons", "My icons"], ["links", "My links"]];
-const SECMETA = {ai: ["🛠", "#5b6cff"], health: ["❤️", "#ff4d6d"], location: ["📍", "#ef476f"], files: ["📂", "#4cc9f0"], icons: ["🎨", "#a855f7"], links: ["🔗", "#6c8cff"]};
 let CURSEC = "";
 try { const q = new URLSearchParams(location.search); CURSEC = (location.hash.match(/^#s=(\w+)/) || [])[1] || (q.get("r") ? sessionStorage.getItem("hubsec") || "" : ""); } catch (e) {}
 function openSec(s) { CURSEC = s; try { if (s) sessionStorage.setItem("hubsec", s); else sessionStorage.removeItem("hubsec"); } catch (e) {} history.replaceState(null, "", location.pathname + (s ? "#s=" + s : "")); render(); window.scrollTo(0, 0); }
+let ME = {hide_sections: [], hide_tiles: []};
 let APPS = {ai: true, health: true, location: true, files: true};
-const BUILTIN = [
-  ["ai", "builder", "Automations & more", "🛠", "#5b6cff", "app#builder"], ["ai", "editor", "Editor", "✏️", "#7a5bff", "app#editor"],
-  ["ai", "dashboards", "Dashboards", "🖥", "#2fa4ff", "app#dashboards"], ["ai", "cards", "Cards", "🃏", "#e0558a", "app#cards"],
-  ["ai", "announcements", "Announcements", "📣", "#ff8c42", "app#announcements"], ["ai", "alerts", "Alerts", "🚨", "#ff5d73", "app#alerts"], ["ai", "facts", "Facts", "💡", "#f2b705", "app#facts"],
-  ["ai", "test", "Test", "🧪", "#2ec4b6", "app#test"], ["ai", "files", "Files", "📁", "#6c8cff", "app#files"],
-  ["ai", "backup", "Backup", "💾", "#59b36b", "app#backup"], ["ai", "settings", "AI settings", "⚙️", "#8a8fb5", "app#settings"],
-  ["ai", "opts", "Add-on options", "🔧", "#8a8fb5", "options?g=ai"], ["ai", "sources", "Data sources", "🧬", "#7a8cff", "app#sources"], ["ai", "factsettings", "Facts settings", "🎛", "#c9a227", "app#factsettings"],
-  ["health", "health", "Health", "❤️", "#ff4d6d", "app#health"], ["health", "recorder", "Recorder", "🗄", "#ffb703", "app#recorder"],
-  ["health", "addons", "Add-ons", "🧩", "#2ec4b6", "app#addons"], ["health", "logs", "Logs", "📜", "#8a8fb5", "app#logs"], ["health", "hopts", "Health options", "🔧", "#8a8fb5", "options?g=health"],
-  ["files", "mfiles", "File manager", "📂", "#4cc9f0", "app#mfiles"], ["files", "mterm", "Terminal", "⌨️", "#2b2d42", "app#mterm"], ["files", "fopts", "Files, Samba & SSH options", "🔧", "#8a8fb5", "options?g=files"],
-  ["location", "zones", "Zones", "📍", "#ef476f", "app#zones"], ["location", "lopts", "Location options", "🔧", "#8a8fb5", "options?g=location"],
-];
 const $ = id => document.getElementById(id);
 let T = {hidden: [], over: {}, custom: [], order: {}, title: "", bg: "", secimg: {}}, edit = false, showHidden = false, cur = null;
 
@@ -72,8 +59,8 @@ function render() {
   $("gear").classList.toggle("on", edit); $("bar").classList.toggle("on", edit);
   $("hid").textContent = showHidden ? "Hide the hidden tiles" : "Show hidden tiles";
   const root = $("root"); root.replaceChildren();
-  const tiles = allTiles();
-  const secs = SECTIONS.filter(([sec]) => APPS[sec] !== false);
+  const tiles = allTiles().filter(t => edit || !ME.hide_tiles.includes(t.id));
+  const secs = SECTIONS.filter(([sec]) => APPS[sec] !== false && (edit || !ME.hide_sections.includes(sec)));
   const visible = sec => { const list = ordered(sec, tiles.filter(t => t.section === sec)); return {list, shown: list.filter(t => edit || showHidden || !T.hidden.includes(t.id))}; };
   const full = (sec, label) => {
     const {list, shown} = visible(sec);
@@ -274,7 +261,8 @@ $("impmf").onclick = async () => {
   if (r.ok && r.restart && confirm("Restart the add-on now so the copied settings take effect?")) api("api/opt/restart", {});
 };
 (async () => {
-  const [r, a] = await Promise.all([api("api/home/tiles"), api("api/home/apps")]);
+  const [r, a, me] = await Promise.all([api("api/home/tiles"), api("api/home/apps"), api("api/people/me")]);
+  if (me && me.ok) ME = {hide_sections: me.hide_sections || [], hide_tiles: me.hide_tiles || []};
   if (r && r.custom) T = Object.assign(T, r);
   if (a && a.apps) APPS = a.apps;
   render();
