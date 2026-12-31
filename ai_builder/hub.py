@@ -561,47 +561,6 @@ class Hub:
                 break
         return web.json_response({"ok": True, "files": out, "folder": str(root)})
 
-    async def lib_publish(self, request):
-        """Give a picture a /local/... link. Home Assistant serves its www folder there, so the link works in dashboards,
-        cards and notifications. A picture outside www (like the SVG maker's folder) is copied into www/icons first."""
-        try:
-            b = await request.json()
-        except Exception:  # noqa: BLE001
-            b = {}
-        src, rel = str(b.get("src") or "icons"), str(b.get("file") or "")
-        root = await self._lib_root(request.app, src)
-        if not root:
-            return web.json_response({"ok": False, "error": "That folder does not exist."})
-        p = (root / rel).resolve()
-        ext = p.suffix.lower().lstrip(".")
-        if root.resolve() not in p.parents or ext not in IMG_TYPES or not p.is_file() or p.stat().st_size > 8_000_000:
-            return web.json_response({"ok": False, "error": "That picture is not there any more."})
-        www = Path(_CFG) / "www"
-        restart = not www.is_dir()
-        try:
-            if not restart and www.resolve() in p.parents:
-                link = "/local/" + "/".join(urllib.parse.quote(x) for x in p.relative_to(www.resolve()).parts)
-            else:
-                dest_dir = www / "icons"
-                dest_dir.mkdir(parents=True, exist_ok=True)
-                stem, suffix = re.sub(r"[^\w.\-]+", "_", p.stem).strip("._") or "icon", "." + ext
-                data, dest, n = p.read_bytes(), dest_dir / (stem + suffix), 2
-                while dest.exists() and dest.read_bytes() != data:
-                    dest, n = dest_dir / ("%s-%d%s" % (stem, n, suffix)), n + 1
-                if not dest.exists():
-                    dest.write_bytes(data)
-                link = "/local/icons/" + urllib.parse.quote(dest.name)
-        except OSError as e:
-            return web.json_response({"ok": False, "error": "Could not copy it into the www folder: %s" % str(e)[:150]})
-        base = ""
-        try:   # the address of Home Assistant itself, for a link that works outside it too
-            async with request.app["http"].get(SUP + "/core/api/config", headers={"Authorization": "Bearer " + SUP_TOKEN}, timeout=10) as r:
-                cfg = await r.json()
-            base = str(cfg.get("external_url") or cfg.get("internal_url") or "").rstrip("/")
-        except Exception:  # noqa: BLE001
-            pass
-        return web.json_response({"ok": True, "link": link, "full": base + link if base else "", "restart": restart})
-
     async def lib_get(self, request):
         src, rel = request.match_info["src"], request.match_info["rel"]
         root = await self._lib_root(request.app, src)
