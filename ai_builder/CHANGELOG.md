@@ -2,7 +2,7 @@
 
 ## 4.8.0
 
-- **Search my icons** on the Hub home page, under the big section icons. Type part of a name and it filters your saved SVG icons (the SVG maker's folder, wherever you set it in Photo Hub). Each one has a **Copy** button that copies the icon name ready to paste into any icon box, like `local:garage-door`.
+- **My icons** is its own big tile on the Hub home page. Tap it to open the icon search. Type part of a name and it filters your saved SVG icons (the SVG maker's folder, wherever you set it in Photo Hub). Each one has a **Copy** button that copies the icon name ready to paste into any icon box, like `local:garage-door`.
 - The part before the colon is the Custom Icons collection name. It starts as `local`; change it in the box under the icons if yours is different. It is remembered on that device.
 
 ## 4.7.0
