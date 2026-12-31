@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.7.0
+
+- **Data sources for Alerts.** New **Data sources** button on the Alerts page. Make a source once, then tick it inside any alert and the AI gets that information every time the alert goes off. Kinds: a device or sensor (state plus any extra details), a template, upcoming calendar events, a weather forecast, a to-do or shopping list, and a web page or JSON feed.
+- Every source has **Show me what the AI would see**, so you can check it before an alert uses it.
+- Web pages are fetched by this add-on on a timer (5 minutes to a day) and kept in `sensor.alert_src_<name>` for Home Assistant to read. If a fetch fails, the last good text is kept and the error is shown. Pages that need a login or build themselves with JavaScript won't work.
+- In an exact-text alert, a ticked source is available as `{{ src_<name> }}` (the editor shows the code).
+- Changing a source rewrites every alert that uses it in Home Assistant. A source that an alert still uses can't be deleted.
+- The AI builder knows your data sources and ticks the useful ones. If an alert needs information none of them covers, it says so under "Still to do".
+- Data sources are included in the Hub backup.
+- Fixed a stray word "null" showing on the alert editor (under the title, and under the message box in exact-text mode).
+
 ## 4.6.0
 
 - **AI-assisted Alerts.** At the top of the Alerts page, describe what you want in plain words ("tell me if the garage door has been open for more than 10 minutes at night") and the AI fills in the trigger, the limits, who gets it and the wording. You check it, change anything, then press Save. Nothing is saved or sent until you do.

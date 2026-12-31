@@ -1,7 +1,9 @@
 /* Alerts page: AI-written phone notifications, each one its own Home Assistant automation. */
 const app = $("#app");
-let META = {targets: [], personalities: [], entities: [], ai_task: "", house: false}, LIST = [], NAMES = {};
+let META = {targets: [], personalities: [], entities: [], sources: [], ai_task: "", house: false}, LIST = [], NAMES = {};
 
+/* put things into a box, skipping null/false (the browser's own replaceChildren would print the word "null") */
+const fill = (box, ...kids) => box.replaceChildren(...kids.flat(Infinity).filter(k => k != null && k !== false));
 const say = (t, bad) => { const m = $("#msg"); if (m) { m.textContent = t || ""; m.className = "small " + (bad ? "bad" : "ok"); } };
 const nm = e => NAMES[e] || (e || "").replace(/^[a-z_]+\./, "").replace(/_/g, " ");
 const dirs = [["leave", "leaves"], ["enter", "arrives at"]];
@@ -47,6 +49,7 @@ function showList() {
       }}, "Build it with AI")),
       el("p", {class: "help"}, "The AI picks the trigger, who gets it and the wording. You check it, change anything, then press Save. Nothing is saved or sent until you do.")),
     el("div", {class: "row"}, el("button", {class: "btn", onclick: () => edit(null)}, "+ Build one by hand"),
+      el("button", {class: "btn", onclick: () => showSources()}, "Data sources"),
       el("button", {class: "btn", onclick: showImport}, "Move one over from an automation")),
     el("div", {id: "msg", class: "small"}),
     ...(LIST.length ? LIST.map(card) : [el("div", {class: "card"}, el("p", {class: "dim"}, "No alerts yet. Make one, or move over an automation that already has an AI Task and a phone notification in it."))]));
@@ -89,14 +92,14 @@ const IDEAS = [
 
 function edit(a) {
   const S = a ? JSON.parse(JSON.stringify(a)) : {name: "", enabled: true, triggers: [blankTrigger("event")], targets: [], speakers: [], persistent: false, priority: "normal", mode: "ai", conditions: [],
-    title: "", prompt: "", personality: "", house: true, live: [], max: 256, fallback: "", cooldown: 0};
-  S.speakers = S.speakers || []; S.conditions = S.conditions || []; S.mode = S.mode || "ai"; S.priority = S.priority || "normal";
+    title: "", prompt: "", personality: "", house: true, live: [], sources: [], max: 256, fallback: "", cooldown: 0};
+  S.speakers = S.speakers || []; S.conditions = S.conditions || []; S.sources = S.sources || []; S.mode = S.mode || "ai"; S.priority = S.priority || "normal";
   const dl = el("datalist", {id: "ents"}, META.entities.map(x => { const [id, n] = x.split("|"); return el("option", {value: id}, n); }));
   const inp = (key, o, props) => el("input", Object.assign({value: o[key] == null ? "" : o[key], oninput: ev => { o[key] = ev.target.value; }}, props || {}));
   const ent = (key, o, ph) => inp(key, o, {list: "ents", placeholder: ph || "start typing a name or entity id", autocomplete: "off"});
   const sel = (key, o, opts, after) => el("select", {onchange: ev => { o[key] = ev.target.value; after && after(); }}, opts.map(([v, l]) => el("option", {value: v, selected: String(o[key]) === v}, l)));
 
-  const trigBox = el("div"), liveBox = el("div"), condBox = el("div"), aiBox = el("div", {class: "stack"}), nameBox = el("div");
+  const trigBox = el("div"), liveBox = el("div"), condBox = el("div"), aiBox = el("div", {class: "stack"}), nameBox = el("div"), srcBox = el("div");
   function drawTriggers() {
     trigBox.replaceChildren(...S.triggers.map((t, i) => {
       const kind = el("select", {onchange: ev => { S.triggers[i] = blankTrigger(ev.target.value); drawTriggers(); }}, TRIGS.map(([v, l]) => el("option", {value: v, selected: t.type === v}, l)));
@@ -131,7 +134,8 @@ function edit(a) {
   const speakers = el("div", {class: "picks"});
   function drawMode() {
     const text = S.mode === "text";
-    aiBox.replaceChildren(
+    if (typeof drawSrc === "function") drawSrc();
+    fill(aiBox,
       el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "How is the message made?"),
         sel("mode", S, [["ai", "The AI writes it each time"], ["text", "Send exactly this text (no AI)"]], () => { drawMode(); }),
         el("label", {class: "f"}, text ? "The message" : "What should the AI say?"),
@@ -147,6 +151,14 @@ function edit(a) {
           el("button", {class: "btn sm", onclick: () => { S.live.push({kind: "entity", label: "", entity: "", entity2: ""}); drawLive(); }}, "+ An entity (people include where they are)"),
           el("button", {class: "btn sm", onclick: () => { S.live.push({kind: "distance", label: "Distance apart", entity: "", entity2: ""}); drawLive(); }}, "+ How far apart two people are")),
         el("p", {class: "help"}, "A person's entity gives the AI their zone and their coordinates. “How far apart” is worked out by Home Assistant, so the AI doesn't have to guess.")));
+  }
+  function drawSrc() {
+    const text = S.mode === "text", all = META.sources || [];
+    srcBox.replaceChildren(el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "Data sources (information to feed it)"),
+      all.length ? el("div", {class: "picks"}, all.map(x => el("label", {class: "check"}, el("input", {type: "checkbox", checked: S.sources.includes(x.id),
+        onchange: ev => { S.sources = ev.target.checked ? [...S.sources, x.id] : S.sources.filter(y => y !== x.id); }}), el("span", {}, x.name + (text ? "   → {{ " + x.id + " }}" : "")))))
+        : el("p", {class: "help"}, "None yet. Make some from the Data sources button on the Alerts page: the weather, a calendar, a to-do list, a web page, a sensor and more."),
+      el("p", {class: "help"}, text ? "Tick one, then put its code (shown after the arrow) in your message." : "Each one you tick is looked up when the alert goes off and handed to the AI along with what happened.")));
   }
   drawTriggers(); drawLive(); drawConds(); drawMode();
 
@@ -181,7 +193,7 @@ function edit(a) {
       edit(Object.assign({}, S, {__new: true})); }}, el("option", {value: ""}, "Pick one, or build your own below"), IDEAS.map(([n], i) => el("option", {value: i}, n))),
     el("p", {class: "help"}, "It fills in the trigger and the wording. You pick the sensors, the people and the phones."));
 
-  app.replaceChildren(dl,
+  fill(app, dl,
     el("div", {class: "head"}, el("h1", {}, a && !a.__new ? "Edit alert" : "New alert")),
     banner, a && a.__new ? null : ideas, refine,
     el("div", {class: "card"},
@@ -201,7 +213,7 @@ function edit(a) {
       el("label", {class: "check", style: "margin-top:8px"}, el("input", {type: "checkbox", checked: !!S.persistent, onchange: ev => { S.persistent = ev.target.checked; }}), el("span", {}, "Also add it to the Home Assistant notifications")),
       el("label", {class: "f"}, "Notification title"), inp("title", S, {placeholder: "same as the name if empty"}),
       el("label", {class: "f"}, "Priority on iPhone"), sel("priority", S, [["normal", "Normal"], ["time-sensitive", "Time sensitive (breaks through Focus)"]])),
-    aiBox,
+    aiBox, srcBox,
     el("details", {class: "card"}, el("summary", {}, "More options"),
       el("label", {class: "f"}, "Longest message (characters)"), inp("max", S, {type: "number", min: 40, max: 1900}),
       el("label", {class: "f"}, "If the AI fails, send this instead"), inp("fallback", S, {placeholder: "the title if empty"}),
@@ -209,6 +221,76 @@ function edit(a) {
     el("div", {id: "msg", class: "small"}),
     el("div", {class: "row"}, el("button", {class: "btn primary", onclick: save}, "Save"), el("button", {class: "btn", onclick: showList}, "Back"),
       a && !a.__new ? confirmTap(el("button", {class: "btn danger"}, "Delete"), "Tap again to delete", async () => { const r = await api("alerts/delete", {id: a.id}); if (r.ok) load(); else say(r.error, true); }) : null));
+}
+
+/* ---------------- data sources ---------------- */
+const KIND_HELP = {
+  entity: "Hands the AI the current state of one thing, plus any extra details you list (like battery or humidity).",
+  template: "For anything else. Write a Home Assistant template; whatever it prints is what the AI sees.",
+  calendar: "The events coming up on one calendar, looked up fresh every time the alert goes off.",
+  weather: "The forecast from one weather entity, looked up fresh every time.",
+  todo: "The things still to do on one list, looked up fresh every time.",
+  web: "This add-on fetches the page or feed on a timer and keeps the text where Home Assistant can read it. Pages that need a login, or build themselves with JavaScript, won't work."};
+
+async function showSources(note) {
+  const r = await api("alerts/sources");
+  if (!(r && r.ok)) return fail((r && r.error) || "Could not reach the add-on.");
+  const list = r.sources;
+  app.replaceChildren(
+    el("div", {class: "head"}, el("div", {}, el("h1", {}, "Data sources"),
+      el("p", {class: "sub"}, "Information you can hand to any alert: the weather, a calendar, a to-do list, a sensor, a web page. Make a source once here, then tick it inside each alert that should know it."))),
+    el("div", {class: "row"}, el("button", {class: "btn primary", onclick: () => editSource(null, r.kinds)}, "+ New data source"), el("button", {class: "btn", onclick: load}, "Back to alerts")),
+    el("div", {id: "msg", class: "small"}),
+    ...(list.length ? list.map(x => el("div", {class: "card acard"}, el("div", {class: "top"}, el("h2", {}, x.name)),
+      el("div", {class: "small dim"}, x.kind_name + (x.kind === "web" ? ": " + x.url.replace(/^https?:\/\//, "").slice(0, 60) : x.entity ? ": " + nm(x.entity) : "")),
+      el("div", {class: "small dim"}, x.used_by.length ? "Used by: " + x.used_by.join(", ") : "Not used by any alert yet"),
+      x.error ? el("div", {class: "small bad"}, "Last fetch failed: " + x.error) : x.updated ? el("div", {class: "small dim"}, "Fetched " + new Date(x.updated).toLocaleString()) : null,
+      el("div", {class: "row"}, el("button", {class: "btn sm", onclick: () => editSource(x, r.kinds)}, "Edit"))))
+      : [el("div", {class: "card"}, el("p", {class: "dim"}, "No data sources yet. Make one, like “Weather” or “Family calendar”."))]));
+  if (note) say(note);
+}
+
+function editSource(x, kinds) {
+  const S = x ? JSON.parse(JSON.stringify(x)) : {name: "", kind: "entity", entity: "", attrs: [], template: "", days: 3, forecast: "daily", count: 5, url: "", path: "", refresh: 30, max: 1500};
+  S.attrs = Array.isArray(S.attrs) ? S.attrs.join(", ") : (S.attrs || "");
+  const dl = el("datalist", {id: "ents"}, META.entities.map(e => { const [id, n] = e.split("|"); return el("option", {value: id}, n); }));
+  const inp = (key, props) => el("input", Object.assign({value: S[key] == null ? "" : S[key], oninput: ev => { S[key] = ev.target.value; }}, props || {}));
+  const ent = ph => inp("entity", {list: "ents", placeholder: ph, autocomplete: "off"});
+  const fields = el("div"), out = el("div"), lab = t => el("label", {class: "f"}, t);
+  function draw() {
+    const k = S.kind;
+    fields.replaceChildren(el("div", {},
+      k === "entity" ? [lab("What to read"), ent("start typing a name or entity id"), lab("Extra details to include (optional)"), inp("attrs", {placeholder: "e.g. battery, humidity (separate with commas)"})] : null,
+      k === "template" ? [lab("Template"), el("textarea", {class: "mono", style: "min-height:110px", placeholder: "{{ states('sensor.x') }} and {{ state_attr('sensor.x', 'battery') }}", oninput: ev => { S.template = ev.target.value; }}, S.template)] : null,
+      k === "calendar" ? [lab("Calendar"), ent("a calendar, like calendar.family"), lab("How many days ahead"), inp("days", {type: "number", min: 1, max: 14}), lab("Most events to show"), inp("count", {type: "number", min: 1, max: 30})] : null,
+      k === "weather" ? [lab("Weather entity"), ent("like weather.home"), lab("Forecast"), el("select", {onchange: ev => { S.forecast = ev.target.value; }},
+        [["daily", "Day by day"], ["twice_daily", "Day and night"], ["hourly", "Hour by hour"]].map(([v, l]) => el("option", {value: v, selected: S.forecast === v}, l))), lab("How many entries"), inp("count", {type: "number", min: 1, max: 24})] : null,
+      k === "todo" ? [lab("List"), ent("a to-do list, like todo.shopping"), lab("Most items to show"), inp("count", {type: "number", min: 1, max: 40})] : null,
+      k === "web" ? [lab("Web address"), inp("url", {placeholder: "https://…", autocapitalize: "off", autocorrect: "off"}), lab("Only this part (optional, for JSON)"), inp("path", {placeholder: "e.g. main.temp or items.0.title", autocapitalize: "off"}),
+        lab("Fetch it every (minutes)"), inp("refresh", {type: "number", min: 5, max: 1440}), lab("Longest text to keep (characters)"), inp("max", {type: "number", min: 100, max: 4000})] : null,
+      el("p", {class: "help"}, KIND_HELP[k])));
+  }
+  draw();
+  const test = async ev => {
+    ev.target.disabled = true; out.replaceChildren(el("p", {class: "dim"}, "Looking it up…"));
+    const r = await api("alerts/sources/preview", Object.assign({}, S, {id: x ? x.id : ""})); ev.target.disabled = false;
+    out.replaceChildren(r.ok ? el("div", {class: "card"}, el("b", {}, "This is what the AI would see right now:"), el("pre", {class: "mono", style: "white-space:pre-wrap;word-break:break-word;margin:8px 0 0"}, r.text))
+      : el("div", {class: "card tone-bad"}, r.error));
+  };
+  const save = async ev => {
+    ev.target.disabled = true; say("Saving…");
+    const r = await api("alerts/sources/save", Object.assign({}, S, {id: x ? x.id : ""})); ev.target.disabled = false;
+    if (!r.ok) { say(r.error, true); return; }
+    const m = await api("alerts/meta"); if (m && m.ok) META.sources = m.sources;
+    await showSources(S.name + " is saved." + ((r.warnings || []).length ? " " + r.warnings.join(" ") : ""));
+  };
+  app.replaceChildren(dl, el("div", {class: "head"}, el("h1", {}, x ? "Edit data source" : "New data source")),
+    el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "Name"), inp("name", {placeholder: "e.g. Weather, Family calendar, Gas price"}),
+      lab("What kind of information is it?"), el("select", {onchange: ev => { S.kind = ev.target.value; draw(); }}, (kinds || []).map(([v, l]) => el("option", {value: v, selected: S.kind === v}, l))),
+      fields),
+    out, el("div", {id: "msg", class: "small"}),
+    el("div", {class: "row"}, el("button", {class: "btn", onclick: test}, "Show me what the AI would see"), el("button", {class: "btn primary", onclick: save}, "Save"), el("button", {class: "btn", onclick: () => showSources()}, "Back"),
+      x ? confirmTap(el("button", {class: "btn danger"}, "Delete"), "Tap again to delete", async () => { const r = await api("alerts/sources/delete", {id: x.id}); if (r.ok) showSources(x.name + " is deleted."); else say(r.error, true); }) : null));
 }
 
 /* ---------------- moving over an existing automation ---------------- */
