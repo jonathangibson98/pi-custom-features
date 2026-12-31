@@ -34,6 +34,8 @@ _CFG = os.environ.get("HA_CONFIG_DIR", "/homeassistant")
 LIB_DIRS = {"icons": _CFG + "/custom_icons", "www": _CFG + "/www", "media": "/media"}
 LIB_EXT = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
 SECRET_KEYS = {"ha_token", "files_api_token", "mqtt_password", "admin_password", "ssh_password"}
+# list options in config.yaml; every one must be sent (even empty) whenever options are saved through the Supervisor
+LIST_OPTIONS = ("hide_from_web", "hide_from_samba", "ssh_authorized_keys", "packages", "init_commands")
 SECRETISH_LISTS = {"ssh_authorized_keys"}
 MF_PORT = 8097  # nginx of the Mobile Files part, only reachable inside the add-on
 MF_DIR = Path(__file__).resolve().parent / "mf"
@@ -656,7 +658,10 @@ class Hub:
 
     async def _push_supervisor(self, app, essential):
         """Save the few Configuration-tab options through the Supervisor. Returns an error text or ''."""
-        new = {k: v for k, v in self._supervisor_options().items() if k in ESSENTIAL}
+        cur = self._supervisor_options()
+        new = {k: v for k, v in cur.items() if k in ESSENTIAL}
+        for k in LIST_OPTIONS:   # the Supervisor refuses a save that leaves out a list option, even an empty one
+            new[k] = cur[k] if isinstance(cur.get(k), list) else []
         new.update(essential)
         try:
             async with app["http"].post(SUP + "/addons/self/options", json={"options": new},
