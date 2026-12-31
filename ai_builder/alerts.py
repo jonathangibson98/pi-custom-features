@@ -5,6 +5,7 @@ the form state in /data/alerts.json and writes a plain automation to Home Assist
 when this add-on is stopped. Alerts can also be read out of an existing automation that has the same shape
 (a "choose" with one AI Task + notify branch per trigger id), so those can be moved over.
 """
+import asyncio
 import copy
 import json
 import logging
@@ -14,6 +15,8 @@ from pathlib import Path
 
 import yaml
 from aiohttp import web
+
+import alert_sources
 
 log = logging.getLogger("ai_builder.alerts")
 
@@ -75,6 +78,7 @@ class Alerts:
     def __init__(self, data_dir, ha, settings, backup_auto, add_history, ai_json=None):
         self.file = Path(data_dir) / "alerts.json"
         self.ha, self.settings, self.backup_auto, self.add_history, self.ai_json = ha, settings, backup_auto, add_history, ai_json
+        self.src = alert_sources.Sources(data_dir, ha)
 
     # ------------------------------------------------------------ storage
     def lib(self):
@@ -90,12 +94,14 @@ class Alerts:
         tmp.replace(self.file)
 
     def export(self):
-        return self.lib()
+        return dict(self.lib(), __sources=self.src.lib())
 
     def restore(self, data):
         """Put alerts from a backup back (they are written to Home Assistant again the next time each is saved)."""
         if not isinstance(data, dict):
             return 0
+        data = dict(data)
+        self.src.restore(data.pop("__sources", None))
         out = {}
         for k, v in data.items():
             a, err = self.clean(v, {})
@@ -212,6 +218,8 @@ class Alerts:
                                  "entity": e, "entity2": e2})
                 elif kind == "entity" and ENT_RE.match(e):
                     live.append({"kind": "entity", "label": re.sub(r"[{}\n]", " ", str(x.get("label") or e))[:40].strip() or e, "entity": e, "entity2": ""})
+            known = self.src.lib()
+            sources = [x for x in dict.fromkeys(b.get("sources") or []) if isinstance(x, str) and x in known][:8]
             try:
                 mx = max(40, min(1900, int(float(b.get("max") or 256))))
                 cd = max(0, min(1440, int(float(b.get("cooldown") or 0))))
@@ -227,7 +235,7 @@ class Alerts:
             return {"id": aid, "name": name, "enabled": b.get("enabled") is not False, "triggers": trig, "targets": targets, "speakers": speakers, "persistent": persistent,
                     "mode": mode, "conditions": conds, "priority": "time-sensitive" if b.get("priority") == "time-sensitive" else "normal",
                     "title": re.sub(r"\s+", " ", str(b.get("title") or "")).strip()[:100] or name, "prompt": prompt,
-                    "personality": str(b.get("personality") or "")[:40], "house": bool(b.get("house", True)), "live": live,
+                    "personality": str(b.get("personality") or "")[:40], "house": bool(b.get("house", True)), "live": live, "sources": sources,
                     "max": mx, "fallback": clean_state(b.get("fallback"), 300), "cooldown": cd}, None
         except ValueError as e:
             return None, str(e)
@@ -305,8 +313,14 @@ class Alerts:
         tz = cfg.get("time_zone") or "UTC"
         variables = {"current_time": "{{ now().strftime('%A, %B %-d %Y %-I:%M %p %Z') }}", "what_happened": WHAT_HAPPENED}
         title = a["title"]
+        slib = self.src.lib()
+        srcs = [slib[i] for i in a.get("sources") or [] if i in slib]
+        src_steps = []
+        for x in srcs:   # look the data up first, then turn each one into a variable called src_<name>
+            src_steps += self.src.steps(x)
+            src_steps.append({"alias": "Read: " + x["name"], "variables": {x["id"]: self.src.line(x)}, "continue_on_error": True})
         if a.get("mode") == "text":
-            actions = [{"alias": "Gather the context", "variables": variables}, {"alias": "Write the message", "variables": {"msg": a["prompt"]}}]
+            actions = [{"alias": "Gather the context", "variables": variables}, *src_steps, {"alias": "Write the message", "variables": {"msg": a["prompt"]}}]
         else:
             style = ""
             if a["personality"]:
@@ -326,6 +340,8 @@ class Alerts:
                       "What just happened: {{ what_happened }}"]
             if a["live"]:
                 parts += ["", "=== LIVE DATA ==="] + [self.live_line(x, unit) for x in a["live"]]
+            if srcs:
+                parts += ["", "=== INFORMATION ==="] + ["%s:\n{{ %s | default('not available', true) }}" % (x["name"], x["id"]) for x in srcs]
             if style:
                 parts += ["", "Style: " + raw_text(clean_state(style, 2000))]
             parts += ["", "=== WHAT TO WRITE ===", a["prompt"], "",
@@ -333,7 +349,7 @@ class Alerts:
             msg_tpl = ("{% set raw = ai.data if (ai is defined and ai is mapping and ai.data is defined) else '' %}\n"
                        "{% set t = raw | string | replace('\\n\\n', '. ') | replace('\\n', ' ') | replace('\\\\', '') | trim %}\n"
                        "{{ (t if t else " + jstr(a["fallback"] or a["title"]) + ")[:%d] }}" % a["max"])
-            actions = [{"alias": "Gather the context", "variables": variables},
+            actions = [{"alias": "Gather the context", "variables": variables}, *src_steps,
                        {"alias": "Ask the AI to write it", "action": "ai_task.generate_data", "continue_on_error": True,
                         "data": {"task_name": a["name"], "entity_id": ai, "instructions": "\n".join(parts)}, "response_variable": "ai"},
                        {"alias": "Tidy the answer (or use the fallback)", "variables": {"msg": msg_tpl}}]
@@ -544,6 +560,7 @@ class Alerts:
         text = " ".join([req, feedback])
         cat = self.catalog(states, text)
         pers = [p["name"] for p in st.get("personalities") or [] if p["name"] != "Default"]
+        slib = self.src.lib()
         prompt = (
             "You build Home Assistant phone alerts. An alert = when something happens (triggers), only if some limits hold (conditions), "
             "a short message is made (written by an AI each time, or exact text) and sent to phones, speakers or the Home Assistant notifications.\n\n"
@@ -566,19 +583,23 @@ class Alerts:
             "otherwise leave empty and add to needs), \"speakers\" are media_player ids (only if they ask to say it out loud), \"persistent\" true only if they ask for it in Home Assistant.\n\n"
             "PHONES / NOTIFY TARGETS (id | name):\n" + "\n".join("%s | %s" % (t["id"], t["name"]) for t in targets[:30]) +
             "\n\nENTITIES (id | name | current state):\n" + "\n".join(cat) +
+            "\n\nDATA SOURCES (ready-made information the writer can be handed; id | name | kind). Put the ids that help into \"sources\". "
+            "If the alert needs outside information that none of these covers (the weather, a calendar, a web page), do not invent an id: add a sentence to \"needs\" such as "
+            "\"Make a weather data source on the Data sources page, then tick it here\". With mode \"text\" a source is used in the message as {{ src_id }}.\n"
+            + ("\n".join("%s | %s | %s" % (x["id"], x["name"], alert_sources.KIND_LABELS[x["kind"]]) for x in list(slib.values())[:40]) or "(none made yet)") +
             "\n\nSTYLES available (optional \"personality\"): " + (", ".join(pers) or "none") + "\n\n"
             + ("CURRENT ALERT (change it as asked, keep everything else): " + json.dumps(current)[:6000] + "\nCHANGE REQUESTED: " + feedback if current else "WHAT THE USER WANTS: " + req) +
             "\n\nReply with ONLY JSON, no code fences: {\"name\":\"short name\",\"title\":\"notification title\",\"mode\":\"ai\",\"triggers\":[...],\"conditions\":[...],"
-            "\"prompt\":\"...\",\"personality\":\"\",\"house\":false,\"live\":[{\"kind\":\"entity\",\"label\":\"...\",\"entity\":\"id\"}],"
+            "\"prompt\":\"...\",\"personality\":\"\",\"house\":false,\"live\":[{\"kind\":\"entity\",\"label\":\"...\",\"entity\":\"id\"}],\"sources\":[],"
             "\"targets\":[],\"speakers\":[],\"persistent\":false,\"priority\":\"normal\",\"max\":256,\"fallback\":\"\",\"cooldown\":0,"
             "\"notes\":\"one or two plain sentences on what you built\",\"needs\":[\"things the user still has to pick\"]}")
         j, err = await self.ai_json(app, ai, "Alert builder", prompt)
         if err:
             return {"ok": False, "error": err}
-        return {"ok": True, "draft": self.tidy(j, ids, {t["id"] for t in targets}, {x for x in ids if x.startswith("media_player.")}, set(pers), bool(st.get("combined_info_entity") or st.get("household_context")))}
+        return {"ok": True, "draft": self.tidy(j, ids, {t["id"] for t in targets}, {x for x in ids if x.startswith("media_player.")}, set(pers), bool(st.get("combined_info_entity") or st.get("household_context")), set(slib))}
 
     @staticmethod
-    def tidy(j, ids, tids, sids, pers, house_ok):
+    def tidy(j, ids, tids, sids, pers, house_ok, srcids=frozenset()):
         """What the AI suggested, made safe for the form. Anything it got wrong becomes empty and goes in 'needs'."""
         needs = [str(x)[:160] for x in (j.get("needs") or []) if isinstance(x, str)][:8]
         def ent(v, dom=None):
@@ -636,7 +657,8 @@ class Alerts:
         mode = "text" if j.get("mode") == "text" else "ai"
         return {"name": str(j.get("name") or "New alert")[:80], "enabled": True, "title": str(j.get("title") or "")[:100], "mode": mode, "triggers": trig,
                 "conditions": conds, "prompt": str(j.get("prompt") or "")[:4000], "personality": j.get("personality") if j.get("personality") in pers else "",
-                "house": bool(j.get("house")) and house_ok, "live": live, "targets": targets, "speakers": speakers, "persistent": bool(j.get("persistent")),
+                "house": bool(j.get("house")) and house_ok, "live": live,
+                "sources": [x for x in dict.fromkeys(y for y in (j.get("sources") or []) if isinstance(y, str)) if x in srcids][:8], "targets": targets, "speakers": speakers, "persistent": bool(j.get("persistent")),
                 "priority": "time-sensitive" if j.get("priority") == "time-sensitive" else "normal", "max": num(j.get("max") or 256, 40, 1900),
                 "fallback": str(j.get("fallback") or "")[:300], "cooldown": num(j.get("cooldown"), 0, 1440),
                 "notes": str(j.get("notes") or "")[:500], "needs": list(dict.fromkeys(needs))[:8]}
@@ -670,6 +692,7 @@ class Alerts:
             "ok": True, "targets": targets, "tts": str(st.get("tts_entity") or "").startswith("tts."),
             "speakers": [{"id": s["entity_id"], "name": names[s["entity_id"]]} for s in states if s["entity_id"].startswith("media_player.")],
             "personalities": [p["name"] for p in st.get("personalities") or []],
+            "sources": [{"id": x["id"], "name": x["name"], "kind": x["kind"]} for x in sorted(self.src.lib().values(), key=lambda y: y["name"].lower())],
             "ai_task": st.get("ai_task_entity") or "", "house": bool(st.get("combined_info_entity") or st.get("household_context")),
             "entities": sorted({"%s|%s" % (s["entity_id"], names[s["entity_id"]]) for s in states if s["entity_id"].split(".")[0] in PICK_DOMAINS})})
 
@@ -776,8 +799,77 @@ class Alerts:
         await self.ha(app, "POST", "/services/automation/turn_off", {"entity_id": ent["entity_id"]}, raw=True)
         return web.json_response({"ok": True, "entity": ent["entity_id"]})
 
+    # ------------------------------------------------------------ data sources
+    def used_by(self, sid):
+        return sorted(a["name"] for a in self.lib().values() if sid in (a.get("sources") or []))
+
+    async def r_sources(self, request):
+        out = []
+        for x in sorted(self.src.lib().values(), key=lambda y: y["name"].lower()):
+            c = self.src.cache.get(x["id"]) or {}
+            out.append(dict(x, used_by=self.used_by(x["id"]), kind_name=alert_sources.KIND_LABELS[x["kind"]], var=x["id"],
+                            updated=c.get("iso", ""), error=c.get("error", ""), web_entity=self.src.web_entity(x) if x["kind"] == "web" else ""))
+        return web.json_response({"ok": True, "sources": out, "kinds": [[k, alert_sources.KIND_LABELS[k]] for k in alert_sources.KINDS]})
+
+    async def r_source_save(self, request):
+        app = request.app
+        b = await self.body(request)
+        lib = self.src.lib()
+        old = lib.get(str(b.get("id") or ""), {})
+        s, err = self.src.clean(b, old, lib)
+        if err:
+            return web.json_response({"ok": False, "error": err})
+        lib[s["id"]] = s
+        self.src.save_lib(lib)
+        warn = []
+        if s["kind"] == "web":
+            problem = await self.src.refresh(app, s)
+            if problem:
+                warn.append("Saved, but the first fetch failed: " + problem)
+        elif old.get("kind") == "web":
+            await self.src.forget(app, old)
+        for a in self.lib().values():   # every alert that uses it has to be written to Home Assistant again
+            if s["id"] not in (a.get("sources") or []):
+                continue
+            try:
+                problem = await self.push(app, a)
+            except ValueError as e:
+                problem = str(e)
+            if problem:
+                warn.append("%s: %s" % (a["name"], problem))
+        return web.json_response({"ok": True, "id": s["id"], "warnings": warn})
+
+    async def r_source_delete(self, request):
+        b = await self.body(request)
+        sid = str(b.get("id") or "")
+        lib = self.src.lib()
+        if sid not in lib:
+            return web.json_response({"ok": False, "error": "That data source is not here."})
+        used = self.used_by(sid)
+        if used:
+            return web.json_response({"ok": False, "error": "These alerts still use it: %s. Untick it in each one and save them first." % ", ".join(used)})
+        s = lib.pop(sid)
+        self.src.save_lib(lib)
+        await self.src.forget(request.app, s)
+        return web.json_response({"ok": True})
+
+    async def r_source_preview(self, request):
+        b = await self.body(request)
+        old = self.src.lib().get(str(b.get("id") or ""), {})
+        s, err = self.src.clean(b, old)
+        if err:
+            return web.json_response({"ok": False, "error": err})
+        text, err = await self.src.preview(request.app, s)
+        return web.json_response({"ok": not err, "text": text, "error": err})
+
+    async def start(self, app):
+        """Run in the background: keeps web-page data sources fresh."""
+        return asyncio.create_task(self.src.loop(app))
+
     def routes(self):
         return [web.get("/api/alerts", self.r_list), web.get("/api/alerts/meta", self.r_meta), web.post("/api/alerts/save", self.r_save), web.post("/api/alerts/assist", self.r_assist),
                 web.post("/api/alerts/delete", self.r_delete), web.post("/api/alerts/toggle", self.r_toggle),
                 web.post("/api/alerts/run", self.r_run), web.get("/api/alerts/automations", self.r_autos),
-                web.post("/api/alerts/import", self.r_import), web.post("/api/alerts/retire", self.r_retire)]
+                web.post("/api/alerts/import", self.r_import), web.post("/api/alerts/retire", self.r_retire),
+                web.get("/api/alerts/sources", self.r_sources), web.post("/api/alerts/sources/save", self.r_source_save),
+                web.post("/api/alerts/sources/delete", self.r_source_delete), web.post("/api/alerts/sources/preview", self.r_source_preview)]

@@ -5209,6 +5209,7 @@ async def on_startup(app):
     if apps["ai"]:
         app["speech_time"] = asyncio.create_task(speech_time.listen(app, ha, WS_URL, TOKEN, speech_time.SpeechTime(str(DATA / "speech_time.json"))))
     app["persona_state"] = asyncio.create_task(ann_remember_personality(app))
+    app["alert_sources"] = await ALERTS.start(app)
     render_package(load_json(STORE, {}))
     log.info("Creator & AI Builder ready - using %s, template file /config/%s, AppDaemon dir %s, backups %s", ENTITY, TEMPLATE_REL, AD_DIR, BACKUP_PATH)
 
@@ -5222,6 +5223,8 @@ async def on_cleanup(app):
         app["helper_state"].cancel()
     if app.get("persona_state"):
         app["persona_state"].cancel()
+    if app.get("alert_sources"):
+        app["alert_sources"].cancel()
     for k in ("hm_child", "hm_import", "mf_child"):
         if app.get(k):
             app[k].cancel()
