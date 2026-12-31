@@ -120,7 +120,7 @@ function render() {
 }
 
 /* ---------------- search my icons, with a copy-link button ---------------- */
-let ICONS = null, ICONQ = "", ICONN = 24;
+let ICONS = null, ICONF = [], ICONQ = "", ICONN = 24;
 async function copyLater(getText) {
   const p = getText();
   try {   // Safari only allows copying inside the tap, so hand it a promise instead of waiting for the text first
@@ -146,6 +146,7 @@ function iconSearch(root) {
   const pl = document.createElement("div"); pl.className = "icnote"; pl.textContent = "Icon prefix (the collection name in Custom Icons, usually local):";
   const note = document.createElement("div"); note.className = "icnote";
   const grid = document.createElement("div"); grid.className = "icgrid";
+  const where = document.createElement("div"); where.className = "icnote";
   const more = document.createElement("button"); more.type = "button"; more.className = "icmore"; more.hidden = true;
   const prefix = () => (pre.value.trim().replace(/:+$/, "") || "local");
   const flash = (b, txt, ok) => { const old = b.dataset.t || b.textContent; b.dataset.t = old; b.textContent = txt; b.classList.toggle("done", !!ok); setTimeout(() => { b.textContent = old; b.classList.remove("done"); }, 1600); };
@@ -158,25 +159,32 @@ function iconSearch(root) {
     grid.replaceChildren(); ICONQ = inp.value;
     if (ICONS === null) { note.textContent = "Loading your icons…"; more.hidden = true; return; }
     const q = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const hits = ICONS.filter(f => q.every(w => f.toLowerCase().includes(w)));
+    const hits = ICONS.filter(x => q.every(w => x.f.toLowerCase().includes(w)));
     note.textContent = !ICONS.length ? "No saved icons yet. Make some in the SVG maker (Photo Hub) and they show up here." : hits.length ? hits.length + (hits.length === 1 ? " icon" : " icons") + (q.length ? " match" : "") : "Nothing matches that.";
-    hits.slice(0, ICONN).forEach(f => {
-      const name = f.split("/").pop().replace(/\.[^.]+$/, "");
+    hits.slice(0, ICONN).forEach(x => {
+      const f = x.f, name = f.split("/").pop().replace(/\.[^.]+$/, "");
       const c = document.createElement("div"); c.className = "icc";
       const pic = document.createElement("div"); pic.className = "pic"; const im = document.createElement("img"); im.loading = "lazy"; im.alt = "";
-      im.src = "api/home/lib/icons/" + f.split("/").map(encodeURIComponent).join("/"); pic.append(im);
+      im.onerror = () => { im.remove(); pic.style.cssText += ";display:grid;place-items:center;height:auto;padding:22px 6px;font-size:.75rem;opacity:.8"; pic.textContent = "Can't preview this one"; };
+      im.src = "api/home/icons/" + x.i + "/" + f.split("/").map(encodeURIComponent).join("/"); pic.append(im);
       const fn = document.createElement("div"); fn.className = "fn"; fn.textContent = prefix() + ":" + name;
       const cp = document.createElement("div"); cp.className = "cp";
       const b1 = document.createElement("button"); b1.type = "button"; b1.textContent = "Copy"; b1.onclick = () => doCopy(b1, prefix() + ":" + name);
       cp.append(b1); c.append(pic, fn, cp); grid.append(c);
     });
     more.hidden = hits.length <= ICONN; more.textContent = "Show more (" + (hits.length - ICONN) + " left)";
+    where.replaceChildren(...ICONF.map(fo => {
+      const d = document.createElement("div");
+      d.textContent = (fo.error ? "⚠️ " : "📁 ") + fo.path + (fo.auto ? " (automatic)" : "") + " — " + (fo.error ? fo.error : fo.count + (fo.count === 1 ? " icon" : " icons") + (fo.other ? ", " + fo.other + " other picture" + (fo.other === 1 ? "" : "s") + " skipped (only SVG files work as icon names)" : ""));
+      return d;
+    }));
   };
   more.onclick = () => { ICONN += 24; draw(); };
   inp.oninput = () => { ICONN = 24; draw(); };
   pre.oninput = () => { try { localStorage.setItem("hubiconprefix", prefix()); } catch (e) {} draw(); };
-  root.append(h, inp, note, grid, more, pl, pre); draw();
-  if (ICONS === null) api("api/home/lib?src=icons&only=svg").then(r => { ICONS = (r && r.files) || []; if (inp.isConnected) draw(); });
+  const hint = document.createElement("div"); hint.className = "icnote"; hint.textContent = "To change which folders it reads, open Add-on options, then Hub, then Icon folders.";
+  root.append(h, inp, note, grid, more, pl, pre, where, hint); draw();
+  if (ICONS === null) api("api/home/icons").then(r => { ICONS = (r && r.files) || []; ICONF = (r && r.folders) || []; if (inp.isConnected) draw(); });
 }
 function openEdit(t) {
   const d = $("dlg"), c = t || {name: "", url: "", img: "", newtab: true, section: "links", id: "", emoji: "🔗", color: "#6c8cff"};

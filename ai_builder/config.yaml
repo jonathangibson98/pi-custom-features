@@ -1,5 +1,5 @@
 name: "Home Assistant Hub"
-version: "4.8.1"
+version: "4.9.0"
 slug: ai_builder
 "image": "ghcr.io/jonathangibson98/{arch}-addon-ai_builder"
 description: "One home for everything: build automations, dashboards, cards, helpers and more from plain English, edit whole dashboards sized for your TV or tablet, make voice announcements and facts, manage text-file sensors, and back it all up."
@@ -53,6 +53,7 @@ options:
   app_manager: true
   app_location: true
   app_files: true
+  app_icons: true
   samba_enabled: true
   terminal_enabled: true
   log_level: info
@@ -61,6 +62,7 @@ schema:
   app_manager: bool
   app_location: bool
   app_files: bool
+  app_icons: bool
   samba_enabled: bool
   terminal_enabled: bool
   log_level: list(debug|info|warning|error)

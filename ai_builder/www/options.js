@@ -49,6 +49,8 @@ const GROUPS = {
     ["app_manager", "App: Health & manager", "bool", "Health, Recorder, Add-ons, Logs."],
     ["app_location", "App: Location (Zones)", "bool", ""],
     ["app_files", "App: Files, Samba, terminal & SSH", "bool", "The old Mobile Files & Samba add-on."],
+    ["app_icons", "App: My icons", "bool", "Search your saved SVG icons and copy their names."],
+    ["icon_paths", "Icon folders for My icons", "list", "One folder per line, under /homeassistant, /share, /media or /addon_configs. Empty = the SVG maker's save folder from Photo Hub."],
     ["wallpaper", "Wallpaper", "text", "Empty = your theme's wallpaper, none = no wallpaper, or an image path like /local/wall.jpg."],
     ["log_level", "Log level", "list:debug|info|warning|error", ""],
     ["ha_url", "Home Assistant address", "text", "Only needed if the default does not work."],

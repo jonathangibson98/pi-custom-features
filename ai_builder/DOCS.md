@@ -709,7 +709,7 @@ The last item in the top menu. **General** holds the AI Task, text-to-speech eng
 The **Files & Samba** section on the home page has the phone file manager and the web terminal. Samba and SSH run in the background.
 
 - **Move over:** press **⚙ > Copy settings from the old Mobile Files & Samba** while the old add-on is still running, restart this add-on, then stop the old one and set ports 445, 139 and 22 in the **Network** section here. Samba passwords must be set again (Files > Samba).
-- **Turn parts off:** `app_ai_builder`, `app_manager`, `app_location` and `app_files` in the Configuration tab (all on by default). `samba_enabled`, `terminal_enabled` and the SSH options control the parts inside Files.
+- **Turn parts off:** `app_ai_builder`, `app_manager`, `app_location`, `app_files` and `app_icons` in the Configuration tab (all on by default). `samba_enabled`, `terminal_enabled` and the SSH options control the parts inside Files.
 - Home Assistant's config folder is at `/homeassistant` (also linked as `/config`). Sign-in outside Home Assistant is not available; use Home Assistant itself.
 
 
@@ -741,4 +741,6 @@ Each alert is written to Home Assistant as its own automation named `alert_<name
 **Data sources.** The *Data sources* button on the Alerts page makes reusable pieces of information you can tick inside any alert. Kinds: a device or sensor (its state, plus any attributes you list), a template, upcoming calendar events, a weather forecast, a to-do list, and a web page or JSON feed (with an optional dotted path like `main.temp` or `items.0.title` to pick one part). Calendars, weather and to-do lists are looked up by the alert's own automation each time it goes off. Web pages are fetched by this add-on every 5 minutes to a day and kept in `sensor.alert_src_<name>`; Home Assistant forgets that sensor when it restarts, and the add-on puts it back within a minute. In an exact-text alert, use a ticked source as `{{ src_<name> }}`. *Show me what the AI would see* tries a source out before you use it.
 
 ## Search my icons
-The *My icons* tile on the home page opens a search that lists the SVG files in the SVG maker's save folder. **Copy** copies the icon name, like `local:garage-door`, to paste into any Home Assistant icon box (needs the Custom Icons integration with its Local collection, as described in Photo Hub's docs). Change the part before the colon in the box under the icons if your collection has another name.
+The *My icons* tile on the home page opens a search of your SVG icons. **Copy** copies the icon name, like `local:garage-door`, to paste into any Home Assistant icon box (needs the Custom Icons integration with its Local collection, as described in Photo Hub's docs). Change the part before the colon in the box under the icons if your collection has another name.
+
+Which folders it reads: the *Icon folders for My icons* option (Hub options page), one folder per line, under `/homeassistant`, `/share`, `/media` or `/addon_configs`. Empty means the SVG maker's save folder from Photo Hub. The page lists each folder with how many icons it found; a folder that is missing or not allowed shows a warning. Only SVG files count, because only they work as icon names. Turn the whole tile off with `app_icons`.

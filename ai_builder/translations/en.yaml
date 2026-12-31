@@ -11,6 +11,9 @@ configuration:
   app_files:
     name: App - Files, Samba and terminal
     description: The phone file manager, Samba sharing, the web terminal and SSH (the old Mobile Files & Samba add-on).
+  app_icons:
+    name: App - My icons
+    description: The My icons tile, to search your saved SVG icons and copy their names. Off hides the tile. Choose which folders it reads on the Hub's own options page.
   samba_enabled:
     name: Samba file sharing
     description: Turn Samba on or off. Set ports 445 and 139 in Network to reach it from other devices.
