@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.8.0
+
+- **Search my icons** on the Hub home page, under the big section icons. Type part of a name and it filters your saved icons (the SVG maker's folder, wherever you set it in Photo Hub). Each icon has **Copy link** and **Full link** buttons.
+- Copy link gives a `/local/icons/<name>` link that works in dashboards, cards and notifications. Home Assistant only serves its `www` folder, so the first copy also puts a copy of the icon in `www/icons` (the same icon is never copied twice; a different icon with the same name gets `-2`). Icons already inside `www` are linked where they are.
+- Full link is the same thing with your Home Assistant address in front, for places outside Home Assistant. It needs an internal or external URL set in Home Assistant.
+
 ## 4.7.0
 
 - **Data sources for Alerts.** New **Data sources** button on the Alerts page. Make a source once, then tick it inside any alert and the AI gets that information every time the alert goes off. Kinds: a device or sensor (state plus any extra details), a template, upcoming calendar events, a weather forecast, a to-do or shopping list, and a web page or JSON feed.

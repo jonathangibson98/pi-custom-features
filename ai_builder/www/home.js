@@ -117,6 +117,74 @@ function render() {
     b.append(ic, nm, ct); b.onclick = () => openSec(sec); g.append(b);
   });
   root.append(g);
+  iconSearch(root);
+}
+
+/* ---------------- search my icons, with a copy-link button ---------------- */
+let ICONS = null, ICONQ = "", ICONN = 24;
+async function copyLater(getText) {
+  const p = getText();
+  try {   // Safari only allows copying inside the tap, so hand it a promise instead of waiting for the text first
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      await navigator.clipboard.write([new ClipboardItem({"text/plain": p.then(t => new Blob([t], {type: "text/plain"}))})]);
+      return await p;
+    }
+  } catch (e) {}
+  const t = await p;
+  try { await navigator.clipboard.writeText(t); return t; } catch (e) {}
+  try {
+    const ta = document.createElement("textarea"); ta.value = t; ta.style.cssText = "position:fixed;opacity:0"; document.body.append(ta); ta.select();
+    const ok = document.execCommand("copy"); ta.remove(); if (ok) return t;
+  } catch (e) {}
+  throw {text: t};
+}
+function iconSearch(root) {
+  const h = document.createElement("div"); h.className = "sec"; h.textContent = "Search my icons";
+  const inp = document.createElement("input"); inp.type = "search"; inp.className = "isrch"; inp.placeholder = "Search your saved icons by name"; inp.value = ICONQ;
+  inp.autocapitalize = "off"; inp.autocorrect = "off"; inp.spellcheck = false;
+  const note = document.createElement("div"); note.className = "icnote";
+  const grid = document.createElement("div"); grid.className = "icgrid";
+  const more = document.createElement("button"); more.type = "button"; more.className = "icmore"; more.hidden = true;
+  const publish = async f => {
+    const r = await api("api/home/lib/publish", {src: "icons", file: f});
+    if (!r.ok) throw new Error(r.error || "Could not make a link for that icon.");
+    return r;
+  };
+  const flash = (b, txt, ok) => { const old = b.dataset.t || b.textContent; b.dataset.t = old; b.textContent = txt; b.classList.toggle("done", !!ok); setTimeout(() => { b.textContent = old; b.classList.remove("done"); }, 1600); };
+  const doCopy = async (b, f, full) => {
+    note.replaceChildren(); b.disabled = true;
+    try {
+      let info = null;
+      const text = await copyLater(async () => { info = await publish(f); const t = full ? info.full : info.link; if (!t) throw new Error("Couldn't find Home Assistant's own address (set one under Settings, System, Network), so there's no full link. Use Copy link instead."); return t; });
+      flash(b, "Copied ✓", true); note.textContent = "Copied " + text + (info && info.restart ? "  (Home Assistant has to be restarted once before /local links work, because it had no www folder.)" : "");
+    } catch (e) {
+      if (e && e.text) { const i = document.createElement("input"); i.readOnly = true; i.value = e.text; note.textContent = "Couldn't copy by itself. Tap the link below, then Copy:"; note.append(i); i.focus(); i.select(); }
+      else { flash(b, "Failed"); note.textContent = (e && e.message) || "Could not copy."; }
+    }
+    b.disabled = false;
+  };
+  const draw = () => {
+    grid.replaceChildren(); ICONQ = inp.value;
+    if (ICONS === null) { note.textContent = "Loading your icons…"; more.hidden = true; return; }
+    const q = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = ICONS.filter(f => q.every(w => f.toLowerCase().includes(w)));
+    note.textContent = !ICONS.length ? "No saved icons yet. Make some in the SVG maker (Photo Hub) and they show up here." : hits.length ? hits.length + (hits.length === 1 ? " icon" : " icons") + (q.length ? " match" : "") : "Nothing matches that.";
+    hits.slice(0, ICONN).forEach(f => {
+      const c = document.createElement("div"); c.className = "icc";
+      const pic = document.createElement("div"); pic.className = "pic"; const im = document.createElement("img"); im.loading = "lazy"; im.alt = "";
+      im.src = "api/home/lib/icons/" + f.split("/").map(encodeURIComponent).join("/"); pic.append(im);
+      const fn = document.createElement("div"); fn.className = "fn"; fn.textContent = f.replace(/\.[^.]+$/, "");
+      const cp = document.createElement("div"); cp.className = "cp";
+      const b1 = document.createElement("button"); b1.type = "button"; b1.textContent = "Copy link"; b1.onclick = () => doCopy(b1, f, false);
+      const b2 = document.createElement("button"); b2.type = "button"; b2.textContent = "Full link"; b2.title = "Includes your Home Assistant address, for places outside Home Assistant"; b2.onclick = () => doCopy(b2, f, true);
+      cp.append(b1, b2); c.append(pic, fn, cp); grid.append(c);
+    });
+    more.hidden = hits.length <= ICONN; more.textContent = "Show more (" + (hits.length - ICONN) + " left)";
+  };
+  more.onclick = () => { ICONN += 24; draw(); };
+  inp.oninput = () => { ICONN = 24; draw(); };
+  root.append(h, inp, note, grid, more); draw();
+  if (ICONS === null) api("api/home/lib?src=icons").then(r => { ICONS = (r && r.files) || []; if (inp.isConnected) draw(); });
 }
 function openEdit(t) {
   const d = $("dlg"), c = t || {name: "", url: "", img: "", newtab: true, section: "links", id: "", emoji: "🔗", color: "#6c8cff"};
