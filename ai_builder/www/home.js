@@ -104,8 +104,18 @@ function render() {
     const ct = document.createElement("div"); ct.className = "sct"; ct.textContent = sec === "icons" ? "Search & copy" : n + (n === 1 ? " page" : " pages");
     b.append(ic, nm, ct); b.onclick = () => openSec(sec); g.append(b);
   });
+  if (showLinks) {   // my own links are full-size tiles in the same grid, just like the sections
+    ordered("links", tiles.filter(t => t.section === "links")).filter(t => showHidden || !T.hidden.includes(t.id)).forEach(t => {
+      const a = document.createElement("a"); a.className = "sbig"; a.href = t.url;
+      if (/^https?:/i.test(t.url)) { if (t.newtab !== false) { a.target = "_blank"; a.rel = "noopener"; } } else if (t.url.startsWith("/")) a.target = "_top";
+      const ic = document.createElement("div"); ic.className = "sico"; ic.style.background = t.color;
+      if (t.img) { ic.classList.add("pic"); const im = document.createElement("img"); im.src = imgSrc(t.img); im.alt = ""; im.onerror = () => { ic.classList.remove("pic"); ic.textContent = t.emoji; }; ic.append(im); } else ic.textContent = t.emoji;
+      const nm = document.createElement("div"); nm.className = "snm"; nm.textContent = t.name;
+      const ct = document.createElement("div"); ct.className = "sct"; ct.textContent = "Link";
+      a.append(ic, nm, ct); g.append(a);
+    });
+  }
   root.append(g);
-  if (showLinks) full("links", "My links");
 }
 
 /* ---------------- search my icons, with a copy-link button ---------------- */

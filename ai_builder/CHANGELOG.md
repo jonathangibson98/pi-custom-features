@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.10.2
+
+- **Your own links are now full-size tiles** on the home page, the same size and look as the big section tiles, in the same grid (no *My links* heading, no small strip).
+
 ## 4.10.1
 
 - **Your own links now sit right on the home page** under the big section tiles, instead of inside a *My links* folder tile. Add and edit them the same way (⚙ settings bar). A person with *My links* unticked on the People page doesn't see them.
