@@ -2,9 +2,8 @@
 
 ## 4.8.0
 
-- **Search my icons** on the Hub home page, under the big section icons. Type part of a name and it filters your saved icons (the SVG maker's folder, wherever you set it in Photo Hub). Each icon has **Copy link** and **Full link** buttons.
-- Copy link gives a `/local/icons/<name>` link that works in dashboards, cards and notifications. Home Assistant only serves its `www` folder, so the first copy also puts a copy of the icon in `www/icons` (the same icon is never copied twice; a different icon with the same name gets `-2`). Icons already inside `www` are linked where they are.
-- Full link is the same thing with your Home Assistant address in front, for places outside Home Assistant. It needs an internal or external URL set in Home Assistant.
+- **Search my icons** on the Hub home page, under the big section icons. Type part of a name and it filters your saved SVG icons (the SVG maker's folder, wherever you set it in Photo Hub). Each one has a **Copy** button that copies the icon name ready to paste into any icon box, like `local:garage-door`.
+- The part before the colon is the Custom Icons collection name. It starts as `local`; change it in the box under the icons if yours is different. It is remembered on that device.
 
 ## 4.7.0
 

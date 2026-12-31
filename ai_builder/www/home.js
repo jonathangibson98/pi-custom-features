@@ -142,26 +142,18 @@ function iconSearch(root) {
   const h = document.createElement("div"); h.className = "sec"; h.textContent = "Search my icons";
   const inp = document.createElement("input"); inp.type = "search"; inp.className = "isrch"; inp.placeholder = "Search your saved icons by name"; inp.value = ICONQ;
   inp.autocapitalize = "off"; inp.autocorrect = "off"; inp.spellcheck = false;
+  const pre = document.createElement("input"); pre.type = "text"; pre.className = "isrch ipre"; pre.autocapitalize = "off"; pre.autocorrect = "off"; pre.spellcheck = false;
+  try { pre.value = localStorage.getItem("hubiconprefix") || "local"; } catch (e) { pre.value = "local"; }
+  const pl = document.createElement("div"); pl.className = "icnote"; pl.textContent = "Icon prefix (the collection name in Custom Icons, usually local):";
   const note = document.createElement("div"); note.className = "icnote";
   const grid = document.createElement("div"); grid.className = "icgrid";
   const more = document.createElement("button"); more.type = "button"; more.className = "icmore"; more.hidden = true;
-  const publish = async f => {
-    const r = await api("api/home/lib/publish", {src: "icons", file: f});
-    if (!r.ok) throw new Error(r.error || "Could not make a link for that icon.");
-    return r;
-  };
+  const prefix = () => (pre.value.trim().replace(/:+$/, "") || "local");
   const flash = (b, txt, ok) => { const old = b.dataset.t || b.textContent; b.dataset.t = old; b.textContent = txt; b.classList.toggle("done", !!ok); setTimeout(() => { b.textContent = old; b.classList.remove("done"); }, 1600); };
-  const doCopy = async (b, f, full) => {
-    note.replaceChildren(); b.disabled = true;
-    try {
-      let info = null;
-      const text = await copyLater(async () => { info = await publish(f); const t = full ? info.full : info.link; if (!t) throw new Error("Couldn't find Home Assistant's own address (set one under Settings, System, Network), so there's no full link. Use Copy link instead."); return t; });
-      flash(b, "Copied ✓", true); note.textContent = "Copied " + text + (info && info.restart ? "  (Home Assistant has to be restarted once before /local links work, because it had no www folder.)" : "");
-    } catch (e) {
-      if (e && e.text) { const i = document.createElement("input"); i.readOnly = true; i.value = e.text; note.textContent = "Couldn't copy by itself. Tap the link below, then Copy:"; note.append(i); i.focus(); i.select(); }
-      else { flash(b, "Failed"); note.textContent = (e && e.message) || "Could not copy."; }
-    }
-    b.disabled = false;
+  const doCopy = async (b, text) => {
+    note.replaceChildren();
+    try { await copyLater(async () => text); flash(b, "Copied ✓", true); note.textContent = "Copied " + text; }
+    catch (e) { const i = document.createElement("input"); i.readOnly = true; i.value = text; note.textContent = "Couldn't copy by itself. Tap the text below, then Copy:"; note.append(i); i.focus(); i.select(); }
   };
   const draw = () => {
     grid.replaceChildren(); ICONQ = inp.value;
@@ -170,21 +162,22 @@ function iconSearch(root) {
     const hits = ICONS.filter(f => q.every(w => f.toLowerCase().includes(w)));
     note.textContent = !ICONS.length ? "No saved icons yet. Make some in the SVG maker (Photo Hub) and they show up here." : hits.length ? hits.length + (hits.length === 1 ? " icon" : " icons") + (q.length ? " match" : "") : "Nothing matches that.";
     hits.slice(0, ICONN).forEach(f => {
+      const name = f.split("/").pop().replace(/\.[^.]+$/, "");
       const c = document.createElement("div"); c.className = "icc";
       const pic = document.createElement("div"); pic.className = "pic"; const im = document.createElement("img"); im.loading = "lazy"; im.alt = "";
       im.src = "api/home/lib/icons/" + f.split("/").map(encodeURIComponent).join("/"); pic.append(im);
-      const fn = document.createElement("div"); fn.className = "fn"; fn.textContent = f.replace(/\.[^.]+$/, "");
+      const fn = document.createElement("div"); fn.className = "fn"; fn.textContent = prefix() + ":" + name;
       const cp = document.createElement("div"); cp.className = "cp";
-      const b1 = document.createElement("button"); b1.type = "button"; b1.textContent = "Copy link"; b1.onclick = () => doCopy(b1, f, false);
-      const b2 = document.createElement("button"); b2.type = "button"; b2.textContent = "Full link"; b2.title = "Includes your Home Assistant address, for places outside Home Assistant"; b2.onclick = () => doCopy(b2, f, true);
-      cp.append(b1, b2); c.append(pic, fn, cp); grid.append(c);
+      const b1 = document.createElement("button"); b1.type = "button"; b1.textContent = "Copy"; b1.onclick = () => doCopy(b1, prefix() + ":" + name);
+      cp.append(b1); c.append(pic, fn, cp); grid.append(c);
     });
     more.hidden = hits.length <= ICONN; more.textContent = "Show more (" + (hits.length - ICONN) + " left)";
   };
   more.onclick = () => { ICONN += 24; draw(); };
   inp.oninput = () => { ICONN = 24; draw(); };
-  root.append(h, inp, note, grid, more); draw();
-  if (ICONS === null) api("api/home/lib?src=icons").then(r => { ICONS = (r && r.files) || []; if (inp.isConnected) draw(); });
+  pre.oninput = () => { try { localStorage.setItem("hubiconprefix", prefix()); } catch (e) {} draw(); };
+  root.append(h, inp, note, grid, more, pl, pre); draw();
+  if (ICONS === null) api("api/home/lib?src=icons&only=svg").then(r => { ICONS = (r && r.files) || []; if (inp.isConnected) draw(); });
 }
 function openEdit(t) {
   const d = $("dlg"), c = t || {name: "", url: "", img: "", newtab: true, section: "links", id: "", emoji: "🔗", color: "#6c8cff"};
