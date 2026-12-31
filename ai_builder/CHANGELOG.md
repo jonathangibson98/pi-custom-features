@@ -2,6 +2,7 @@
 
 ## 4.10.1
 
+- **Your own links now sit right on the home page** under the big section tiles, instead of inside a *My links* folder tile. Add and edit them the same way (⚙ settings bar). A person with *My links* unticked on the People page doesn't see them.
 - **Fixed saving the on/off switches (and Log level) on the Hub options page.** It failed with "Missing option 'ssh_authorized_keys'" because Home Assistant wants every list option sent along, even empty ones, and the Hub left them out.
 
 ## 4.10.0

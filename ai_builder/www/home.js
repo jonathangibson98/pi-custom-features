@@ -86,14 +86,15 @@ function render() {
     });
     root.append(bar, row); secs.forEach(([sec, label]) => full(sec, label)); return;
   }
-  const cur = secs.find(([sec]) => sec === CURSEC);
+  const showLinks = secs.some(([sec]) => sec === "links");   // my own links sit right on the main page, not behind a folder tile
+  const cur = secs.find(([sec]) => sec === CURSEC && sec !== "links");
   if (cur) {
     const back = document.createElement("a"); back.href = "#"; back.className = "sback"; back.textContent = "← All sections";
     back.onclick = e => { e.preventDefault(); openSec(""); };
     root.append(back); if (cur[0] === "icons") iconSearch(root); else full(cur[0], cur[1]); return;
   }
   const g = document.createElement("div"); g.className = "secgrid";
-  secs.forEach(([sec, label]) => {
+  secs.filter(([sec]) => sec !== "links").forEach(([sec, label]) => {
     const n = sec === "icons" ? 1 : visible(sec).shown.length; if (!n) return;
     const b = document.createElement("button"); b.type = "button"; b.className = "sbig";
     const ic = document.createElement("div"); ic.className = "sico"; ic.style.background = SECMETA[sec][1];
@@ -104,6 +105,7 @@ function render() {
     b.append(ic, nm, ct); b.onclick = () => openSec(sec); g.append(b);
   });
   root.append(g);
+  if (showLinks) full("links", "My links");
 }
 
 /* ---------------- search my icons, with a copy-link button ---------------- */
