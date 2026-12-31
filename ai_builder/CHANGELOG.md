@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.10.1
+
+- **Fixed saving the on/off switches (and Log level) on the Hub options page.** It failed with "Missing option 'ssh_authorized_keys'" because Home Assistant wants every list option sent along, even empty ones, and the Hub left them out.
+
 ## 4.10.0
 
 - **People page** (new *People* link in the home page's ⚙ settings bar). For each person who uses Home Assistant you choose which sections and tiles they see on the Hub home page, and which dashboard Home Assistant opens for them.
