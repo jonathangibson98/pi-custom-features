@@ -735,3 +735,5 @@ AI Builder → **Voice & facts → Alerts**. An alert sends a short AI-written n
 Each alert is written to Home Assistant as its own automation named `alert_<name>`. Edit it on this page, not in Home Assistant, or the next Save overwrites your changes. Deleting an alert here removes the automation (a copy is kept in the add-on's backups folder).
 
 **Move one over from an automation** reads an automation that has an AI Task and a notification (one branch per trigger id works too) and makes one alert per branch. Afterwards you can turn the old automation off. A copy of it is saved first.
+
+**AI help.** Type what you want in "Describe what you want" at the top of the Alerts page and press *Build it with AI*. The AI (your AI Task from AI settings) chooses the trigger, the limits, where it goes and the wording, using only entities that exist in your Home Assistant. Anything it can't find is left empty and listed under "Still to do". Inside the editor, *Ask the AI to change this* edits the alert you have open. Nothing is saved until you press Save.

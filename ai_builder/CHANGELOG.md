@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.6.0
+
+- **AI-assisted Alerts.** At the top of the Alerts page, describe what you want in plain words ("tell me if the garage door has been open for more than 10 minutes at night") and the AI fills in the trigger, the limits, who gets it and the wording. You check it, change anything, then press Save. Nothing is saved or sent until you do.
+- **Ask the AI to change an alert** from inside the editor ("only on weekdays", "make it funnier", "also say it in the kitchen"). It works on new drafts and on saved alerts.
+- The AI only picks entities that exist in your Home Assistant. If it can't find the right one it leaves it empty and lists what you still have to pick.
+
 ## 4.5.0
 
 - **Alerts work for anything, not just "someone is driving".**

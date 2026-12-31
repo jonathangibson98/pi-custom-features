@@ -72,9 +72,9 @@ def clean_state(v, n):
 
 
 class Alerts:
-    def __init__(self, data_dir, ha, settings, backup_auto, add_history):
+    def __init__(self, data_dir, ha, settings, backup_auto, add_history, ai_json=None):
         self.file = Path(data_dir) / "alerts.json"
-        self.ha, self.settings, self.backup_auto, self.add_history = ha, settings, backup_auto, add_history
+        self.ha, self.settings, self.backup_auto, self.add_history, self.ai_json = ha, settings, backup_auto, add_history, ai_json
 
     # ------------------------------------------------------------ storage
     def lib(self):
@@ -499,6 +499,148 @@ class Alerts:
                 notes.append("%s has no phone to send to. Pick one." % d["name"])
         return drafts, notes
 
+    @staticmethod
+    def names(states):
+        return {s["entity_id"]: (s.get("attributes") or {}).get("friendly_name") or s["entity_id"] for s in states}
+
+    @staticmethod
+    def targets_for(states, notify, names):
+        t = [{"id": n, "name": n.replace("notify.", "").replace("_", " ")} for n in sorted(notify) if n.startswith("notify.mobile_app_")]
+        t += [{"id": s["entity_id"], "name": names[s["entity_id"]] + " (notify)"} for s in states if s["entity_id"].startswith("notify.") and s["entity_id"] not in notify]
+        t += [{"id": n, "name": n.replace("notify.", "").replace("_", " ") + " (service)"} for n in sorted(notify) if not n.startswith("notify.mobile_app_")]
+        return t
+
+    # ------------------------------------------------------------ AI help building an alert
+    def catalog(self, states, text):
+        """The entities the AI may choose from: every person, zone, calendar and speaker, plus the ones that match the request."""
+        names = self.names(states)
+        words = set(re.findall(r"[a-z0-9]{3,}", text.lower()))
+        keep, scored, rest = [], [], []
+        for s in states:
+            e = s["entity_id"]
+            d = e.split(".")[0]
+            if d not in PICK_DOMAINS:
+                continue
+            line = "%s | %s | %s" % (e, names[e], str(s.get("state"))[:30])
+            if d in ("person", "zone", "calendar", "media_player", "sun"):
+                keep.append(line)
+                continue
+            score = len(words & set(re.findall(r"[a-z0-9]{3,}", (e + " " + names[e]).lower())))
+            (scored if score else rest).append((score, line))
+        scored.sort(key=lambda x: -x[0])
+        extra = [l for _, l in scored[:70]] + [l for _, l in rest[:15]]
+        return keep[:80] + extra
+
+    async def assist(self, app, req, feedback, current):
+        st = self.settings()
+        ai = st.get("ai_task_entity") or ""
+        if not (self.ai_json and ai.startswith("ai_task.")):
+            return {"ok": False, "error": "Pick an AI Task in the AI settings first."}
+        states = await self.states(app)
+        _cfg, notify = await self.ha_info(app)
+        names = self.names(states)
+        targets = self.targets_for(states, notify, names)
+        ids = set(names)
+        text = " ".join([req, feedback])
+        cat = self.catalog(states, text)
+        pers = [p["name"] for p in st.get("personalities") or [] if p["name"] != "Default"]
+        prompt = (
+            "You build Home Assistant phone alerts. An alert = when something happens (triggers), only if some limits hold (conditions), "
+            "a short message is made (written by an AI each time, or exact text) and sent to phones, speakers or the Home Assistant notifications.\n\n"
+            "TRIGGER types (use exactly these keys; times are HH:MM 24h; offsets are minutes, negative = before; \"for\" is seconds):\n"
+            '{"type":"event","event_type":"name"}\n{"type":"zone","entity":"person.x","zone":"zone.home","dir":"leave" or "enter"}\n'
+            '{"type":"state","entity":"id","to":"on","for":0}  (to = the state it becomes; empty = any change)\n'
+            '{"type":"numeric","entity":"sensor.x","above":number or "","below":number or "","for":0}\n{"type":"time","at":"07:30"}\n'
+            '{"type":"sun","event":"sunset" or "sunrise","offset":-30}\n{"type":"calendar","entity":"calendar.x","event":"start" or "end","offset":-30}\n'
+            '{"type":"template","template":"{{ jinja that is true }}","for":0}\n\n'
+            'CONDITIONS (all must hold): {"type":"window","after":"22:00","before":"06:00"} | {"type":"days","days":["mon","tue","wed","thu","fri","sat","sun"]} | '
+            '{"type":"state","entity":"id","is":"home","not":false}\n\n'
+            "Use ONLY entity ids from the lists below. If you can't find the right one, leave that field as an empty string and add a short sentence to \"needs\" "
+            "(for example: \"Pick the garage door sensor\"). Never invent an id.\n"
+            "The message writer is ALWAYS told what just happened (which sensor changed to what, who left which zone), so \"prompt\" only has to say how to write it "
+            "(tone, length, what to mention). Write \"prompt\" as instructions to the writer, 1 to 4 sentences. With mode \"text\", \"prompt\" is the exact message instead "
+            "(it may use {{ what_happened }} and {{ states('entity') }}). Use mode \"ai\" unless the user asks for an exact or fixed message.\n"
+            "Reasonable defaults: sensors that flicker need \"for\" (door left open = 300 seconds); repeating things need \"cooldown\" minutes; "
+            "\"max\" 256 for a phone; \"house\" true only if household context helps; \"priority\" \"time-sensitive\" only for things that matter right away.\n"
+            "Where it goes: \"targets\" are notify ids from the phone list (pick the user's phone if they say me or my phone and there is one obvious phone; "
+            "otherwise leave empty and add to needs), \"speakers\" are media_player ids (only if they ask to say it out loud), \"persistent\" true only if they ask for it in Home Assistant.\n\n"
+            "PHONES / NOTIFY TARGETS (id | name):\n" + "\n".join("%s | %s" % (t["id"], t["name"]) for t in targets[:30]) +
+            "\n\nENTITIES (id | name | current state):\n" + "\n".join(cat) +
+            "\n\nSTYLES available (optional \"personality\"): " + (", ".join(pers) or "none") + "\n\n"
+            + ("CURRENT ALERT (change it as asked, keep everything else): " + json.dumps(current)[:6000] + "\nCHANGE REQUESTED: " + feedback if current else "WHAT THE USER WANTS: " + req) +
+            "\n\nReply with ONLY JSON, no code fences: {\"name\":\"short name\",\"title\":\"notification title\",\"mode\":\"ai\",\"triggers\":[...],\"conditions\":[...],"
+            "\"prompt\":\"...\",\"personality\":\"\",\"house\":false,\"live\":[{\"kind\":\"entity\",\"label\":\"...\",\"entity\":\"id\"}],"
+            "\"targets\":[],\"speakers\":[],\"persistent\":false,\"priority\":\"normal\",\"max\":256,\"fallback\":\"\",\"cooldown\":0,"
+            "\"notes\":\"one or two plain sentences on what you built\",\"needs\":[\"things the user still has to pick\"]}")
+        j, err = await self.ai_json(app, ai, "Alert builder", prompt)
+        if err:
+            return {"ok": False, "error": err}
+        return {"ok": True, "draft": self.tidy(j, ids, {t["id"] for t in targets}, {x for x in ids if x.startswith("media_player.")}, set(pers), bool(st.get("combined_info_entity") or st.get("household_context")))}
+
+    @staticmethod
+    def tidy(j, ids, tids, sids, pers, house_ok):
+        """What the AI suggested, made safe for the form. Anything it got wrong becomes empty and goes in 'needs'."""
+        needs = [str(x)[:160] for x in (j.get("needs") or []) if isinstance(x, str)][:8]
+        def ent(v, dom=None):
+            v = str(v or "").strip()
+            if v in ids and (not dom or v.startswith(dom)):
+                return v
+            if v:
+                needs.append("%s is not an entity in your Home Assistant. Pick the right one." % v[:60])
+            return ""
+        def f(v):
+            try:
+                return float(v) if str(v).strip() != "" else ""
+            except (TypeError, ValueError):
+                return ""
+        trig = []
+        for t in (j.get("triggers") or [])[:12]:
+            if not isinstance(t, dict):
+                continue
+            k = t.get("type")
+            if k == "event":
+                trig.append({"type": "event", "event_type": str(t.get("event_type") or "")[:80]})
+            elif k == "zone":
+                trig.append({"type": "zone", "entity": ent(t.get("entity")), "zone": ent(t.get("zone"), "zone.") or "zone.home", "dir": "enter" if t.get("dir") == "enter" else "leave"})
+            elif k == "state":
+                trig.append({"type": "state", "entity": ent(t.get("entity")), "to": str(t.get("to") if t.get("to") is not None else "")[:80], "for": num(t.get("for"), 0, 86400)})
+            elif k == "numeric":
+                trig.append({"type": "numeric", "entity": ent(t.get("entity")), "above": f(t.get("above")), "below": f(t.get("below")), "for": num(t.get("for"), 0, 86400)})
+            elif k == "time":
+                trig.append({"type": "time", "at": str(t.get("at") or "07:00")[:5]})
+            elif k == "sun":
+                trig.append({"type": "sun", "event": "sunrise" if t.get("event") == "sunrise" else "sunset", "offset": num(t.get("offset"), -720, 720)})
+            elif k == "calendar":
+                trig.append({"type": "calendar", "entity": ent(t.get("entity"), "calendar."), "event": "end" if t.get("event") == "end" else "start", "offset": num(t.get("offset"), -1440, 1440)})
+            elif k == "template":
+                trig.append({"type": "template", "template": str(t.get("template") or "")[:600], "for": num(t.get("for"), 0, 86400)})
+        if not trig:
+            trig = [{"type": "event", "event_type": ""}]
+            needs.append("Pick what starts this alert.")
+        conds = []
+        for c in (j.get("conditions") or [])[:8]:
+            if not isinstance(c, dict):
+                continue
+            if c.get("type") == "window":
+                conds.append({"type": "window", "after": str(c.get("after") or "")[:5], "before": str(c.get("before") or "")[:5]})
+            elif c.get("type") == "days":
+                conds.append({"type": "days", "days": [d for d in (c.get("days") or []) if d in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")]})
+            elif c.get("type") == "state":
+                conds.append({"type": "state", "entity": ent(c.get("entity")), "is": str(c.get("is") or "")[:80], "not": "true" if c.get("not") in (True, "true") else ""})
+        live = [{"kind": "distance" if x.get("kind") == "distance" else "entity", "label": str(x.get("label") or "")[:40], "entity": ent(x.get("entity")), "entity2": ent(x.get("entity2"))}
+                for x in (j.get("live") or [])[:6] if isinstance(x, dict)]
+        targets = [x for x in (j.get("targets") or []) if x in tids][:12]
+        speakers = [x for x in (j.get("speakers") or []) if x in sids][:12]
+        if not (targets or speakers or j.get("persistent")):
+            needs.append("Pick where it goes (a phone, a speaker, or the Home Assistant notifications).")
+        mode = "text" if j.get("mode") == "text" else "ai"
+        return {"name": str(j.get("name") or "New alert")[:80], "enabled": True, "title": str(j.get("title") or "")[:100], "mode": mode, "triggers": trig,
+                "conditions": conds, "prompt": str(j.get("prompt") or "")[:4000], "personality": j.get("personality") if j.get("personality") in pers else "",
+                "house": bool(j.get("house")) and house_ok, "live": live, "targets": targets, "speakers": speakers, "persistent": bool(j.get("persistent")),
+                "priority": "time-sensitive" if j.get("priority") == "time-sensitive" else "normal", "max": num(j.get("max") or 256, 40, 1900),
+                "fallback": str(j.get("fallback") or "")[:300], "cooldown": num(j.get("cooldown"), 0, 1440),
+                "notes": str(j.get("notes") or "")[:500], "needs": list(dict.fromkeys(needs))[:8]}
+
     # ------------------------------------------------------------ routes
     @staticmethod
     async def body(request):
@@ -522,17 +664,22 @@ class Alerts:
         states = await self.states(app)
         _cfg, notify = await self.ha_info(app)
         st = self.settings()
-        names = {s["entity_id"]: (s.get("attributes") or {}).get("friendly_name") or s["entity_id"] for s in states}
-        targets = [{"id": n, "name": n.replace("notify.", "").replace("_", " ")} for n in sorted(notify) if n.startswith("notify.mobile_app_")]
-        targets += [{"id": s["entity_id"], "name": names[s["entity_id"]] + " (notify)"} for s in states
-                    if s["entity_id"].startswith("notify.") and s["entity_id"] not in notify]
-        targets += [{"id": n, "name": n.replace("notify.", "").replace("_", " ") + " (service)"} for n in sorted(notify) if not n.startswith("notify.mobile_app_")]
+        names = self.names(states)
+        targets = self.targets_for(states, notify, names)
         return web.json_response({
             "ok": True, "targets": targets, "tts": str(st.get("tts_entity") or "").startswith("tts."),
             "speakers": [{"id": s["entity_id"], "name": names[s["entity_id"]]} for s in states if s["entity_id"].startswith("media_player.")],
             "personalities": [p["name"] for p in st.get("personalities") or []],
             "ai_task": st.get("ai_task_entity") or "", "house": bool(st.get("combined_info_entity") or st.get("household_context")),
             "entities": sorted({"%s|%s" % (s["entity_id"], names[s["entity_id"]]) for s in states if s["entity_id"].split(".")[0] in PICK_DOMAINS})})
+
+    async def r_assist(self, request):
+        b = await self.body(request)
+        cur = b.get("current") if isinstance(b.get("current"), dict) else None
+        req, fb = str(b.get("request") or "").strip()[:2000], str(b.get("feedback") or "").strip()[:1000]
+        if not (req or (cur and fb)):
+            return web.json_response({"ok": False, "error": "Say what you want the alert to do first."})
+        return web.json_response(await self.assist(request.app, req, fb, cur))
 
     async def r_save(self, request):
         app = request.app
@@ -630,7 +777,7 @@ class Alerts:
         return web.json_response({"ok": True, "entity": ent["entity_id"]})
 
     def routes(self):
-        return [web.get("/api/alerts", self.r_list), web.get("/api/alerts/meta", self.r_meta), web.post("/api/alerts/save", self.r_save),
+        return [web.get("/api/alerts", self.r_list), web.get("/api/alerts/meta", self.r_meta), web.post("/api/alerts/save", self.r_save), web.post("/api/alerts/assist", self.r_assist),
                 web.post("/api/alerts/delete", self.r_delete), web.post("/api/alerts/toggle", self.r_toggle),
                 web.post("/api/alerts/run", self.r_run), web.get("/api/alerts/automations", self.r_autos),
                 web.post("/api/alerts/import", self.r_import), web.post("/api/alerts/retire", self.r_retire)]
