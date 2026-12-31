@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.8.1
+
+- **My icons is now its own big tile** on the Hub home page (it was missing from 4.8.0, which showed the icon search under the tiles by mistake). Tap the tile to open the search and copy icon names.
+
 ## 4.8.0
 
 - **Search my icons** on the Hub home page, under the big section icons. Type part of a name and it filters your saved SVG icons (the SVG maker's folder, wherever you set it in Photo Hub). Each one has a **Copy** button that copies the icon name ready to paste into any icon box, like `local:garage-door`.

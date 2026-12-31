@@ -1,6 +1,6 @@
 /* Home Assistant Hub home page: tiles that open each part, with pictures you can change and links you can add. */
-const SECTIONS = [["ai", "AI Builder"], ["health", "Health & manager"], ["location", "Location"], ["files", "Files & Samba"], ["links", "My links"]];
-const SECMETA = {ai: ["🛠", "#5b6cff"], health: ["❤️", "#ff4d6d"], location: ["📍", "#ef476f"], files: ["📂", "#4cc9f0"], links: ["🔗", "#6c8cff"]};
+const SECTIONS = [["ai", "AI Builder"], ["health", "Health & manager"], ["location", "Location"], ["files", "Files & Samba"], ["icons", "My icons"], ["links", "My links"]];
+const SECMETA = {ai: ["🛠", "#5b6cff"], health: ["❤️", "#ff4d6d"], location: ["📍", "#ef476f"], files: ["📂", "#4cc9f0"], icons: ["🎨", "#a855f7"], links: ["🔗", "#6c8cff"]};
 let CURSEC = "";
 try { const q = new URLSearchParams(location.search); CURSEC = (location.hash.match(/^#s=(\w+)/) || [])[1] || (q.get("r") ? sessionStorage.getItem("hubsec") || "" : ""); } catch (e) {}
 function openSec(s) { CURSEC = s; try { if (s) sessionStorage.setItem("hubsec", s); else sessionStorage.removeItem("hubsec"); } catch (e) {} history.replaceState(null, "", location.pathname + (s ? "#s=" + s : "")); render(); window.scrollTo(0, 0); }
@@ -103,21 +103,20 @@ function render() {
   if (cur) {
     const back = document.createElement("a"); back.href = "#"; back.className = "sback"; back.textContent = "← All sections";
     back.onclick = e => { e.preventDefault(); openSec(""); };
-    root.append(back); full(cur[0], cur[1]); return;
+    root.append(back); if (cur[0] === "icons") iconSearch(root); else full(cur[0], cur[1]); return;
   }
   const g = document.createElement("div"); g.className = "secgrid";
   secs.forEach(([sec, label]) => {
-    const n = visible(sec).shown.length; if (!n) return;
+    const n = sec === "icons" ? 1 : visible(sec).shown.length; if (!n) return;
     const b = document.createElement("button"); b.type = "button"; b.className = "sbig";
     const ic = document.createElement("div"); ic.className = "sico"; ic.style.background = SECMETA[sec][1];
     const pic = (T.secimg || {})[sec];
     if (pic) { ic.classList.add("pic"); const im = document.createElement("img"); im.src = pic; im.alt = ""; im.onerror = () => { ic.classList.remove("pic"); ic.textContent = SECMETA[sec][0]; }; ic.append(im); } else ic.textContent = SECMETA[sec][0];
     const nm = document.createElement("div"); nm.className = "snm"; nm.textContent = label;
-    const ct = document.createElement("div"); ct.className = "sct"; ct.textContent = n + (n === 1 ? " page" : " pages");
+    const ct = document.createElement("div"); ct.className = "sct"; ct.textContent = sec === "icons" ? "Search & copy" : n + (n === 1 ? " page" : " pages");
     b.append(ic, nm, ct); b.onclick = () => openSec(sec); g.append(b);
   });
   root.append(g);
-  iconSearch(root);
 }
 
 /* ---------------- search my icons, with a copy-link button ---------------- */
