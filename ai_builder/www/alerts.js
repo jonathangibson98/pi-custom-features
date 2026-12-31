@@ -37,7 +37,16 @@ function showList() {
   app.replaceChildren(
     el("div", {class: "head"}, el("div", {}, el("h1", {}, "Alerts"),
       el("p", {class: "sub"}, "When something happens, the AI writes a short message and sends it to the phones you pick. Each alert is its own Home Assistant automation, so it keeps working even if this add-on is stopped."))),
-    el("div", {class: "row"}, el("button", {class: "btn primary", onclick: () => edit(null)}, "+ New alert"),
+    el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "✨ Describe what you want"),
+      el("textarea", {id: "aireq", style: "min-height:90px", placeholder: "e.g. Tell me if the garage door has been open for more than 10 minutes at night, and make it sound annoyed."}),
+      el("div", {class: "row", style: "margin-top:8px"}, el("button", {class: "btn primary", onclick: async ev => {
+        const req = $("#aireq").value.trim(); if (!req) { say("Say what you want first.", true); return; }
+        ev.target.disabled = true; say("The AI is building it… up to 30 seconds.");
+        const r = await api("alerts/assist", {request: req}); ev.target.disabled = false;
+        if (r.ok) edit(Object.assign({}, r.draft, {__new: true, __req: req})); else say(r.error, true);
+      }}, "Build it with AI")),
+      el("p", {class: "help"}, "The AI picks the trigger, who gets it and the wording. You check it, change anything, then press Save. Nothing is saved or sent until you do.")),
+    el("div", {class: "row"}, el("button", {class: "btn", onclick: () => edit(null)}, "+ Build one by hand"),
       el("button", {class: "btn", onclick: showImport}, "Move one over from an automation")),
     el("div", {id: "msg", class: "small"}),
     ...(LIST.length ? LIST.map(card) : [el("div", {class: "card"}, el("p", {class: "dim"}, "No alerts yet. Make one, or move over an automation that already has an AI Task and a phone notification in it."))]));
@@ -152,6 +161,19 @@ function edit(a) {
     ev.target.disabled = false;
     if (r.ok) { await load(); say(S.name + " is saved and live in Home Assistant."); } else say(r.error, true);
   };
+  const clone = () => { const c = JSON.parse(JSON.stringify(S)); ["notes", "needs", "__new", "__req", "in_ha", "entity", "on", "last"].forEach(k => delete c[k]); return c; };
+  const refineIn = el("input", {placeholder: "e.g. only on weekdays, or make it funnier, or also tell MJ"});
+  const refine = el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "✨ Ask the AI to change this"), refineIn,
+    el("div", {class: "row", style: "margin-top:8px"}, el("button", {class: "btn sm", onclick: async ev => {
+      const fb = refineIn.value.trim(); if (!fb) { say("Say what to change first.", true); return; }
+      ev.target.disabled = true; say("The AI is changing it… up to 30 seconds.");
+      const r = await api("alerts/assist", {request: S.__req || "", feedback: fb, current: clone()}); ev.target.disabled = false;
+      if (r.ok) edit(Object.assign({}, r.draft, a && a.id ? {id: a.id, enabled: a.enabled} : {__new: true, __req: S.__req || ""})); else say(r.error, true);
+    }}, "Change it")));
+  const banner = (S.notes || (S.needs || []).length) ? el("div", {class: "card " + ((S.needs || []).length ? "tone-warn" : "tone-ok")},
+    S.notes ? el("p", {}, "✨ " + S.notes) : null,
+    (S.needs || []).length ? [el("b", {}, "Still to do:"), el("ul", {}, S.needs.map(n => el("li", {}, n)))] : null,
+    el("p", {class: "small dim"}, "Check everything below, then press Save at the bottom.")) : null;
   const ideas = a ? null : el("div", {class: "card"}, el("label", {class: "f", style: "margin-top:0"}, "Start from an idea (optional)"),
     el("select", {onchange: ev => {
       const i = +ev.target.value; if (isNaN(i) || ev.target.value === "") return;
@@ -161,7 +183,7 @@ function edit(a) {
 
   app.replaceChildren(dl,
     el("div", {class: "head"}, el("h1", {}, a && !a.__new ? "Edit alert" : "New alert")),
-    a && a.__new ? null : ideas,
+    banner, a && a.__new ? null : ideas, refine,
     el("div", {class: "card"},
       el("label", {class: "f", style: "margin-top:0"}, "Name"), inp("name", S, {placeholder: "e.g. Garage left open"}),
       el("label", {class: "f"}, "When does it go off?"), trigBox,

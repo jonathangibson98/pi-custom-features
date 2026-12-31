@@ -5176,7 +5176,7 @@ DASH = dashboards.Dashboards(DATA, ws_call, ask_ai, ha, extract_json)
 CARD_SYNC = card_sync.CardSync(DASH, cards_library, lambda lib: save_json(CARDS_LIB, lib), made_index,
                                DATA / "cards_ignored.json", dashboards.PREVIEW)
 EDIT = editables.Editables(CONF, ha, ws_call, HELPER_FIELDS, safe_write, slug)
-ALERTS = alerts_mod.Alerts(DATA, ha, ann_settings, fact_backup_automation, add_history)
+ALERTS = alerts_mod.Alerts(DATA, ha, ann_settings, fact_backup_automation, add_history, ann_ai_json)
 
 
 async def on_startup(app):
