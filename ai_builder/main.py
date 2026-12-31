@@ -5606,6 +5606,7 @@ def main():
         web.get("/api/home/old", HUB.old_info),
         web.post("/api/home/import", HUB.old_import),
         web.get("/api/home/lib", HUB.lib_list),
+        web.post("/api/home/lib/publish", HUB.lib_publish),
         web.get("/api/home/apps", HUB.apps_get),
         web.get("/api/home/mf", HUB.mf_info),
         web.post("/api/home/mf/import", HUB.mf_import),

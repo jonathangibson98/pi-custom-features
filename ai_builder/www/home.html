@@ -60,6 +60,22 @@
   .sheet .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
   .prev{width:56px;height:56px}
   .chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:.9rem}
+  .isrch{width:100%;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:rgba(24,26,53,.72);color:#fff;font:inherit;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  .isrch::placeholder{color:rgba(255,255,255,.55)}
+  .icgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+  @media (min-width:620px){.icgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media (min-width:900px){.icgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .icc{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:14px;background:rgba(24,26,53,.72);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff}
+  .icc .pic{position:relative;width:100%;height:0;padding-bottom:70%;border-radius:10px;background:rgba(255,255,255,.07);overflow:hidden}
+  .icc .pic img{position:absolute;left:8%;top:8%;width:84%;height:84%;object-fit:contain}
+  .icc .fn{font-size:.78rem;font-weight:600;line-height:1.2;word-break:break-word;min-height:2.4em}
+  .icc .cp{display:flex;gap:6px}
+  .icc button{flex:1;padding:8px 4px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer}
+  .icc button:active{transform:scale(.97)}
+  .icc button.done{background:var(--ok);color:#06210f;border-color:transparent}
+  .icmore{display:block;margin:12px auto 0;padding:10px 18px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(24,26,53,.72);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+  .icnote{font-size:.82rem;margin:8px 2px;color:#fff;text-shadow:0 1px 3px #0008}
+  .icnote input{width:100%;margin-top:6px;padding:10px;border-radius:10px;border:1px solid var(--line2);background:var(--bg2);color:var(--text)}
 </style>
 <!-- ha-mobile v1.1.0: copied from .shared/ha-mobile.css, edit it there -->
 <style id="ha-mobile">
