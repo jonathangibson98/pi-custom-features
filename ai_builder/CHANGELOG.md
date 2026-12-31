@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.10.0
+
+- **People page** (new *People* link in the home page's ⚙ settings bar). For each person who uses Home Assistant you choose which sections and tiles they see on the Hub home page, and which dashboard Home Assistant opens for them.
+- The dashboard choice is **written into Browser Mod** (its per-user *default dashboard* setting), so it applies whenever that person opens Home Assistant, not only the Hub. Needs Browser Mod. The page says whether Browser Mod confirmed the change.
+- The Hub knows who is looking from the login Home Assistant passes to the add-on. Anyone who opens the Hub appears on the People page. This tidies the page for each person; it is not a security lock.
+- The list of sections and built-in tiles now lives in one shared file (`tiles-list.js`).
+
 ## 4.9.0
 
 - **My icons is now a proper app you can turn on and off**, like the other four: `app_icons` in the add-on's Configuration tab (and on the Hub options page). Off hides the tile.
