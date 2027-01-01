@@ -1298,7 +1298,13 @@ function factsView() {
   let last = '';
   const opened = new Set();
   const when = t => t ? new Date(t * 1000).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}) : 'never';
-  const save = async (patch) => { const r = await api('facts/settings', patch); if (r.error) alert(r.error); last = ''; refresh(); return r; };
+  let savedAt = 0, saveErr = '';
+  const save = async (patch) => {
+    const r = await api('facts/settings', patch);
+    saveErr = r.error || (r.ok === false ? 'It did not save.' : ''); savedAt = saveErr ? 0 : Date.now();
+    /* on a phone the box you typed in can stay "focused", and the page would then refuse to redraw and show nothing */
+    const ae = document.activeElement; if (ae && ae.blur && /INPUT|SELECT|TEXTAREA/.test(ae.tagName) && ae.type !== 'checkbox') ae.blur();
+    last = ''; refresh(); return r; };
   const person = (p) => h('div', {className: 'card' + (p.died_today ? ' today' : '')},
     h('div', {className: 'hd'}, h('b', {textContent: p.name + ', ' + p.year}),
       p.died_today ? h('span', {className: 'chip error', textContent: '🕯️ Died today'}) : (p.relevant ? h('span', {className: 'chip online', textContent: '★ Your interests'}) : null)),
@@ -1339,10 +1345,13 @@ function factsView() {
       h('summary', {textContent: 'Settings'}),
       h('div', {className: 'row', style: 'margin-top:10px'}, every, h('span', {className: 'meta', textContent: 'how many each:'}), count),
       ...fields,
-      h('div', {className: 'row', style: 'margin-top:10px'}, h('button', {className: 'pri', textContent: 'Save settings', onclick: () => {
-        const body = {every_hours: +every.value, count: +count.value};
+      h('div', {className: 'row', style: 'margin-top:10px'}, h('button', {className: 'pri', textContent: 'Save settings', onclick: async (e) => {
+        const b = e.currentTarget, body = {every_hours: +every.value, count: +count.value};
         det.querySelectorAll('[data-k]').forEach(el => { body[el.dataset.k] = el.value; });
-        save(body); }})),
+        b.disabled = true; b.textContent = 'Saving…';
+        try { await save(body); } catch (err) { saveErr = 'Could not reach the add-on. Try again.'; last = ''; refresh(); }
+        b.disabled = false; b.textContent = 'Save settings'; }}),
+        saveErr ? h('span', {className: 'err', style: 'margin-left:10px', textContent: 'Could not save: ' + saveErr}) : (Date.now() - savedAt < 6000 ? h('span', {className: 'meta', style: 'margin-left:10px', textContent: 'Saved ✓'}) : null)),
       h('p', {className: 'note', textContent: 'In Home Assistant you get sensor.notable_birthdays and sensor.notable_deaths (the number is the state, the lists are attributes). The AI Task used is the one in this add-on\u2019s Configuration tab, or your default AI Task. A person who died today may be missing if the AI doesn\u2019t know yet.'}));
     kids.push(h('div', {className: 'card'}, det));
     live.replaceChildren(...kids);
