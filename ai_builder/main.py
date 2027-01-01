@@ -5129,7 +5129,7 @@ async def backup_import(request):
                               "cards_count": len(cards if cards is not None else cards_library())})
 
 
-def listen_stdin(on_backup, log_info, log_error, on_manager=None):
+def listen_stdin(on_backup, log_info, log_error, on_manager=None, on_party=None):
     """Home Assistant's hassio.addon_stdin action writes to this add-on's stdin (stdin: true in config.yaml).
     Sending "backup" makes a backup now, so one script can back up every add-on at once."""
     def run():
@@ -5148,6 +5148,11 @@ def listen_stdin(on_backup, log_info, log_error, on_manager=None):
             if not chunk:
                 return  # nothing attached
             tail = (tail + chunk)[-64:]
+            if on_party:   # anything that isn't a backup or manager word is for Party Lights ("party on", "disco", "off", "game power_hour on")
+                for ln in chunk.decode("utf-8", "replace").splitlines():
+                    ln = ln.strip().strip('"').strip()
+                    if ln and not any(w in ln.lower() for w in ("backup", "cleanup", "junk", "predownload")):
+                        on_party(ln)
             if on_manager:
                 for word, path in ((b"cleanup", "api/cleanup"), (b"junk", "api/cleanup"), (b"predownload", "api/coredownload")):
                     if word in tail.lower():
@@ -5170,8 +5175,10 @@ import files_hub  # noqa: E402
 import editables  # noqa: E402
 import alerts as alerts_mod  # noqa: E402
 import people as people_mod  # noqa: E402
+import lh_part  # noqa: E402
 
 HUB = hub_mod.Hub(DATA)
+LH = lh_part.LocalPart(HUB, DATA)
 FILES = files_hub.Files(OPTS, ask_ai)
 DASH = dashboards.Dashboards(DATA, ws_call, ask_ai, ha, extract_json)
 CARD_SYNC = card_sync.CardSync(DASH, cards_library, lambda lib: save_json(CARDS_LIB, lib), made_index,
@@ -5188,7 +5195,10 @@ async def on_startup(app):
             urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d/%s" % (hub_mod.HM_PORT, path), data=b"{}", method="POST"), timeout=10).close()
         except Exception as e:  # noqa: BLE001
             log.warning("Could not pass %s to the manager: %s", path, e)
-    listen_stdin(write_backup, log.info, log.error, to_manager)
+    loop = asyncio.get_running_loop()
+    def to_party(line):
+        asyncio.run_coroutine_threadsafe(LH.stdin_line(app, line), loop)
+    listen_stdin(write_backup, log.info, log.error, to_manager, to_party)
     app["http"] = aiohttp.ClientSession()
     try:
         if not FILES.list() and FILES._old_backup():  # first start after File Reader moved in here
@@ -5208,6 +5218,10 @@ async def on_startup(app):
         app["hm_import"] = asyncio.create_task(HUB.auto_import(app))
     if apps["files"]:
         app["mf_child"] = asyncio.create_task(HUB.run_mf())
+    if apps["localdev"] or apps["features"] or apps["daily"]:
+        app["lh_child"] = asyncio.create_task(LH.run(app))
+        if not LH.ready():
+            asyncio.create_task(LH.status_boot(app))
     if apps["ai"]:
         app["speech_time"] = asyncio.create_task(speech_time.listen(app, ha, WS_URL, TOKEN, speech_time.SpeechTime(str(DATA / "speech_time.json"))))
     app["persona_state"] = asyncio.create_task(ann_remember_personality(app))
@@ -5227,10 +5241,11 @@ async def on_cleanup(app):
         app["persona_state"].cancel()
     if app.get("alert_sources"):
         app["alert_sources"].cancel()
-    for k in ("hm_child", "hm_import", "mf_child"):
+    for k in ("hm_child", "hm_import", "mf_child", "lh_child"):
         if app.get(k):
             app[k].cancel()
     HUB.stop_mf()
+    LH.stop()
     if app.get("files_api"):
         await app["files_api"].cleanup()
     await app["http"].close()
@@ -5653,6 +5668,8 @@ def main():
         web.get("/js-yaml.min.js", asset("js-yaml.min.js", "application/javascript")),
         *ALERTS.routes(),
         *PEOPLE.routes(),
+        *LH.routes(),
+        web.get("/lhsetup", page("lhsetup.html")),
         web.get("/people", page("people.html")),
         web.get("/people.js", asset("people.js", "application/javascript")),
         web.get("/tiles-list.js", asset("tiles-list.js", "application/javascript")),

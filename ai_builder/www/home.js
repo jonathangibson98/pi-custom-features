@@ -95,14 +95,14 @@ function render() {
   }
   const g = document.createElement("div"); g.className = "secgrid";
   secs.filter(([sec]) => sec !== "links").forEach(([sec, label]) => {
-    const n = sec === "icons" ? 1 : visible(sec).shown.length; if (!n) return;
+    const n = sec === "icons" || PAGES[sec] ? 1 : visible(sec).shown.length; if (!n) return;
     const b = document.createElement("button"); b.type = "button"; b.className = "sbig";
     const ic = document.createElement("div"); ic.className = "sico"; ic.style.background = SECMETA[sec][1];
     const pic = (T.secimg || {})[sec];
     if (pic) { ic.classList.add("pic"); const im = document.createElement("img"); im.src = pic; im.alt = ""; im.onerror = () => { ic.classList.remove("pic"); ic.textContent = SECMETA[sec][0]; }; ic.append(im); } else ic.textContent = SECMETA[sec][0];
     const nm = document.createElement("div"); nm.className = "snm"; nm.textContent = label;
-    const ct = document.createElement("div"); ct.className = "sct"; ct.textContent = sec === "icons" ? "Search & copy" : n + (n === 1 ? " page" : " pages");
-    b.append(ic, nm, ct); b.onclick = () => openSec(sec); g.append(b);
+    const ct = document.createElement("div"); ct.className = "sct"; ct.textContent = sec === "icons" ? "Search & copy" : PAGES[sec] ? PAGES[sec][1] : n + (n === 1 ? " page" : " pages");
+    b.append(ic, nm, ct); b.onclick = () => PAGES[sec] ? (location.href = PAGES[sec][0]) : openSec(sec); g.append(b);
   });
   if (showLinks) {   // my own links are full-size tiles in the same grid, just like the sections
     ordered("links", tiles.filter(t => t.section === "links")).filter(t => showHidden || !T.hidden.includes(t.id)).forEach(t => {

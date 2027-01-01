@@ -1,5 +1,5 @@
 name: "Home Assistant Hub"
-version: "4.10.2"
+version: "5.0.0"
 slug: ai_builder
 "image": "ghcr.io/jonathangibson98/{arch}-addon-ai_builder"
 description: "One home for everything: build automations, dashboards, cards, helpers and more from plain English, edit whole dashboards sized for your TV or tablet, make voice announcements and facts, manage text-file sensors, and back it all up."
@@ -18,16 +18,13 @@ hassio_role: manager
 docker_api: true
 services:
   - mqtt:want
-ports:
-  8100/tcp: null
-  22/tcp: null
-  139/tcp: null
-  445/tcp: null
-ports_description:
-  8100/tcp: "Files REST API for automations and scripts (needs files_api_token)"
-  22/tcp: "SSH and SFTP (set ssh_password or ssh_authorized_keys first)"
-  139/tcp: "Samba (Windows file sharing)"
-  445/tcp: "Samba (Windows file sharing)"
+# Tuya devices announce themselves with UDP broadcasts, which only reach an add-on on the host network.
+# Samba (139/445), SSH (22) and the Files REST API (8100) are opened straight on the host. Everything else
+# the Hub runs inside (terminal, file manager, Local Devices) is bound to 127.0.0.1 and reachable only through the Hub's page.
+host_network: true
+# Lets the add-on talk to the host's Bluetooth (BlueZ) to control Bluetooth LED strips.
+host_dbus: true
+
 map:
   - type: homeassistant_config
     read_only: false
@@ -54,6 +51,9 @@ options:
   app_location: true
   app_files: true
   app_icons: true
+  app_local_devices: true
+  app_home_features: true
+  app_daily_facts: true
   samba_enabled: true
   terminal_enabled: true
   log_level: info
@@ -63,6 +63,9 @@ schema:
   app_location: bool
   app_files: bool
   app_icons: bool
+  app_local_devices: bool
+  app_home_features: bool
+  app_daily_facts: bool
   samba_enabled: bool
   terminal_enabled: bool
   log_level: list(debug|info|warning|error)

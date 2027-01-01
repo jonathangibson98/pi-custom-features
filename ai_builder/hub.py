@@ -44,15 +44,21 @@ MF_OPTION_KEYS = ("admin_user", "admin_password", "root_path", "hide_from_web", 
                   "ssh_allow_tcp_forwarding", "packages", "init_commands")
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade",
        "host", "content-length", "content-encoding"}
-APP_KEYS = {"ai": "app_ai_builder", "health": "app_manager", "location": "app_location", "files": "app_files", "icons": "app_icons"}
+APP_KEYS = {"ai": "app_ai_builder", "health": "app_manager", "location": "app_location", "files": "app_files", "icons": "app_icons",
+            "localdev": "app_local_devices", "features": "app_home_features", "daily": "app_daily_facts"}
 
 
 # ---------------------------------------------------------------- settings kept in the add-on's own data
 # Only these few stay in the add-on's Configuration tab. Everything else lives in /data/settings.json and is edited on the
 # Hub's own settings pages, so personal details (tokens, passwords, entity ids, paths) stay in the add-on's data.
-ESSENTIAL = ("app_ai_builder", "app_manager", "app_location", "app_files", "app_icons", "samba_enabled", "terminal_enabled", "log_level")
+ESSENTIAL = ("app_ai_builder", "app_manager", "app_location", "app_files", "app_icons", "app_local_devices", "app_home_features",
+             "app_daily_facts", "samba_enabled", "terminal_enabled", "log_level")
 DEFAULTS = {
-    "app_ai_builder": True, "app_manager": True, "app_location": True, "app_files": True, "app_icons": True, "samba_enabled": True,
+    "app_ai_builder": True, "app_manager": True, "app_location": True, "app_files": True, "app_icons": True, "app_local_devices": True,
+    "app_home_features": True, "app_daily_facts": True, "samba_enabled": True,
+    "lh_party_port": 0, "lh_check_seconds": 30, "lh_keep_days": 90, "lh_backup_path": "/share/addon_backups/sleep_tracker",
+    "lh_backup_every": "daily", "lh_backup_keep": 10, "lh_lookahead_days": 365, "lh_upcoming_count": 10, "lh_refresh_minutes": 5,
+    "lh_combined_days": 30,
     "terminal_enabled": True, "icon_paths": [], "log_level": "info",
     "ai_task_entity": "", "request_timeout": 180, "match_entity_id": False, "template_file": "ai_builder/package.yaml",
     "appdaemon_apps_dir": "/addon_configs/a0d7b954_appdaemon/apps", "ha_token": "", "ha_url": "http://homeassistant:8123",

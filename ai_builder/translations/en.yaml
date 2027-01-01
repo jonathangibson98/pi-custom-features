@@ -14,6 +14,15 @@ configuration:
   app_icons:
     name: App - My icons
     description: The My icons tile, to search your saved SVG icons and copy their names. Off hides the tile. Choose which folders it reads on the Hub's own options page.
+  app_local_devices:
+    name: App - Local Devices
+    description: The Local Devices tile - Tuya devices, Cloud Intelligence plugs and Bluetooth lights (the old Local Hub add-on). Off hides it.
+  app_home_features:
+    name: App - Home Features
+    description: The Home Features tile - Party Lights, Sleep Tracker and Calendar Plus. Off hides it.
+  app_daily_facts:
+    name: App - Daily Facts
+    description: The Daily Facts tile - Birthdays and Deaths. Off hides it.
   samba_enabled:
     name: Samba file sharing
     description: Turn Samba on or off. Set ports 445 and 139 in Network to reach it from other devices.
