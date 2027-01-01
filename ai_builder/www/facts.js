@@ -76,6 +76,8 @@ const lastRef = s => ({entity: s.lastEntity || F.last_entity || "", attr: s.last
 const q1 = t => "'" + String(t).replace(/'/g, "''") + "'";  // single-quoted YAML string
 
 /* ---------- the script ---------- */
+/* the title hint goes into the AI's instructions, which Home Assistant treats as a template: drop any {{ }} or {% %} typed there */
+const cleanHint = h => String(h || "").replace(/\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/g, "").replace(/\s+/g, " ").trim();
 function buildPrompt(s, chosen) {
   const P = [], picks = pickList(s), lr = lastRef(s), isJson = s.style === "json";
   if (s.useDate) P.push("Today's date is {{ now().strftime('%B %-d') }}.");
@@ -102,7 +104,7 @@ function buildPrompt(s, chosen) {
     const row = J.map(f => JSON.stringify(f.key) + ": " + ev(f)).join(", ");
     P.push("List " + cnt + " items.\nReturn ONLY valid JSON in exactly this structure, with no markdown code fences, no preamble, no explanation:\n{\"" + key + "\": [{" + row + "}, {" + row + "}]}\nFields: " +
       J.map(f => f.key + " = " + TYPE_WORDS[f.type] + (f.hint ? " (" + f.hint + ")" : "")).join("; ") + ".\nNumbers must be plain JSON numbers, not text.");
-  } else if (s.style === "titled") P.push("Return exactly ONE line in this format, with three pipe characters between the two parts:\nTitle ||| The fact text\nThe title part is: " + ((s.titleHint || "").trim() || "a short name for what the fact is about") + ".\nNo markdown, no quotes, no preamble, no explanation.");
+  } else if (s.style === "titled") P.push("Return exactly ONE line in this format, with three pipe characters between the two parts:\nTitle ||| The fact text\nThe title part is: " + (cleanHint(s.titleHint) || "a short name for what the fact is about") + ".\nNo markdown, no quotes, no preamble, no explanation.");
   else if (s.style === "list") P.push("Return exactly " + (+s.count || 5) + " lines, one item per line, with no numbering, bullets, markdown, quotes, preamble or explanation.");
   else P.push("Return ONLY the fact as plain text. No JSON, no markdown, no quotes, no preamble, no explanation.");
   return P.filter(x => x !== "").join("\n\n");
@@ -809,7 +811,7 @@ function drawForm() {
   /* 3. how it reads */
   const c3 = card(3, "How it reads");
   add(c3, sel("Format", "style", [["plain", "Just the fact"], ["titled", "A title and the fact"], ["list", "A short list"], ["json", "A data list (JSON), like birthdays"]], {redraw: 1, style: "max-width:260px"}));
-  if (E.style === "titled") add(c3, tf("What is the title?", "titleHint", {ph: "e.g. the artist or band name", help: "The AI answers as \"Title ||| fact\" and the script splits it. Use it in the heading as {{ fact_title }}."}));
+  if (E.style === "titled") add(c3, tf("What is the title?", "titleHint", {ph: "e.g. the artist or band name", help: "The AI answers as \"Title ||| fact\" and the script splits it. Type plain words here, not {{ }}. To show the title in the heading, put {{ fact_title }} in the heading box instead."}));
   if (E.style === "titled") add(c3, cb("Title on its own line under the heading", "titleLine", {sub: "bold, between the heading and the fact"}));
   if (E.style === "list") add(c3, tf("How many lines", "count", {num: 1, min: 1, step: 1, style: "max-width:120px"}));
   if (E.style === "json") {
