@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.1.4
+
+- **Fix: "fact_title is undefined" warnings in the Home Assistant log.** If `{{ fact_title }}` had been typed into the *What is the title?* box, it ended up inside the AI's instructions, where it has no value. The builder now drops any `{{ }}` from that box when it writes the instructions, and the box's help text says to type plain words there. Open the fact and push it again to update the automation.
+
 ## 5.1.3
 
 - **Text card: the bold title stays still.** The bold title now sits under the heading and does not move. Only the fact text scrolls (when *Scroll when it doesn't fit* is on). Copy the card again to get this.
