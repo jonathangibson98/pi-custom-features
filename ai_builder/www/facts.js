@@ -48,7 +48,7 @@ const PRE = {
 
 /* ---------- state ---------- */
 const defAuto = () => Object.assign({on: false, every: 10, unit: "minutes", at: "", watch: "", watchAttr: "", watchFor: 10, home: []}, SCHED.extra());
-const blankState = () => ({name: "My fact", src: [], task: "", picks: [], seed: true, len: F.default_length || 180, style: "plain", titleHint: "", heading: "", count: 5,
+const blankState = () => ({name: "My fact", src: [], task: "", picks: [], seed: true, len: F.default_length || 180, style: "plain", titleHint: "", heading: "", titleLine: false, count: 5,
   file: "", swear: "none", real: true, obscure: true, skip: "", noPeople: true, avoidLast: true, lastEntity: "", lastAttr: "", extra: "", ai: "", auto: defAuto(), autoRaw: "", autoId: "", autoOnly: false,
   asAuto: true, listKey: "items", fields: [], sortBy: "", sortDir: "desc", keepIf: "", useDate: false});
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -169,7 +169,8 @@ function stepsYaml(s, o) {
     P.push("      fact_text: |-\n        {% set ns = namespace(items=[]) %}{% for line in (fact_raw.data | string).split('\\n') %}{% set t = line | trim | replace('\"', '') %}{% if t %}{% set ns.items = ns.items + [t] %}{% endif %}{% endfor %}{{ ns.items[:" + (+s.count || 5) + "] | join('\\n') }}");
   } else P.push("      fact_text: |-\n        {{ fact_raw.data | string | trim | replace('\"', '') }}");
   const head = (s.heading || "").trim();
-  P.push("      fact_out: |-\n" + ind((head ? head + "\n\n" : "") + "{{ fact_text }}", 8));
+  const tline = s.style === "titled" && s.titleLine ? "**{{ fact_title }}**\n\n" : "";
+  P.push("      fact_out: |-\n" + ind((head ? head + "\n\n" : "") + tline + "{{ fact_text }}", 8));
   y += "  - alias: Clean up the answer\n    variables:\n" + P.join("\n") + "\n";
   if (!(o && o.test)) y += `  - alias: Publish\n    if:\n      - condition: template\n        value_template: "{{ fact_text | length > 0 }}"\n    then:\n      - action: mqtt.publish\n        data:\n          topic: ${JSON.stringify(topicOf(s))}\n          payload: "{{ fact_out }}"\n`;
   return y;
@@ -805,6 +806,7 @@ function drawForm() {
   const c3 = card(3, "How it reads");
   add(c3, sel("Format", "style", [["plain", "Just the fact"], ["titled", "A title and the fact"], ["list", "A short list"], ["json", "A data list (JSON), like birthdays"]], {redraw: 1, style: "max-width:260px"}));
   if (E.style === "titled") add(c3, tf("What is the title?", "titleHint", {ph: "e.g. the artist or band name", help: "The AI answers as \"Title ||| fact\" and the script splits it. Use it in the heading as {{ fact_title }}."}));
+  if (E.style === "titled") add(c3, cb("Title on its own line under the heading", "titleLine", {sub: "bold, between the heading and the fact"}));
   if (E.style === "list") add(c3, tf("How many lines", "count", {num: 1, min: 1, step: 1, style: "max-width:120px"}));
   if (E.style === "json") {
     if (!(E.fields || []).length) E.fields = [{key: "name", hint: "short name", type: "text"}];
