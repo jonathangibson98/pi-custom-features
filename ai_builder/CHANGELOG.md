@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.0.5
+
+- **Fixed Calendar Plus crashing on start** ("paho.mqtt.client has no attribute CallbackAPIVersion"). The Hub ships the older MQTT library, and Calendar Plus now works with it, as Party Lights and Sleep Tracker already did.
+
 ## 5.0.4
 
 - **When Party Lights, Sleep Tracker or Calendar Plus crashes, the page now says why** (the last lines it printed), instead of only "stopped (exit 1)". The same lines go in the add-on log.
