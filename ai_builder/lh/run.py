@@ -765,6 +765,7 @@ class Feature(threading.Thread):
         super().__init__(daemon=True, name="feature-" + key)
         self.key, self.spec = key, spec
         self.port, self.error, self.proc, self.started = None, "", None, 0
+        self.tail = []   # the last lines it printed, so a crash can say why
 
     def data_dir(self):
         d = os.path.join(DATA_DIR, self.spec["data"])
@@ -795,12 +796,18 @@ class Feature(threading.Thread):
                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")  # stdin is shared on purpose: hassio.addon_stdin reaches Party Lights
                 self.port, self.error = port, ""
                 log(self.spec["name"], "started on 127.0.0.1:%d" % port)
+                self.tail = []
                 for line in self.proc.stdout:
                     print("[%s] %s" % (self.key, line.rstrip()), flush=True)
+                    if line.strip():
+                        self.tail = (self.tail + [line.strip()[:200]])[-8:]
                 code = self.proc.wait()
                 self.port = None
                 self.error = "%s stopped (exit %s). Restarting." % (self.spec["name"], code)
                 log(self.error)
+                if self.tail:
+                    self.error += " Last thing it said: " + " | ".join(self.tail)
+                    log("Last output of %s: %s" % (self.spec["name"], " | ".join(self.tail)))
             except Exception as e:  # noqa: BLE001
                 self.port, self.error = None, "%s could not start: %s" % (self.spec["name"], e)
                 log(self.error)
