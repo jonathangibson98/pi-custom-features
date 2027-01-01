@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.0.4
+
+- **When Party Lights, Sleep Tracker or Calendar Plus crashes, the page now says why** (the last lines it printed), instead of only "stopped (exit 1)". The same lines go in the add-on log.
+
 ## 5.0.3
 
 - **Fixed Home Features and Daily Facts opening the Local Devices page.** Each tile now opens its own section.
