@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.1.1
+
+- **Facts: title on its own line.** In a fact with *A title and the fact*, there is a new tick box, *Title on its own line under the heading*. The heading stays as you type it (for example `## 🎱Random Fact🎱`), the title goes under it in bold, then the fact. Editing an automation that already looks like that turns the box on by itself.
+
 ## 5.1.0
 
 - **Removed every "copy from the old add-on" feature**, since the move is done: the two *Copy settings from the old…* buttons on the home page (Health Monitor, Mobile Files & Samba), *Copy my data* for Local Hub, the automatic first-start import from Health Monitor, the File Reader backup import on the Files page, and the Sleep Tracker import from its old backup.

@@ -4883,12 +4883,17 @@ async def convert_route(request):
         if k and all(k != x["key"] for x in fields):
             fields.append({"key": k, "hint": str(f.get("hint") or "")[:120], "type": f.get("type") if f.get("type") in ("text", "number", "yesno") else "text"})
     head = ""
-    hm = re.match(r"^(.*?)\n*\{\{", payload, re.S)
+    title_line = False
+    hm = re.match(r"^(.*?)\n*\*\*\{\{\s*fact_title\s*\}\}\*\*\s*\n+\{\{", payload, re.S)
+    if hm and style == "titled":
+        title_line = True
+    else:
+        hm = re.match(r"^(.*?)\n*\{\{", payload, re.S)
     if hm and hm.group(1).strip() and style != "json":
         head = hm.group(1).strip()
     ai_ent = str(aid_.get("entity_id") or "")
     state = {"name": name, "task": task, "picks": picks, "seed": "seed" in variables, "style": style,
-             "titleHint": str(j.get("title_hint") or ""), "heading": head, "len": length or 180,
+             "titleHint": str(j.get("title_hint") or ""), "heading": head, "titleLine": title_line, "len": length or 180,
              "count": int(j.get("count") or 0) or (10 if style == "json" else 5), "file": fpath,
              "swear": j.get("swear") if j.get("swear") in ("none", "mild", "rated") else "none",
              "real": bool(j.get("real", True)), "obscure": bool(j.get("obscure", False)), "skip": str(j.get("skip") or ""),
