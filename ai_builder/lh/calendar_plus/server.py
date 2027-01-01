@@ -157,7 +157,10 @@ async def mqtt_start():
     if not d.get("host"):
         MQ["note"] = "MQTT isn't set up in Home Assistant, so the sensors are plain sensors with no device."
         return
-    c = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id="calendar_plus")
+    try:
+        c = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id="calendar_plus")
+    except AttributeError:   # the Hub image has the older paho-mqtt (1.x)
+        c = paho.Client(client_id="calendar_plus")
     if d.get("username"):
         c.username_pw_set(d["username"], d.get("password"))
     if d.get("ssl"):
