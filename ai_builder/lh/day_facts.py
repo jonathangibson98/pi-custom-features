@@ -115,7 +115,7 @@ class DayFacts:
                 if "every_hours" in new:
                     s["every_hours"] = max(1, min(48, int(new["every_hours"] or 12)))
                 if "count" in new:
-                    s["count"] = max(3, min(40, int(new["count"] or 20)))
+                    s["count"] = max(3, min(100, int(new["count"] or 20)))
                 for k in ("interests", "interests_entity", "leave_out", "birthdays_topic", "deaths_topic"):
                     if k in new:
                         s[k] = str(new[k] or "").strip()[:1500]

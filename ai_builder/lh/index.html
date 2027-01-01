@@ -1340,7 +1340,7 @@ function factsView() {
       f('leave_out', 'Leave these out', 'topics you never want picked'), f('birthdays_topic', 'Also publish birthdays to this MQTT topic (optional)', 'my/topic/birthdays'),
       f('deaths_topic', 'Also publish deaths to this MQTT topic (optional)', 'my/topic/deaths')];
     const every = h('select', {'aria-label': 'How often'}, ...[6, 12, 24].map(n => h('option', {value: n, textContent: 'every ' + n + ' hours', selected: s.every_hours === n})));
-    const count = h('input', {type: 'number', min: 3, max: 40, value: s.count, style: 'width:80px', 'aria-label': 'How many'});
+    const count = h('input', {type: 'number', min: 3, max: 100, value: s.count, style: 'width:80px', 'aria-label': 'How many'});
     const det = h('details', {open: opened.has('s'), ontoggle: (e) => { e.target.open ? opened.add('s') : opened.delete('s'); }},
       h('summary', {textContent: 'Settings'}),
       h('div', {className: 'row', style: 'margin-top:10px'}, every, h('span', {className: 'meta', textContent: 'how many each:'}), count),
