@@ -806,10 +806,7 @@ async function load() {
   $("#mq").title = info.mqtt_error || "";
   $("#cnt").textContent = info.files.length + " file" + (info.files.length === 1 ? "" : "s");
   $("#apinote").textContent = info.api_enabled ? "REST API: port " + info.api_port + " with your files_api_token (same paths as File Reader)." : "REST API: off. Set files_api_token on the Configuration tab to turn it on.";
-  let b = "";
-  if (!info.files.length && info.old_backup) b = '<div class="note warn"><div>No files yet, but there is a backup from the old File Reader add-on. <button class="btn sm" id="imp">Copy its files here</button></div></div>';
-  $("#banners").innerHTML = b;
-  const imp = $("#imp"); if (imp) imp.onclick = async () => { const r = await call("import", {method: "POST"}); msg("#msg", r.note || r.error, r.ok ? "ok" : "bad"); load(); };
+  $("#banners").innerHTML = "";
   drawList();
 }
 function drawList() {

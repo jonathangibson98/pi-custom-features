@@ -1,5 +1,5 @@
 name: "Home Assistant Hub"
-version: "5.0.5"
+version: "5.1.0"
 slug: ai_builder
 "image": "ghcr.io/jonathangibson98/{arch}-addon-ai_builder"
 description: "One home for everything: build automations, dashboards, cards, helpers and more from plain English, edit whole dashboards sized for your TV or tablet, make voice announcements and facts, manage text-file sensors, and back it all up."
@@ -69,49 +69,3 @@ schema:
   samba_enabled: bool
   terminal_enabled: bool
   log_level: list(debug|info|warning|error)
-  # Older versions kept these here. They are now set on the Hub's own settings pages; any value is copied there once.
-  ai_task_entity: str?
-  request_timeout: int(30,600)?
-  match_entity_id: bool?
-  template_file: str?
-  appdaemon_apps_dir: str?
-  ha_token: password?
-  ha_url: str?
-  helper_ai_task_entity: str?
-  backup_path: str?
-  backup_keep: int(1,200)?
-  facts_file_path: str?
-  wallpaper: str?
-  files_path: str?
-  files_scan_interval: int(5,3600)?
-  spotify_playlist: str?
-  spotify_friday_refresh: str?
-  database_scan: bool?
-  predownload_core: bool?
-  launcher_card: bool?
-  default_radius: int(10,5000)?
-  files_api_token: password?
-  mqtt_host: str?
-  mqtt_port: port?
-  mqtt_user: str?
-  mqtt_password: password?
-  admin_user: str?
-  admin_password: password?
-  root_path: str?
-  hide_from_web:
-    - str
-  hide_from_samba:
-    - str
-  trash_path: str?
-  puid: int?
-  pgid: int?
-  ssh_username: str?
-  ssh_password: password?
-  ssh_authorized_keys:
-    - str
-  ssh_sftp: bool?
-  ssh_allow_tcp_forwarding: bool?
-  packages:
-    - str
-  init_commands:
-    - str

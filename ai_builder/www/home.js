@@ -261,17 +261,6 @@ $("bg").onclick = () => {
     i.click();
   }
 };
-$("imp").onclick = async () => {
-  say("Looking for the old add-on…");
-  const r = await api("api/home/import", {});
-  say(r.message || r.error || "Nothing happened", !r.ok);
-};
-$("impmf").onclick = async () => {
-  say("Looking for the old Mobile Files & Samba add-on…");
-  const r = await api("api/home/mf/import", {});
-  say(r.message || r.error || "Nothing happened", !r.ok);
-  if (r.ok && r.restart && confirm("Restart the add-on now so the copied settings take effect?")) api("api/opt/restart", {});
-};
 (async () => {
   const [r, a, me] = await Promise.all([api("api/home/tiles"), api("api/home/apps"), api("api/people/me")]);
   if (me && me.ok) ME = {hide_sections: me.hide_sections || [], hide_tiles: me.hide_tiles || []};

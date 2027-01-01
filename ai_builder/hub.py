@@ -2,7 +2,6 @@
 
 * runs the old Health Monitor / Home Assistant Manager code (the hm/ folder) as a helper program on a private port and
   passes /manager/... through to it, so it shares this add-on's page and sidebar entry;
-* copies the settings of an old Health Monitor add-on over, so nothing has to be filled in again;
 * stores the home page's tiles: which are hidden, renamed, their pictures, and your own links.
 
 Nothing here touches AI Builder's own data. Everything it saves is under /data/hm and /data/home."""
@@ -13,7 +12,6 @@ import os
 import re
 import sys
 import time
-import urllib.parse
 from pathlib import Path
 
 import aiohttp
@@ -34,14 +32,8 @@ _CFG = os.environ.get("HA_CONFIG_DIR", "/homeassistant")
 LIB_DIRS = {"icons": _CFG + "/custom_icons", "www": _CFG + "/www", "media": "/media"}
 LIB_EXT = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
 SECRET_KEYS = {"ha_token", "files_api_token", "mqtt_password", "admin_password", "ssh_password"}
-# list options in config.yaml; every one must be sent (even empty) whenever options are saved through the Supervisor
-LIST_OPTIONS = ("hide_from_web", "hide_from_samba", "ssh_authorized_keys", "packages", "init_commands")
-SECRETISH_LISTS = {"ssh_authorized_keys"}
 MF_PORT = 8097  # nginx of the Mobile Files part, only reachable inside the add-on
 MF_DIR = Path(__file__).resolve().parent / "mf"
-MF_OPTION_KEYS = ("admin_user", "admin_password", "root_path", "hide_from_web", "hide_from_samba", "trash_path", "samba_enabled",
-                  "puid", "pgid", "terminal_enabled", "ssh_username", "ssh_password", "ssh_authorized_keys", "ssh_sftp",
-                  "ssh_allow_tcp_forwarding", "packages", "init_commands")
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade",
        "host", "content-length", "content-encoding"}
 APP_KEYS = {"ai": "app_ai_builder", "health": "app_manager", "location": "app_location", "files": "app_files", "icons": "app_icons",
@@ -89,22 +81,9 @@ def write_private(path, obj):
 
 
 def build_effective(data_dir):
-    """The options everything reads: defaults, then the few Configuration-tab options, then /data/settings.json.
-    Values an older version kept in the Configuration tab are copied into settings.json once (and never overwrite it)."""
+    """The options everything reads: defaults, then the few Configuration-tab options, then /data/settings.json."""
     d = Path(data_dir)
     o, s = _read_json(d / "options.json"), _read_json(d / "settings.json")
-    moved = False
-    for k, v in o.items():
-        if k in ESSENTIAL or k not in DEFAULTS or k in s:
-            continue
-        if v not in (None, "", []) and v != DEFAULTS[k]:
-            s[k] = v
-            moved = True
-    if moved:
-        try:
-            write_private(d / "settings.json", s)
-        except OSError as e:
-            log.warning("Could not save settings.json: %s", e)
     eff = dict(DEFAULTS)
     eff.update({k: o[k] for k in ESSENTIAL if k in o and o[k] is not None})
     eff.update({k: v for k, v in s.items() if k in DEFAULTS and k not in ESSENTIAL})
@@ -272,57 +251,6 @@ class Hub:
         async with app["http"].get(SUP + path, headers={"Authorization": "Bearer " + SUP_TOKEN}, timeout=15) as r:
             return (await r.json()).get("data") or {}
 
-    async def find_old(self, app):
-        """The Pi Health Monitor / Home Assistant Manager add-on, if installed."""
-        for a in (await self._sup(app, "/addons")).get("addons", []):
-            if str(a.get("slug", "")).endswith("_pi_health_monitor"):
-                return a
-        return None
-
-    async def import_old(self, app):
-        old = await self.find_old(app)
-        if not old:
-            return {"ok": False, "error": "The old Health Monitor add-on is not installed, so there is nothing to copy."}
-        slug = old["slug"]
-        info = await self._sup(app, "/addons/%s/info" % slug)
-        opts = info.get("options") or {}
-        got = {k: opts[k] for k in ("database_scan", "predownload_core", "launcher_card", "default_radius") if k in opts}
-        done = ["its settings"] if got else []
-        (self.hm_data / "imported_options.json").write_text(json.dumps(got))
-        ents, issues = [], []
-        if old.get("state") == "started":
-            try:
-                async with app["http"].get("http://%s:8099/api/health" % slug.replace("_", "-"), timeout=8) as r:
-                    h = await r.json()
-                ents, issues = list(h.get("ignored") or []), list(h.get("ignored_issues") or [])
-            except Exception as e:  # noqa: BLE001
-                log.info("Could not read the old add-on's ignore lists: %s", e)
-        note = ""
-        for name, items, fname in (("ignored entities", ents, "ignored_entities.json"), ("ignored repairs", issues, "ignored_issues.json")):
-            if items:
-                p = self.hm_data / fname
-                try:
-                    have = json.loads(p.read_text())
-                except (OSError, ValueError):
-                    have = []
-                p.write_text(json.dumps(sorted(set(have) | {str(x) for x in items})))
-                done.append("%d %s" % (len(items), name))
-        if old.get("state") != "started":
-            note = " Start the old add-on once and import again to also copy its ignore lists."
-        (self.hm_data / "imported").write_text(slug)
-        return {"ok": True, "old": slug, "message": "Copied " + (", ".join(done) if done else "nothing new") + " from %s.%s" % (old.get("name") or slug, note)}
-
-    async def auto_import(self, app):
-        """Once, a little after start: copy the old add-on's settings if it is there."""
-        if (self.hm_data / "imported").exists():
-            return
-        await asyncio.sleep(25)
-        try:
-            r = await self.import_old(app)
-            log.info("Import from the old Health Monitor: %s", r.get("message") or r.get("error"))
-        except Exception as e:  # noqa: BLE001
-            log.info("Import from the old Health Monitor skipped: %s", e)
-
     # ------------------------------------------------------------ home page tiles
     def load_tiles(self):
         try:
@@ -442,86 +370,6 @@ class Hub:
             return web.Response(status=404)
         return web.Response(body=p.read_bytes(), content_type=IMG_TYPES[ext],
                             headers={"Content-Security-Policy": "sandbox; default-src 'none'", "Cache-Control": "max-age=3600"})
-
-    # ------------------------------------------------------------ import from the old Mobile Files & Samba add-on
-    async def find_old_mf(self, app):
-        for a in (await self._sup(app, "/addons")).get("addons", []):
-            if str(a.get("slug", "")).endswith("_mobile_files"):
-                return a
-        return None
-
-    async def import_mf(self, app):
-        """Copy the old add-on's options, and (when it is running) its Samba users, shares and favourites."""
-        old = await self.find_old_mf(app)
-        if not old:
-            return {"ok": False, "error": "The old Mobile Files & Samba add-on is not installed, so there is nothing to copy."}
-        slug = old["slug"]
-        info = await self._sup(app, "/addons/%s/info" % slug)
-        oo = info.get("options") or {}
-        now = self._options_now()
-        ch = {k: oo[k] for k in MF_OPTION_KEYS if k in oo and oo[k] is not None}
-        for k in ("wallpaper", "ai_task_entity"):
-            if oo.get(k) and not now.get(k):
-                ch[k] = oo[k]
-        err = await self.apply_settings(app, ch)
-        if err:
-            return {"ok": False, "error": "Could not save the old settings: %s" % err}
-        done, notes = ["its options"], []
-        if old.get("state") != "started":
-            notes.append("The old add-on is not running, so its Samba shares, users and favourites could not be read. Start it and press this again.")
-        else:
-            user, pw = oo.get("admin_user") or "admin", oo.get("admin_password") or ""
-            base = "http://%s:8080" % slug.replace("_", "-")
-            try:
-                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as s:
-                    async with s.post(base + "/api/login", json={"username": user, "password": pw}) as r:
-                        if r.status != 200:
-                            raise RuntimeError("the old add-on did not accept the admin login (it needs admin_password set)")
-                    me = await (await s.get(base + "/api/me")).json()
-                    sm = await (await s.get(base + "/api/samba")).json()
-                cfg = {"global": sm.get("global_") or {}, "shares": sm.get("shares") or [], "users": sm.get("users") or [],
-                       "favorites": me.get("favorites") or [], "settings": me.get("settings") or {}}
-                cdir = Path(self.hm_data.parent) / "mf"
-                cdir.mkdir(parents=True, exist_ok=True)
-                target = cdir / "config.json"
-                if target.exists():
-                    target.replace(cdir / "config.before-import.json")
-                target.write_text(json.dumps(cfg, indent=2))
-                done.append("Samba shares, users (names only) and favourites")
-                if cfg["users"]:
-                    notes.append("Samba passwords cannot be copied. Set each user's password again in Files > Samba.")
-            except Exception as e:  # noqa: BLE001
-                notes.append("Could not read the old Samba settings: %s" % str(e)[:160])
-        (self.hm_data.parent / "mf_imported").write_text("1")
-        return {"ok": True, "restart": True, "message": "Copied " + " and ".join(done) + ". Restart the add-on to use them. "
-                + " ".join(notes) + " Then stop the old add-on and set ports 445, 139 and 22 in this add-on's Network section."}
-
-    async def mf_info(self, request):
-        try:
-            old = await self.find_old_mf(request.app)
-            return web.json_response({"ok": True, "found": bool(old), "name": (old or {}).get("name"),
-                                      "imported": (self.hm_data.parent / "mf_imported").exists()})
-        except Exception as e:  # noqa: BLE001
-            return web.json_response({"ok": False, "error": str(e)[:200]})
-
-    async def mf_import(self, request):
-        try:
-            return web.json_response(await self.import_mf(request.app))
-        except Exception as e:  # noqa: BLE001
-            return web.json_response({"ok": False, "error": "Could not import: %s" % str(e)[:200]})
-
-    async def old_info(self, request):
-        try:
-            old = await self.find_old(request.app)
-            return web.json_response({"ok": True, "found": bool(old), "name": (old or {}).get("name"), "imported": (self.hm_data / "imported").exists()})
-        except Exception as e:  # noqa: BLE001
-            return web.json_response({"ok": False, "error": str(e)[:200]})
-
-    async def old_import(self, request):
-        try:
-            return web.json_response(await self.import_old(request.app))
-        except Exception as e:  # noqa: BLE001
-            return web.json_response({"ok": False, "error": "Could not import: %s" % str(e)[:200]})
 
     # ------------------------------------------------------------ pictures already on the system
     async def _lib_root(self, app, src):
@@ -666,8 +514,8 @@ class Hub:
         """Save the few Configuration-tab options through the Supervisor. Returns an error text or ''."""
         cur = self._supervisor_options()
         new = {k: v for k, v in cur.items() if k in ESSENTIAL}
-        for k in LIST_OPTIONS:   # the Supervisor refuses a save that leaves out a list option, even an empty one
-            new[k] = cur[k] if isinstance(cur.get(k), list) else []
+        for k in ESSENTIAL:   # the Supervisor wants every option in a save
+            new.setdefault(k, DEFAULTS[k])
         new.update(essential)
         try:
             async with app["http"].post(SUP + "/addons/self/options", json={"options": new},
@@ -704,13 +552,6 @@ class Hub:
         err = await self._push_supervisor(app, ess) if ess else ""
         build_effective(self.hm_data.parent)
         return err
-
-    async def migrate_clear(self, app):
-        """After old Configuration-tab values were copied into settings.json, empty them there so personal details live in one place."""
-        o = self._supervisor_options()
-        if any(k not in ESSENTIAL and o.get(k) not in (None, "", []) for k in o) and (self.hm_data.parent / "settings.json").exists():
-            err = await self._push_supervisor(app, {})
-            log.info("Moved old Configuration-tab values into the add-on's own settings%s", (" (could not clear them: %s)" % err) if err else "")
 
     async def options_get(self, request):
         o = self._options_now()
