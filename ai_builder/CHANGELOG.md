@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.1.2
+
+- **Text cards show the bold title properly.** A dashboard card made with *Copy dashboard card* now turns `**title**` into real bold, puts it under the heading, and shows the fact on the next line instead of squashing them together with stars showing. Copy the card again to get this.
+
 ## 5.1.1
 
 - **Facts: title on its own line.** In a fact with *A title and the fact*, there is a new tick box, *Title on its own line under the heading*. The heading stays as you type it (for example `## 🎱Random Fact🎱`), the title goes under it in bold, then the fact. Editing an automation that already looks like that turns the box on by itself.

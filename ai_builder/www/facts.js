@@ -636,9 +636,9 @@ function cardYamlBase(s) {
   const fb = ((c.emoji ? c.emoji + " " : "") + c.title.toUpperCase() + (c.emoji ? " " + c.emoji : "")).trim();
   L.push("{% set raw = (state_attr('" + jq(c.sensor) + "', 'content') or '') | trim %}",
     "{% set lines = raw.split('\\n') %}",
-    "{% if raw.startswith('#') %}", "  {% set title = lines[0] | replace('#', '') | trim %}", "  {% set fact = lines[1:] | join(' ') | trim %}",
+    "{% if raw.startswith('#') %}", "  {% set title = lines[0] | replace('#', '') | trim %}", "  {% set fact = lines[1:] | map('trim') | reject('equalto', '') | join('<br>') | regex_replace('[*][*](.+?)[*][*]', '<b>\\\\1</b>') %}",
     "{% else %}", "  {% set title = '" + jq(fb) + "' %}", "  {% set fact = raw %}", "{% endif %}",
-    "{% set len = fact | length %}",
+    "{% set len = fact | length - (4 if '<b>' in fact else 0) + (30 if '<b>' in fact else 0) %}",
     ...(c.scroll ? ["{% set fsize = 17 %}", "{% set overflow = [((len / " + Math.max(10, +c.cpl || 40) + ") | round(0, 'ceil')) * 22 - 106, 0] | max %}"] : [
     "{% if len > 260 %}", "  {% set fsize = 13 %}", "{% elif len > 220 %}", "  {% set fsize = 15 %}", "{% elif len > 160 %}", "  {% set fsize = 17 %}",
     "{% elif len > 100 %}", "  {% set fsize = 20 %}", "{% else %}", "  {% set fsize = 23 %}", "{% endif %}"]),
