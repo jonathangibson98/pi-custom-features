@@ -1,6 +1,8 @@
 /* The Hub's sections and built-in tiles, shared by the home page and the People page. */
-const SECTIONS = [["ai", "AI Builder"], ["health", "Health & manager"], ["location", "Location"], ["files", "Files & Samba"], ["icons", "My icons"], ["links", "My links"]];
-const SECMETA = {ai: ["🛠", "#5b6cff"], health: ["❤️", "#ff4d6d"], location: ["📍", "#ef476f"], files: ["📂", "#4cc9f0"], icons: ["🎨", "#a855f7"], links: ["🔗", "#6c8cff"]};
+const SECTIONS = [["ai", "AI Builder"], ["health", "Health & manager"], ["location", "Location"], ["files", "Files & Samba"], ["icons", "My icons"], ["localdev", "Local Devices"], ["features", "Home Features"], ["daily", "Daily Facts"], ["links", "My links"]];
+/* these three open a page of the old Local Hub part directly, instead of a folder of tiles */
+const PAGES = {localdev: ["lh/?s=devices", "Tuya, plugs, Bluetooth"], features: ["lh/?s=features", "Party, Sleep, Calendar"], daily: ["lh/?s=daily", "Birthdays & Deaths"]};
+const SECMETA = {ai: ["🛠", "#5b6cff"], health: ["❤️", "#ff4d6d"], location: ["📍", "#ef476f"], files: ["📂", "#4cc9f0"], icons: ["🎨", "#a855f7"], localdev: ["📡", "#14b8a6"], features: ["🎉", "#f59e0b"], daily: ["🗓", "#22c55e"], links: ["🔗", "#6c8cff"]};
 const BUILTIN = [
   ["ai", "builder", "Automations & more", "🛠", "#5b6cff", "app#builder"], ["ai", "editor", "Editor", "✏️", "#7a5bff", "app#editor"],
   ["ai", "dashboards", "Dashboards", "🖥", "#2fa4ff", "app#dashboards"], ["ai", "cards", "Cards", "🃏", "#e0558a", "app#cards"],

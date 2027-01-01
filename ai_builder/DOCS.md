@@ -24,7 +24,7 @@ In **Settings, General**, pick **Household sensor**: the one sensor that describ
 | Slug | `ai_builder` |
 | Architectures | `aarch64`, `amd64` |
 | Opens from | the sidebar (**Creator & AI Builder**, ingress) |
-| Extra ports | `8100/tcp` |
+| Network | host network (needed for Tuya discovery and Bluetooth) |
 | Folders it can reach | `homeassistant_config`, `all_addon_configs`, `addons`, `addon_config`, `share`, `media`, `backup`, `ssl` |
 | API access | Home Assistant API, Supervisor API |
 | MQTT | optional (used when available) |
@@ -613,7 +613,7 @@ Do **not** turn on `retain` for these. Retained messages are ignored on purpose.
 
 #### Option 2: REST API (rest_command, curl, scripts)
 
-1. Set **files_api_token** on the Configuration tab, give port 8100 a host port under **Network** if you call it from outside Home Assistant, and restart.
+1. Set **files_api_token** on the Configuration tab, restart. Port 8100 is open on your network automatically (host network).
 2. Put the token in your `secrets.yaml` and add this to `configuration.yaml`:
 
 ```yaml
@@ -677,7 +677,7 @@ Every option on the add-on's **Configuration** tab, with its default. Change the
 | `wallpaper` | *(empty)* | text, optional | **Wallpaper.** Background image for this add-on's web UI. Leave empty to use your Home Assistant theme's wallpaper, "none" for no wallpaper, or an image: put it in /config/www and enter its file name (pic.jpg) or /local/pic.jpg, or a full https:// link. |
 | `files_path` | `/share/file_reader` | path | **Files folder.** Folder for the Files section (the old File Reader). Every text file in it becomes an MQTT sensor. Must start with /share, /media, /homeassistant, /config, /addon_configs or /data. If you used File Reader with a folder this add-on can see, it is picked up by itself; its private files are copied over from its newest backup. |
 | `files_scan_interval` | `30` | whole number (5–3600) | **Files scan interval (seconds).** How often the Files folder is checked for changes made outside the add-on (Samba, File editor). Default 30. |
-| `files_api_token` | *(empty)* | secret, optional | **Files REST API token.** Password for the Files REST API on port 8100 (rest_command, curl, scripts). Leave empty to keep it off. Also set a host port for 8100 under Network if you call it from outside Home Assistant. MQTT updates don't need it. |
+| `files_api_token` | *(empty)* | secret, optional | **Files REST API token.** Password for the Files REST API on port 8100 (rest_command, curl, scripts). Leave empty to keep it off. MQTT updates don't need it. |
 | `mqtt_host` | *(empty)* | text, optional | **MQTT host (optional).** Leave empty to use the Mosquitto add-on automatically. |
 | `mqtt_port` | *(empty)* | port, optional | **MQTT port (optional).** Usually 1883. |
 | `mqtt_user` | *(empty)* | text, optional | **MQTT username (optional).** Leave empty to use the Mosquitto add-on login from Home Assistant automatically. |
@@ -704,11 +704,20 @@ Each data source is **Shared** (announcements and facts both can use it), **Anno
 The last item in the top menu. **General** holds the AI Task, text-to-speech engine, speakers, phones, personalities (and the optional Home Assistant dropdown), defaults, and move settings to another install. **Data sources** lists every source the AI can be told about. Search or filter it, and use **Used by** on a source to make it shared (announcements and facts) or only for one of them. **Preview** shows the text the AI is told for that source, read live from Home Assistant. **Edit** opens it, with a **Change it with AI** box: describe the change and it edits that source for you, shows what changed, and has Undo. **Facts** holds the fact-only settings. Press **Save settings** to keep changes; the other pages pick them up on their own.
 
 
+## Local Devices, Home Features and Daily Facts (the old Local Hub)
+
+Local Hub now lives inside the Hub as three home page tiles: **Local Devices** (Tuya, plugs, Bluetooth lights), **Home Features** (Party Lights, Sleep Tracker, Calendar Plus) and **Daily Facts** (birthdays and deaths). Each has a switch in the Configuration tab (`app_local_devices`, `app_home_features`, `app_daily_facts`).
+
+- **Move your data:** update the Hub, open any of the three tiles and press **Copy my data**. The Hub stops the old Local Hub add-on, copies its devices, Party Lights, Sleep Tracker and Calendar Plus data and its settings, and sets the old add-on to not start at boot. It is **not uninstalled**. Uninstall it yourself when everything works. The old and new never run together (they would fight over the same devices).
+- **Start fresh instead** skips the copy.
+- **Host network:** the Hub now uses host network so Tuya discovery and Bluetooth work. That also puts **Samba (139/445), SSH (22) and the Files API (8100)** on your home network. Use strong Samba passwords or SSH keys and a long Files API token. Everything internal is locked to the add-on itself.
+- **Settings** moved to the Configuration tab (`lh_*` options). MQTT login and wallpaper are copied from the old add-on if yours are empty.
+
 ## Files & Samba (the old Mobile Files & Samba add-on)
 
 The **Files & Samba** section on the home page has the phone file manager and the web terminal. Samba and SSH run in the background.
 
-- **Move over:** press **⚙ > Copy settings from the old Mobile Files & Samba** while the old add-on is still running, restart this add-on, then stop the old one and set ports 445, 139 and 22 in the **Network** section here. Samba passwords must be set again (Files > Samba).
+- **Move over:** press **⚙ > Copy settings from the old Mobile Files & Samba** while the old add-on is still running, restart this add-on, then stop the old one. Ports 445, 139 and 22 are open on your network automatically (host network). Samba passwords must be set again (Files > Samba).
 - **Turn parts off:** `app_ai_builder`, `app_manager`, `app_location`, `app_files` and `app_icons` in the Configuration tab (all on by default). `samba_enabled`, `terminal_enabled` and the SSH options control the parts inside Files.
 - Home Assistant's config folder is at `/homeassistant` (also linked as `/config`). Sign-in outside Home Assistant is not available; use Home Assistant itself.
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.0.0
+
+- **Local Hub is now part of the Hub.** Three new home page tiles: **Local Devices**, **Home Features** and **Daily Facts**. Each opens its own page with just that section.
+- **Copy my data:** a one-press copy of your devices, Party Lights, Sleep Tracker and Calendar Plus data and settings from the old Local Hub. The old add-on is stopped and set to not start at boot, but left installed. The Hub refuses to run the new copy while the old one is running.
+- **Host network is now on** (needed for Tuya discovery and Bluetooth). This puts Samba, SSH and the Files API on your home network, so use strong passwords, keys and token. The extra-ports setting is gone (not needed).
+- New on/off switches for the three tiles and `lh_*` settings on the Configuration tab.
+- Home Assistant's `hassio.addon_stdin` commands for Party Lights still work (the Hub passes them on).
+
 ## 4.10.2
 
 - **Your own links are now full-size tiles** on the home page, the same size and look as the big section tiles, in the same grid (no *My links* heading, no small strip).
