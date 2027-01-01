@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.0.2
+
+- **Copy my data now finds the old Local Hub's container by looking at what Docker really has**, instead of guessing its name. If it still can't find it, the error lists the add-on containers it can see.
+
 ## 5.0.1
 
 - **Fixed Copy my data** failing with "No such container". Home Assistant deletes an add-on's container when it stops, so the Hub now copies from the old Local Hub while it is running, then stops it. If the old one was already stopped, the Hub starts it, copies, and stops it again.
