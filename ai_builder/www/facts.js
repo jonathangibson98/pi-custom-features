@@ -636,19 +636,23 @@ function cardYamlBase(s) {
   const fb = ((c.emoji ? c.emoji + " " : "") + c.title.toUpperCase() + (c.emoji ? " " + c.emoji : "")).trim();
   L.push("{% set raw = (state_attr('" + jq(c.sensor) + "', 'content') or '') | trim %}",
     "{% set lines = raw.split('\\n') %}",
-    "{% if raw.startswith('#') %}", "  {% set title = lines[0] | replace('#', '') | trim %}", "  {% set fact = lines[1:] | map('trim') | reject('equalto', '') | join('<br>') | regex_replace('[*][*](.+?)[*][*]', '<b>\\\\1</b>') %}",
-    "{% else %}", "  {% set title = '" + jq(fb) + "' %}", "  {% set fact = raw %}", "{% endif %}",
-    "{% set len = fact | length - (4 if '<b>' in fact else 0) + (30 if '<b>' in fact else 0) %}",
-    ...(c.scroll ? ["{% set fsize = 17 %}", "{% set overflow = [((len / " + Math.max(10, +c.cpl || 40) + ") | round(0, 'ceil')) * 22 - 106, 0] | max %}"] : [
+    "{% if raw.startswith('#') %}", "  {% set title = lines[0] | replace('#', '') | trim %}", "  {% set rest = lines[1:] | map('trim') | reject('equalto', '') | list %}",
+    "  {% if rest | length > 1 and rest[0].startswith('**') and rest[0].endswith('**') %}", "    {% set sub = rest[0] | replace('**', '') %}", "    {% set fact = rest[1:] | join('<br>') %}",
+    "  {% else %}", "    {% set sub = '' %}", "    {% set fact = rest | join('<br>') | regex_replace('[*][*](.+?)[*][*]', '<b>\\\\1</b>') %}", "  {% endif %}",
+    "{% else %}", "  {% set title = '" + jq(fb) + "' %}", "  {% set sub = '' %}", "  {% set fact = raw %}", "{% endif %}",
+    "{% set wh = 82 if sub else 106 %}",
+    "{% set len = fact | length %}",
+    ...(c.scroll ? ["{% set fsize = 17 %}", "{% set overflow = [((len / " + Math.max(10, +c.cpl || 40) + ") | round(0, 'ceil')) * 22 - wh, 0] | max %}"] : [
     "{% if len > 260 %}", "  {% set fsize = 13 %}", "{% elif len > 220 %}", "  {% set fsize = 15 %}", "{% elif len > 160 %}", "  {% set fsize = 17 %}",
     "{% elif len > 100 %}", "  {% set fsize = 20 %}", "{% else %}", "  {% set fsize = 23 %}", "{% endif %}"]),
     "<style>", ...GLASS.map(x => "  " + x), "  height: 170px !important;", "  overflow: hidden !important;", "}",
     ".card-title { font-size: 25px; font-weight: 600; padding: 14px 16px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".content-wrap { height: 106px; overflow: hidden; padding: 4px 16px 0; box-sizing: border-box; display: flex; align-items: flex-start; }",
+    ".card-sub { font-size: 19px; font-weight: 700; padding: 0 16px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".content-wrap { height: {{ wh }}px; overflow: hidden; padding: 4px 16px 0; box-sizing: border-box; display: flex; align-items: flex-start; }",
     ".content-text { font-size: {{ fsize }}px; line-height: 1.3; width: 100%;" + (c.scroll ? " {% if overflow > 0 %}--sc: -{{ overflow }}px; animation: txt-scroll {{ [(len / 8) | round(0, 'ceil'), 8] | max }}s linear infinite;{% endif %}" : "") + " }",
     ...(c.scroll ? ["@keyframes txt-scroll {", "  0%, 10% { transform: translateY(0); }", "  90%, 100% { transform: translateY(var(--sc)); }", "}"] : []),
     "</style>",
-    "<div class=\"card-title\">{{ title }}</div>",
+    "<div class=\"card-title\">{{ title }}</div>", "{% if sub %}<div class=\"card-sub\">{{ sub }}</div>{% endif %}",
     "<div class=\"content-wrap\">", "  <div class=\"content-text\">{{ fact }}</div>", "</div>");
   return "type: custom:html-template-card\nignore_line_breaks: true\ncontent: |\n" + L.map(x => "  " + x).join("\n") + "\n";
 }

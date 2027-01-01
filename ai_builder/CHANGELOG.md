@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.1.3
+
+- **Text card: the bold title stays still.** The bold title now sits under the heading and does not move. Only the fact text scrolls (when *Scroll when it doesn't fit* is on). Copy the card again to get this.
+
 ## 5.1.2
 
 - **Text cards show the bold title properly.** A dashboard card made with *Copy dashboard card* now turns `**title**` into real bold, puts it under the heading, and shows the fact on the next line instead of squashing them together with stars showing. Copy the card again to get this.
