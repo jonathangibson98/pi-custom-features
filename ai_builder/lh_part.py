@@ -117,7 +117,21 @@ class LocalPart:
             raise RuntimeError("Docker isn't available to this add-on (no docker.sock).")
         conn = aiohttp.UnixConnector(path=DOCKER_SOCK)
         async with aiohttp.ClientSession(connector=conn) as s:
-            async with s.get("http://docker/containers/addon_%s/archive" % slug, params={"path": "/data"}, timeout=aiohttp.ClientTimeout(total=600)) as r:
+            ref = "addon_%s" % slug
+            async with s.get("http://docker/containers/%s/json" % ref) as r0:
+                found = r0.status == 200
+            if not found:   # the name isn't what we expected: look at what Docker really has
+                async with s.get("http://docker/containers/json", params={"all": "true"}) as rl:
+                    lst = await rl.json() if rl.status == 200 else []
+                names = [n.lstrip("/") for c in lst for n in (c.get("Names") or [])]
+                tail = slug.split("_", 1)[-1]
+                match = [n for n in names if n == ref or slug in n or (tail in n and n.startswith("addon_"))]
+                if match:
+                    ref = match[0]
+                else:
+                    addon_names = sorted(n for n in names if n.startswith("addon_"))
+                    raise RuntimeError("Docker has no container for %s. Containers it shows: %s" % (slug, ", ".join(addon_names[:20]) or ("none (%d total)" % len(names))))
+            async with s.get("http://docker/containers/%s/archive" % ref, params={"path": "/data"}, timeout=aiohttp.ClientTimeout(total=600)) as r:
                 if r.status != 200:
                     raise RuntimeError("Docker refused (%s): %s" % (r.status, (await r.text())[:150]))
                 tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".tar")
