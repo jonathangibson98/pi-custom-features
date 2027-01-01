@@ -5200,11 +5200,6 @@ async def on_startup(app):
         asyncio.run_coroutine_threadsafe(LH.stdin_line(app, line), loop)
     listen_stdin(write_backup, log.info, log.error, to_manager, to_party)
     app["http"] = aiohttp.ClientSession()
-    try:
-        if not FILES.list() and FILES._old_backup():  # first start after File Reader moved in here
-            log.info("Files: %s", FILES.import_old()[1])
-    except Exception as e:  # noqa: BLE001
-        log.warning("Files: couldn't copy files from the old File Reader backup: %s", e)
     FILES.start()
     app["files_api"] = await FILES.start_api()
     app["resolver"] = asyncio.create_task(resolve_entity(app))
@@ -5212,16 +5207,12 @@ async def on_startup(app):
     app["card_sync"] = asyncio.create_task(CARD_SYNC.loop(app))
     app["helper_state"] = asyncio.create_task(ann_keep_helper_state(app))
     apps = HUB.apps_on()
-    asyncio.create_task(HUB.migrate_clear(app))
     if apps["health"] or apps["location"]:
         app["hm_child"] = asyncio.create_task(HUB.run_child())
-        app["hm_import"] = asyncio.create_task(HUB.auto_import(app))
     if apps["files"]:
         app["mf_child"] = asyncio.create_task(HUB.run_mf())
     if apps["localdev"] or apps["features"] or apps["daily"]:
         app["lh_child"] = asyncio.create_task(LH.run(app))
-        if not LH.ready():
-            asyncio.create_task(LH.status_boot(app))
     if apps["ai"]:
         app["speech_time"] = asyncio.create_task(speech_time.listen(app, ha, WS_URL, TOKEN, speech_time.SpeechTime(str(DATA / "speech_time.json"))))
     app["persona_state"] = asyncio.create_task(ann_remember_personality(app))
@@ -5620,14 +5611,10 @@ def main():
         web.post("/api/home/tiles", HUB.tiles_save),
         web.post("/api/home/img", HUB.img_upload),
         web.get("/api/home/img/{name}", HUB.img_get),
-        web.get("/api/home/old", HUB.old_info),
-        web.post("/api/home/import", HUB.old_import),
         web.get("/api/home/lib", HUB.lib_list),
         web.get("/api/home/icons", HUB.icons_list),
         web.get("/api/home/icons/{i}/{rel:.+}", HUB.icons_get),
         web.get("/api/home/apps", HUB.apps_get),
-        web.get("/api/home/mf", HUB.mf_info),
-        web.post("/api/home/mf/import", HUB.mf_import),
         web.route("*", "/mfiles", files_redirect),
         web.route("*", "/mfiles/{tail:.*}", HUB.files_proxy),
         web.get("/api/home/lib/{src}/{rel:.+}", HUB.lib_get),
@@ -5669,7 +5656,6 @@ def main():
         *ALERTS.routes(),
         *PEOPLE.routes(),
         *LH.routes(),
-        web.get("/lhsetup", page("lhsetup.html")),
         web.get("/people", page("people.html")),
         web.get("/people.js", asset("people.js", "application/javascript")),
         web.get("/tiles-list.js", asset("tiles-list.js", "application/javascript")),

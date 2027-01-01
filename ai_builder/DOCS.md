@@ -1,31 +1,20 @@
 <!-- docs:header (generated, edit .github/docsgen) -->
-# Creator & AI Builder
+# Home Assistant Hub
 
 ![Version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjonathangibson98%2Fpi-custom-features%2Fmain%2Fai_builder%2Fconfig.yaml&query=%24.version&label=version&color=41BDF5&logo=homeassistant) ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational) ![Sidebar](https://img.shields.io/badge/sidebar-ingress-success) ![Prebuilt image](https://img.shields.io/badge/image-GHCR-2ea44f?logo=docker) ![MQTT](https://img.shields.io/badge/MQTT-optional-660066?logo=mqtt) ![AI Task](https://img.shields.io/badge/AI-ai__task-8A2BE2?logo=googlegemini)
 
-> Describe what you want in plain English and your Home Assistant AI builds it: automations, scripts, scenes, helpers, template entities, dashboards and cards. Also voice announcements, dashboard facts, text-file sensors and backups.
-
-
-## Home Assistant Hub home page
-
-The sidebar entry opens a home page of tiles, grouped as **AI Builder**, **Health & manager**, **Location** and **My links**. Tap a tile to open that page. Tap the ⚙ button to edit: ✎ changes a tile's name and picture (upload one or paste a picture address), ↑ and ↓ reorder it, and a built-in tile can be hidden (and shown again with **Show hidden tiles**). **+ Add a link** makes your own tile for any address: a web address like `http://192.168.1.150:5001`, or a Home Assistant path like `/config/dashboard`. You can also set a background picture and the page title.
-
-The Health & manager and Location pages are the old Pi Health Monitor / Home Assistant Manager add-on, built in: Health, Recorder, Add-ons (start, stop, update, restart Home Assistant, back up), Logs and Zones. They need the add-on's `manager` role and Docker access (already in its configuration). The options `database_scan`, `predownload_core`, `launcher_card` and `default_radius` belong to them. On first start the add-on copies the old add-on's settings and ignore lists over, and **Copy settings from the old Health Monitor** (⚙ menu) does it again. Uninstall the old add-on once you are happy.
-
-## Household sensor
-
-In **Settings, General**, pick **Household sensor**: the one sensor that describes your people, such as the Personalized Info sensor. The AI is told how it is laid out (attribute names and person keys, not their values), and announcements and facts get their own **Include everyone's info** tick (it sends `everyone_text`). **Include music preferences** sends its `music_text` (Personalized Info 2.2.0 or newer). You do not need data sources for these. Push announcements again afterwards.
+> Describe what you want in plain English and your Home Assistant AI builds it: automations, scripts, scenes, helpers, template sensors, dashboards and cards. Also voice announcements, dashboard facts, text-file sensors and backups.
 
 ## At a glance
 
 | | |
 |---|---|
-| Version | `3.2.0` |
+| Version | `5.0.5` |
 | Slug | `ai_builder` |
 | Architectures | `aarch64`, `amd64` |
-| Opens from | the sidebar (**Creator & AI Builder**, ingress) |
-| Network | host network (needed for Tuya discovery and Bluetooth) |
-| Folders it can reach | `homeassistant_config`, `all_addon_configs`, `addons`, `addon_config`, `share`, `media`, `backup`, `ssl` |
+| Opens from | the sidebar (**Home Assistant Hub**, ingress) |
+| Extra ports | none |
+| Folders it can reach | `homeassistant_config`, `all_addon_configs`, `addons`, `addon_config`, `share`, `media`, `backup`, `ssl`, `ssl` |
 | API access | Home Assistant API, Supervisor API |
 | MQTT | optional (used when available) |
 | Takes commands via `hassio.addon_stdin` | yes |
@@ -45,6 +34,7 @@ In **Settings, General**, pick **Household sensor**: the one sensor that describ
     - [Add-on auto-fixes](#add-on-auto-fixes)
     - [Safety for files and code](#safety-for-files-and-code)
     - [Made so far, and how the tabs work together](#made-so-far-and-how-the-tabs-work-together)
+- [Editor tab](#editor-tab)
 - [Changing something that exists](#changing-something-that-exists)
 - [Configuration (applies to the whole add-on)](#configuration-applies-to-the-whole-add-on)
 - [One-time setup for template entities](#one-time-setup-for-template-entities)
@@ -57,6 +47,7 @@ In **Settings, General**, pick **Household sensor**: the one sensor that describ
     - [Import your own script or automation](#import-your-own-script-or-automation)
 - [Announcement tabs](#announcement-tabs)
 - [Run an announcement on a schedule](#run-an-announcement-on-a-schedule)
+    - [Speech time](#speech-time)
 - [Dashboard card switch](#dashboard-card-switch)
 - [Save to a file and show it on a card](#save-to-a-file-and-show-it-on-a-card)
 - [Renaming](#renaming)
@@ -68,6 +59,9 @@ In **Settings, General**, pick **Household sensor**: the one sensor that describ
 - [Facts settings](#facts-settings)
 - [Facts troubleshooting](#facts-troubleshooting)
 - [Cards](#cards)
+    - [Size, look and dashboard preview](#size-look-and-dashboard-preview)
+    - [Adding other cards](#adding-other-cards)
+    - [Cards synced with your dashboards](#cards-synced-with-your-dashboards)
 - [Making a card](#making-a-card)
 - [Changing it](#changing-it)
 - [Preview](#preview)
@@ -75,12 +69,25 @@ In **Settings, General**, pick **Household sensor**: the one sensor that describ
 - [Start from an announcement or fact](#start-from-an-announcement-or-fact)
 - [Check & ask AI](#check--ask-ai)
 - [Test](#test)
+- [How to use it](#how-to-use-it)
+- [What it checks](#what-it-checks)
+- [Running it for real](#running-it-for-real)
+- [Fixing what it finds](#fixing-what-it-finds)
+- [Limits](#limits)
 - [Backup](#backup)
 - [Choosing where backups go](#choosing-where-backups-go)
 - [Importing](#importing)
 - [Dashboards](#dashboards)
 - [Files](#files)
     - [Sending updates from automations and scripts](#sending-updates-from-automations-and-scripts)
+- [Data sources: shared, your own, and made by AI](#data-sources-shared-your-own-and-made-by-ai)
+- [Settings menu](#settings-menu)
+- [Local Devices, Home Features and Daily Facts (the old Local Hub)](#local-devices-home-features-and-daily-facts-the-old-local-hub)
+- [Files & Samba (the old Mobile Files & Samba add-on)](#files--samba-the-old-mobile-files--samba-add-on)
+- [Where settings live](#where-settings-live)
+- [Alerts](#alerts)
+- [Search my icons](#search-my-icons)
+    - [People](#people)
 - [Configuration reference](#configuration-reference)
 - [Help and feedback](#help-and-feedback)
 <!-- /docs:header -->
@@ -655,45 +662,6 @@ curl -X POST -H "Authorization: Bearer YOUR_TOKEN" \
 - Folders are created automatically when you write to `folder/sub/file.txt`.
 - The editor opens files up to 2 MB.
 
-<!-- docs:config (generated from config.yaml) -->
-## Configuration reference
-
-Every option on the add-on's **Configuration** tab, with its default. Change them there, then restart the add-on.
-
-| Option | Default | Type | What it does |
-|---|---|---|---|
-| `log_level` | `info` | one of: `debug`, `info`, `warning`, `error` | **Log level.** How chatty the add-on log is. Use debug when troubleshooting, warning or error to keep it quiet. |
-| `ai_task_entity` | `ai_task.google_ai_task` | text | **AI task entity.** The Home Assistant ai_task entity used to write configs and announcements, for example ai_task.google_ai_task. |
-| `request_timeout` | `180` | whole number (30–600) | **AI request timeout (seconds).** How long to wait for the AI before giving up (30 to 600). |
-| `match_entity_id` | `false` | true / false | **Change the entity id when a name changes.** When an announcement, fact or other item is renamed here, also change its entity id to match (script.my_old_name becomes script.my_new_name). Anything in Home Assistant that used the old entity id must then be updated by you. You can also tick this per rename. |
-| `template_file` | `ai_builder/package.yaml` | text | **Template sensor file.** Where template entities are written, relative to your Home Assistant config folder. Must end in .yaml. |
-| `appdaemon_apps_dir` | `/addon_configs/a0d7b954_appdaemon/apps` | text | **AppDaemon apps folder.** Your AppDaemon apps folder. Must be under /addon_configs or your Home Assistant config folder. |
-| `ha_token` | *(empty)* | secret, optional | **Long-lived access token (optional).** Leave blank unless the default Supervisor access to Home Assistant fails. |
-| `ha_url` | `http://homeassistant:8123` | text, optional | **Home Assistant URL.** Only used when a long-lived access token is set. |
-| `helper_ai_task_entity` | *(empty)* | text, optional | **Announcement helper AI task (optional).** A separate ai_task entity for the Announcements helper tab. Blank uses the Announcements AI task. |
-| `backup_path` | `/share/ai_builder_backups` | text | **Backup path.** Where Backup saves to and imports from. A folder (each save makes a new dated file, for example /share/ai_builder_backups) or a single .json file (each save overwrites it). Use a folder under /share, /media, /backup or /homeassistant so it survives an uninstall. |
-| `backup_keep` | `20` | whole number (1–200) | **Backups to keep.** When backup_path is a folder, the newest this many ai_builder_backup_*.json files are kept and older ones are deleted. |
-| `facts_file_path` | *(empty)* | text, optional | **Facts file path.** The MQTT topic folder where Facts saves its text files, for example file_reader/overwrite/ (a fact named random_fact.txt is saved as file_reader/overwrite/random_fact.txt). When set here it wins over the Facts settings page. Letters, numbers, underscores, dashes, dots and slashes only. |
-| `wallpaper` | *(empty)* | text, optional | **Wallpaper.** Background image for this add-on's web UI. Leave empty to use your Home Assistant theme's wallpaper, "none" for no wallpaper, or an image: put it in /config/www and enter its file name (pic.jpg) or /local/pic.jpg, or a full https:// link. |
-| `files_path` | `/share/file_reader` | path | **Files folder.** Folder for the Files section (the old File Reader). Every text file in it becomes an MQTT sensor. Must start with /share, /media, /homeassistant, /config, /addon_configs or /data. If you used File Reader with a folder this add-on can see, it is picked up by itself; its private files are copied over from its newest backup. |
-| `files_scan_interval` | `30` | whole number (5–3600) | **Files scan interval (seconds).** How often the Files folder is checked for changes made outside the add-on (Samba, File editor). Default 30. |
-| `files_api_token` | *(empty)* | secret, optional | **Files REST API token.** Password for the Files REST API on port 8100 (rest_command, curl, scripts). Leave empty to keep it off. MQTT updates don't need it. |
-| `mqtt_host` | *(empty)* | text, optional | **MQTT host (optional).** Leave empty to use the Mosquitto add-on automatically. |
-| `mqtt_port` | *(empty)* | port, optional | **MQTT port (optional).** Usually 1883. |
-| `mqtt_user` | *(empty)* | text, optional | **MQTT username (optional).** Leave empty to use the Mosquitto add-on login from Home Assistant automatically. |
-| `mqtt_password` | *(empty)* | secret, optional | **MQTT password (optional).** Only for your own broker. |
-<!-- /docs:config -->
-
-<!-- docs:footer (generated) -->
-## Help and feedback
-
-- **Logs:** the add-on's **Log** tab shows what it's doing and most errors in plain words.
-- **Changes:** see the [changelog](CHANGELOG.md) (also on the add-on's **Changelog** tab).
-- **Problems or ideas:** [open an issue](https://github.com/jonathangibson98/pi-custom-features/issues) and include the add-on version and the log.
-- **Pages follow your theme:** every page in this repository picks up your Home Assistant theme and wallpaper automatically.
-- **On your phone:** the pages are built for the Home Assistant iPhone and Android apps. Turn on **Show in sidebar** to reach them from the app's menu.
-<!-- /docs:footer -->
-
 ## Data sources: shared, your own, and made by AI
 Need some data for only one automation or script? Use **Add data for just this one** in its editor (under the data ticks). That source is private to it: no other automation or script sees it, it is removed when the automation is deleted, and it shows in Settings, Data sources under **Just one**.
 
@@ -708,16 +676,14 @@ The last item in the top menu. **General** holds the AI Task, text-to-speech eng
 
 Local Hub now lives inside the Hub as three home page tiles: **Local Devices** (Tuya, plugs, Bluetooth lights), **Home Features** (Party Lights, Sleep Tracker, Calendar Plus) and **Daily Facts** (birthdays and deaths). Each has a switch in the Configuration tab (`app_local_devices`, `app_home_features`, `app_daily_facts`).
 
-- **Move your data:** update the Hub, open any of the three tiles and press **Copy my data**. The Hub stops the old Local Hub add-on, copies its devices, Party Lights, Sleep Tracker and Calendar Plus data and its settings, and sets the old add-on to not start at boot. It is **not uninstalled**. Uninstall it yourself when everything works. The old and new never run together (they would fight over the same devices).
-- **Start fresh instead** skips the copy.
+- **The old Local Hub add-on** can be uninstalled. If it is still running, this part waits until you stop it, so the two never fight over the same devices.
 - **Host network:** the Hub now uses host network so Tuya discovery and Bluetooth work. That also puts **Samba (139/445), SSH (22) and the Files API (8100)** on your home network. Use strong Samba passwords or SSH keys and a long Files API token. Everything internal is locked to the add-on itself.
-- **Settings** moved to the Configuration tab (`lh_*` options). MQTT login and wallpaper are copied from the old add-on if yours are empty.
+- **Settings** are on the Hub options page (`lh_*`).
 
 ## Files & Samba (the old Mobile Files & Samba add-on)
 
 The **Files & Samba** section on the home page has the phone file manager and the web terminal. Samba and SSH run in the background.
 
-- **Move over:** press **⚙ > Copy settings from the old Mobile Files & Samba** while the old add-on is still running, restart this add-on, then stop the old one. Ports 445, 139 and 22 are open on your network automatically (host network). Samba passwords must be set again (Files > Samba).
 - **Turn parts off:** `app_ai_builder`, `app_manager`, `app_location`, `app_files` and `app_icons` in the Configuration tab (all on by default). `samba_enabled`, `terminal_enabled` and the SSH options control the parts inside Files.
 - Home Assistant's config folder is at `/homeassistant` (also linked as `/config`). Sign-in outside Home Assistant is not available; use Home Assistant itself.
 
@@ -759,3 +725,33 @@ Which folders it reads: the *Icon folders for My icons* option (Hub options page
 The *People* link in the home page's ⚙ bar lists everyone who has a Home Assistant login. For each person you pick which sections and tiles show for them on the Hub home page, and a **default dashboard**. The dashboard is saved in Browser Mod (its per-user *default dashboard* setting), so Home Assistant opens it for that person on any device where they are signed in. Pick *Leave it as Home Assistant normally does* to clear it. If Browser Mod isn't installed the page tells you.
 
 The Hub tells people apart by the login Home Assistant passes to the add-on. Only admins see the Hub in the sidebar unless you change that, so a non-admin like a partner may never open the Hub itself; you can still set their dashboard and it will apply when they open Home Assistant. Hidden tiles are only tidied away, not locked.
+
+<!-- docs:config (generated from config.yaml) -->
+## Configuration reference
+
+Every option on the add-on's **Configuration** tab, with its default. Change them there, then restart the add-on.
+
+| Option | Default | Type | What it does |
+|---|---|---|---|
+| `app_ai_builder` | `true` | true / false | **App - AI Builder.** Automations, dashboards, cards, announcements, facts and the other AI Builder pages. Off hides them and stops speech time. |
+| `app_manager` | `true` | true / false | **App - Health & manager.** Health, Recorder, Add-ons and Logs. Off stops the manager part. |
+| `app_location` | `true` | true / false | **App - Location (Zones).** Creating and managing Home Assistant zones. |
+| `app_files` | `true` | true / false | **App - Files, Samba and terminal.** The phone file manager, Samba sharing, the web terminal and SSH (the old Mobile Files & Samba add-on). |
+| `app_icons` | `true` | true / false | **App - My icons.** The My icons tile, to search your saved SVG icons and copy their names. Off hides the tile. Choose which folders it reads on the Hub's own options page. |
+| `app_local_devices` | `true` | true / false | **App - Local Devices.** The Local Devices tile - Tuya devices, Cloud Intelligence plugs and Bluetooth lights (the old Local Hub add-on). Off hides it. |
+| `app_home_features` | `true` | true / false | **App - Home Features.** The Home Features tile - Party Lights, Sleep Tracker and Calendar Plus. Off hides it. |
+| `app_daily_facts` | `true` | true / false | **App - Daily Facts.** The Daily Facts tile - Birthdays and Deaths. Off hides it. |
+| `samba_enabled` | `true` | true / false | **Samba file sharing.** Turn Samba on or off. Set ports 445 and 139 in Network to reach it from other devices. |
+| `terminal_enabled` | `true` | true / false | **Web terminal.** Show the terminal page in the Files app. |
+| `log_level` | `info` | one of: `debug`, `info`, `warning`, `error` | **Log level.** How chatty the add-on log is. Use debug when troubleshooting, warning or error to keep it quiet. |
+<!-- /docs:config -->
+
+<!-- docs:footer (generated) -->
+## Help and feedback
+
+- **Logs:** the add-on's **Log** tab shows what it's doing and most errors in plain words.
+- **Changes:** see the [changelog](CHANGELOG.md) (also on the add-on's **Changelog** tab).
+- **Problems or ideas:** [open an issue](https://github.com/jonathangibson98/pi-custom-features/issues) and include the add-on version and the log.
+- **Pages follow your theme:** every page in this repository picks up your Home Assistant theme and wallpaper automatically.
+- **On your phone:** the pages are built for the Home Assistant iPhone and Android apps. Turn on **Show in sidebar** to reach them from the app's menu.
+<!-- /docs:footer -->

@@ -409,24 +409,13 @@ def collect():
     }
 
 
-IMPORTABLE = {"database_scan": True, "predownload_core": False, "launcher_card": True, "default_radius": 100}
-
-
 def options():
-    """The add-on's options. A value still at its default is replaced by the one imported from the old Health Monitor add-on, if any."""
+    """The add-on's options."""
     try:
         with open("/data/effective.json") as f:
             o = json.load(f)
     except Exception:
         o = {}
-    try:
-        with open(os.path.join(os.environ.get("DATA_DIR", "/data"), "imported_options.json")) as f:
-            imp = json.load(f)
-        for k, d in IMPORTABLE.items():
-            if k in imp and o.get(k, d) == d:
-                o[k] = imp[k]
-    except Exception:
-        pass
     return o
 
 

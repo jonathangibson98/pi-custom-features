@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.1.0
+
+- **Removed every "copy from the old add-on" feature**, since the move is done: the two *Copy settings from the old…* buttons on the home page (Health Monitor, Mobile Files & Samba), *Copy my data* for Local Hub, the automatic first-start import from Health Monitor, the File Reader backup import on the Files page, and the Sleep Tracker import from its old backup.
+- **Configuration tab is down to the essentials** (the app switches, Samba, terminal and log level). The 40 old options marked *(moved)* are gone from it. Everything they held lives on the Hub's own pages (Hub options). Home Assistant just ignores any leftover saved values.
+- The Local Hub part now simply starts. It still refuses to run while the old Local Hub add-on is running, and says so on the page.
+
 ## 5.0.5
 
 - **Fixed Calendar Plus crashing on start** ("paho.mqtt.client has no attribute CallbackAPIVersion"). The Hub ships the older MQTT library, and Calendar Plus now works with it, as Party Lights and Sleep Tracker already did.

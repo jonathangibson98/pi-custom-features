@@ -5,17 +5,14 @@ files over MQTT (file_reader/append/..., file_reader/overwrite/..., file_reader/
 API on port 8100. Topics, unique IDs and the device are exactly the old File Reader's, so existing sensors
 (and their renamed entity IDs) carry over.
 """
-import glob
 import hmac
 import json
 import logging
 import os
 import re
-import shutil
 import threading
 import time
 import urllib.request
-import zipfile
 from datetime import datetime, timedelta, timezone
 
 from aiohttp import web
@@ -29,7 +26,6 @@ log = logging.getLogger("ai_builder.files")
 
 DEFAULT_DIR = "/share/file_reader"
 MAPPED_ROOTS = ("/share", "/media", "/homeassistant", "/config", "/data", "/addon_configs")
-OLD_BACKUPS = "/share/addon_backups/file_reader"  # the old File Reader add-on's own backups
 API_PORT = 8100
 MAX_FILES = 500
 MAX_ATTR_CHARS = 8000  # last_line only; content is the whole file
@@ -121,24 +117,8 @@ class Files:
         self.root = self._prepare()
 
     # ---------------------------------------------------------------- folder
-    def _old_backup(self):
-        zips = sorted(glob.glob(os.path.join(OLD_BACKUPS, "*.zip")), key=os.path.getmtime, reverse=True)
-        return zips[0] if zips else None
-
     def _prepare(self):
         wanted = os.path.abspath(str(self.opts.get("files_path") or DEFAULT_DIR))
-        if wanted == DEFAULT_DIR:
-            # moving over from the old File Reader add-on: if it used a folder this add-on can see, keep using it
-            z = self._old_backup()
-            if z:
-                try:
-                    with zipfile.ZipFile(z) as zf:
-                        old = os.path.abspath(json.loads(zf.read("options.json")).get("files_path") or "")
-                    if old.startswith(("/share/", "/media/", "/homeassistant/")) and os.path.isdir(old):
-                        log.info("Using the old File Reader folder %s", old)
-                        wanted = old
-                except Exception as e:  # noqa: BLE001
-                    log.warning("Couldn't read the old File Reader backup %s: %s", z, e)
         if not wanted.startswith(MAPPED_ROOTS):
             log.warning("%s isn't in a mapped folder, files may be lost on rebuild.", wanted)
         try:
@@ -150,27 +130,6 @@ class Files:
             wanted = "/data/files"
             os.makedirs(wanted, exist_ok=True)
         return os.path.realpath(wanted)
-
-    def import_old(self, overwrite=False):
-        """Copy the files out of the old File Reader add-on's newest backup (its /data/files was private to it)."""
-        z = self._old_backup()
-        if not z:
-            return 0, "No backup from the old File Reader add-on was found in %s." % OLD_BACKUPS
-        n = 0
-        with zipfile.ZipFile(z) as zf:
-            for name in zf.namelist():
-                if not name.startswith("files/files/") or name.endswith("/"):
-                    continue
-                rel = name[len("files/files/"):]
-                path = self.resolve(rel)
-                if not path or (os.path.exists(path) and not overwrite):
-                    continue
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                with zf.open(name) as src, open(path, "wb") as dst:
-                    shutil.copyfileobj(src, dst)
-                n += 1
-        self.scan(force=True)
-        return n, "Copied %d file(s) from %s." % (n, os.path.basename(z))
 
     def resolve(self, name):
         try:
@@ -461,7 +420,7 @@ class Files:
     async def info(self, request):
         return web.json_response({"files_path": self.root, "mqtt_connected": self.connected, "mqtt_error": self.mqtt_error,
                                   "api_enabled": bool(self.token), "api_port": API_PORT,
-                                  "old_backup": bool(self._old_backup()), "files": self.list()})
+                                  "files": self.list()})
 
     async def read(self, request):
         path = self.resolve(request.match_info["name"])
@@ -497,13 +456,6 @@ class Files:
 
     async def list_route(self, request):
         return web.json_response({"files": self.list()})
-
-    async def import_route(self, request):
-        try:
-            n, note = self.import_old()
-        except Exception as e:  # noqa: BLE001
-            return web.json_response({"ok": False, "error": str(e)})
-        return web.json_response({"ok": True, "copied": n, "note": note})
 
     async def ai_route(self, request):
         """AI help for a file: summarize it, answer a question about it, or draft new text."""
@@ -543,7 +495,6 @@ class Files:
         return [
             web.get(prefix + "/info", self.info),
             web.get(prefix + "/list", self.list_route),
-            web.post(prefix + "/import", self.import_route),
             web.post(prefix + "/ai", self.ai_route),
             web.get(prefix + "/file/{name:.+}", self.read),
             web.post(prefix + "/file/{name:.+}", self.write_route),
