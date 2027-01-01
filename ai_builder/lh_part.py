@@ -112,7 +112,7 @@ class LocalPart:
 
     # ------------------------------------------------------------ copying the old add-on's data
     async def _docker_copy(self, slug, dest):
-        """The old add-on's /data folder as a tar stream straight from Docker (works while the add-on is stopped)."""
+        """The old add-on's /data folder as a tar stream straight from Docker (only works while the add-on is running)."""
         if not os.path.exists(DOCKER_SOCK):
             raise RuntimeError("Docker isn't available to this add-on (no docker.sock).")
         conn = aiohttp.UnixConnector(path=DOCKER_SOCK)
@@ -144,7 +144,7 @@ class LocalPart:
         if self.busy:
             return web.json_response({"ok": False, "error": "Already copying."}, status=409)
         self.busy, self.error = True, ""
-        stopped = None
+        restore = slug = None
         try:
             old = await self.find_old(app)
             if not old:
@@ -152,13 +152,16 @@ class LocalPart:
             slug = old["slug"]
             _, info = await self._sup(app, "/addons/%s/info" % slug)
             opts = info.get("options") or {}
-            if info.get("state") == "started":   # stop it first, so the data is complete and nothing else talks to your devices
-                await self._sup(app, "/addons/%s/stop" % slug, "POST")
-                stopped = slug
-                for _ in range(40):
+            was_started = info.get("state") == "started"
+            # Supervisor deletes an add-on's container when it stops, so the data can only be read while it is running.
+            if not was_started:
+                await self._sup(app, "/addons/%s/start" % slug, "POST")
+                for _ in range(60):
                     await asyncio.sleep(1)
-                    if (await self._sup(app, "/addons/%s/info" % slug))[1].get("state") != "started":
+                    if (await self._sup(app, "/addons/%s/info" % slug))[1].get("state") == "started":
                         break
+                await asyncio.sleep(3)
+            restore = "stop" if not was_started else "start"
             dest = Path(tempfile.mkdtemp(prefix="lh_in_", dir=str(self.dir.parent)))
             try:
                 await self._docker_copy(slug, dest)
@@ -168,6 +171,13 @@ class LocalPart:
                 shutil.copytree(dest, self.dir, dirs_exist_ok=True)
             finally:
                 shutil.rmtree(dest, ignore_errors=True)
+            # now stop it, so nothing else talks to your devices and it can't change the data after the copy
+            await self._sup(app, "/addons/%s/stop" % slug, "POST")
+            for _ in range(40):
+                await asyncio.sleep(1)
+                if (await self._sup(app, "/addons/%s/info" % slug))[1].get("state") != "started":
+                    break
+            restore = None
             await self._sup(app, "/addons/%s/options" % slug, "POST", {"boot": "manual"})   # so it doesn't start again at boot and clash with this copy
             changes, cur = {}, self.hub._options_now()
             for k, v in OPTION_MAP.items():
@@ -184,17 +194,16 @@ class LocalPart:
                 if err:
                     log.warning("Copied the data, but could not save its settings: %s", err)
             self.mark("copied-from-" + slug)
-            stopped = None
             return web.json_response({"ok": True, "message": "Copied %d files and the settings from %s. It is stopped and set to not start at boot; it is still installed." % (n, old.get("name") or slug)})
         except Exception as e:  # noqa: BLE001
             self.error = str(e)[:300]
             log.warning("Copying from the old Local Hub failed: %s", e)
-            if stopped:   # put things back how they were
+            if restore and slug:   # put things back how they were
                 try:
-                    await self._sup(app, "/addons/%s/start" % stopped, "POST")
+                    await self._sup(app, "/addons/%s/%s" % (slug, restore), "POST")
                 except Exception:  # noqa: BLE001
                     pass
-            return web.json_response({"ok": False, "error": self.error + (" The old Local Hub was started again." if stopped else "")})
+            return web.json_response({"ok": False, "error": self.error + (" The old Local Hub was put back how it was." if restore else "")})
         finally:
             self.busy = False
 
