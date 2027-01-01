@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.0.1
+
+- **Fixed Copy my data** failing with "No such container". Home Assistant deletes an add-on's container when it stops, so the Hub now copies from the old Local Hub while it is running, then stops it. If the old one was already stopped, the Hub starts it, copies, and stops it again.
+
 ## 5.0.0
 
 - **Local Hub is now part of the Hub.** Three new home page tiles: **Local Devices**, **Home Features** and **Daily Facts**. Each opens its own page with just that section.
