@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.0.3
+
+- **Fixed Home Features and Daily Facts opening the Local Devices page.** Each tile now opens its own section.
+
 ## 5.0.2
 
 - **Copy my data now finds the old Local Hub's container by looking at what Docker really has**, instead of guessing its name. If it still can't find it, the error lists the add-on containers it can see.

@@ -1363,7 +1363,7 @@ function draw(force) {
   $('#main').replaceChildren(view);
   renderNav();
 }
-go('devices'); load(); setInterval(load, 3000);
+go(ONLY && SECTIONS[ONLY] ? lastTab[ONLY] : 'devices'); load(); setInterval(load, 3000);
 </script>
 </body>
 </html>
